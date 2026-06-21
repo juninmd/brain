@@ -1,0 +1,74 @@
+import type { Telegram } from "./telegram.ts";
+
+/**
+ * Dono UNICO do loop getUpdates do Telegram (o offset e single-consumer).
+ * Despacha cada update para os handlers: callbacks de gate, texto/voz de chat, /kill.
+ */
+export interface HubHandlers {
+  onCallback?: (action: string, id: string) => void;
+  onText?: (text: string, chatId: number) => Promise<void> | void;
+  onVoice?: (fileId: string, chatId: number) => Promise<void> | void;
+  onKill?: () => void;
+}
+
+export class TelegramHub {
+  private running = false;
+
+  constructor(
+    private readonly tg: Telegram,
+    private readonly h: HubHandlers,
+    private readonly idleMs = 200,
+  ) {}
+
+  start(): void {
+    if (this.running || !this.tg.enabled) return;
+    this.running = true;
+    void this.loop();
+  }
+
+  stop(): void {
+    this.running = false;
+  }
+
+  private sleep(ms: number): Promise<void> {
+    return new Promise((r) => setTimeout(r, ms));
+  }
+
+  private async loop(): Promise<void> {
+    while (this.running) {
+      let updates;
+      try {
+        updates = await this.tg.poll();
+      } catch {
+        await this.sleep(this.idleMs); // erro transitorio de rede: espera e re-tenta
+        continue;
+      }
+      // Cede ao event loop: sem updates (poll instantaneo), evita busy-spin que trava timers.
+      if (updates.length === 0) {
+        await this.sleep(this.idleMs);
+        continue;
+      }
+      for (const u of updates) {
+        const cb = u.callback_query;
+        if (cb?.data) {
+          const [action, id] = cb.data.split(":");
+          await this.tg.ack(cb.id);
+          if (action && id) this.h.onCallback?.(action, id);
+          continue;
+        }
+        const msg = u.message;
+        if (!msg) continue;
+        if (msg.text?.trim() === "/kill") {
+          this.h.onKill?.();
+          continue;
+        }
+        const voice = msg.voice ?? msg.audio;
+        if (voice?.file_id) {
+          await this.h.onVoice?.(voice.file_id, msg.chat?.id ?? 0);
+        } else if (msg.text) {
+          await this.h.onText?.(msg.text, msg.chat?.id ?? 0);
+        }
+      }
+    }
+  }
+}

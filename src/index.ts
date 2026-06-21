@@ -1,0 +1,112 @@
+import { loadConfig, hasGateChannel } from "./config.ts";
+import { AuditLog } from "./audit/log.ts";
+import { KillSwitch } from "./killswitch.ts";
+import { Telegram } from "./telegram.ts";
+import { Gate, TelegramDecisionSource } from "./gates/hitl.ts";
+import { TelegramHub } from "./telegram-hub.ts";
+import { makeBrain } from "./llm.ts";
+import { MemoryStore } from "./memory/store.ts";
+import { runLife } from "./scheduler/life.ts";
+import { chat } from "./agents/chat.ts";
+import { transcribe } from "./transcribe.ts";
+import { synthesize } from "./tts.ts";
+import type { Megabrain } from "./context.ts";
+
+export interface Booted {
+  mb: Megabrain;
+  tg: Telegram;
+  source: TelegramDecisionSource;
+}
+
+/** Monta o contexto Megabrain com todas as guardas ligadas. */
+export function bootstrap(): Booted {
+  const cfg = loadConfig();
+  const audit = new AuditLog(`${cfg.ops.auditDir}/audit.jsonl`);
+  const kill = new KillSwitch(cfg.ops.killFile);
+  const tg = new Telegram(cfg.telegram);
+  const source = new TelegramDecisionSource(tg);
+  const gate = new Gate({ audit, kill, source, timeoutMs: cfg.ops.gateTimeoutMs });
+  const brain = makeBrain(cfg);
+  const memory = new MemoryStore(
+    {
+      qdrantUrl: cfg.memory.qdrantUrl,
+      collection: cfg.memory.collection,
+      litellmBaseUrl: cfg.litellm.baseUrl,
+      litellmApiKey: cfg.litellm.apiKey,
+      embedModel: cfg.memory.embedModel,
+      dim: cfg.memory.dim,
+    },
+    audit,
+  );
+
+  audit.append({ type: "BOOT", actor: "system", payload: { gateChannel: hasGateChannel(cfg), kube: cfg.ops.kubeContext } });
+  if (!hasGateChannel(cfg)) {
+    console.warn("[megabrain] AVISO: canal HITL (Telegram) nao configurado — acoes irreversiveis ficarao impossiveis (timeout->deny).");
+  }
+  const mb: Megabrain = { cfg, brain, audit, gate, kill, memory };
+  return { mb, tg, source };
+}
+
+/**
+ * Liga o canal conversacional do Telegram: o dono manda texto/voz, o megabrain
+ * transcreve (voz), responde via agente chat e roteia callbacks de gate + /kill.
+ * Um unico loop getUpdates (TelegramHub) serve gate e chat.
+ */
+export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
+  // Responde texto e, conforme VOICE_REPLY, tambem em voz (TTS via LiteLLM).
+  const reply = async (text: string, inputWasVoice: boolean): Promise<void> => {
+    await tg.send(text);
+    const mode = mb.cfg.ops.voiceReply;
+    const wantVoice = mode === "always" || (mode === "on-voice" && inputWasVoice);
+    if (!wantVoice) return;
+    try {
+      const mp3 = await synthesize(
+        { baseUrl: mb.cfg.litellm.baseUrl, apiKey: mb.cfg.litellm.apiKey, model: mb.cfg.litellm.ttsModel, voice: mb.cfg.litellm.ttsVoice },
+        text,
+      );
+      await tg.sendAudio(mp3);
+    } catch (e) {
+      mb.audit.append({ type: "ACTION", actor: "chat", payload: { kind: "tts-fail", error: String(e) } });
+    }
+  };
+
+  const hub = new TelegramHub(tg, {
+    onCallback: (action, id) => source.handleCallback(action, id),
+    onKill: () => {
+      mb.kill.trip();
+      mb.audit.append({ type: "KILL", actor: "human", payload: { via: "telegram" } });
+      void tg.send("🛑 kill switch ACIONADO. Abortando tudo.");
+    },
+    onText: async (text) => {
+      try {
+        await reply(await chat(mb, text), false);
+      } catch (e) {
+        await tg.send(`⚠️ erro: ${e}`);
+      }
+    },
+    onVoice: async (fileId) => {
+      try {
+        const audio = await tg.downloadFile(fileId);
+        const text = await transcribe(mb.cfg.ops.whisperUrl, audio);
+        await tg.send(`🎙️ _ouvi:_ ${text}`);
+        await reply(await chat(mb, text), true);
+      } catch (e) {
+        await tg.send(`⚠️ nao consegui processar o audio: ${e}`);
+      }
+    },
+  });
+  hub.start();
+  return hub;
+}
+
+if (import.meta.main) {
+  const booted = bootstrap();
+  const { mb } = booted;
+  console.log(`[megabrain] vivo. audit head=${mb.audit.headHash.slice(0, 12)} kube=${mb.cfg.ops.kubeContext || "(in-cluster)"}`);
+  await mb.memory.ensure().catch((e) => console.warn(`[megabrain] memoria indisponivel: ${e}`));
+  startTelegram(booted); // ouve texto/voz do dono e responde
+  if (booted.tg.enabled) void booted.tg.send("🧠 megabrain online. Mande texto ou audio.");
+  // Loop de vida: 1 bloco a cada 15min. Para com KILL ou /kill no Telegram.
+  await runLife(mb, { intervalMs: 15 * 60 * 1000 });
+  console.log("[megabrain] encerrado.");
+}
