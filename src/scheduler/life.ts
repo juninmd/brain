@@ -1,0 +1,53 @@
+import type { Megabrain } from "../context.ts";
+import { decide } from "../agents/supervisor.ts";
+import { work } from "../agents/worker.ts";
+import { study } from "../agents/student.ts";
+
+/** Um bloco da "vida": supervisor decide, worker/student executa. */
+export async function tickLife(mb: Megabrain, situation: string): Promise<string> {
+  mb.kill.assertAlive();
+  const plan = await decide(mb, situation);
+  mb.audit.append({ type: "ACTION", actor: "supervisor", payload: { decided: plan.mode, goal: plan.goal } });
+  return plan.mode === "work" ? work(mb, plan.goal) : study(mb, plan.goal);
+}
+
+export interface LifeOpts {
+  /** intervalo entre blocos (ms). */
+  intervalMs: number;
+  /** maximo de blocos (0 = infinito ate kill). */
+  maxTicks?: number;
+  /** o que executar a cada bloco; default = tickLife com situacao padrao. */
+  tick?: (i: number) => Promise<void>;
+  /** sleep injetavel p/ testes. */
+  sleep?: (ms: number) => Promise<void>;
+  /** provedor de situacao p/ o supervisor. */
+  situation?: () => string;
+}
+
+const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Loop de vida. Para imediatamente se o kill switch estiver ativo,
+ * e checa antes de cada bloco. Cada erro de bloco e auditado, nao derruba o loop.
+ */
+export async function runLife(mb: Megabrain, opts: LifeOpts): Promise<number> {
+  const sleep = opts.sleep ?? defaultSleep;
+  const tick = opts.tick ?? ((_: number) => tickLife(mb, opts.situation?.() ?? "rotina normal").then(() => undefined));
+  const max = opts.maxTicks ?? 0;
+
+  let i = 0;
+  while (!mb.kill.isActive()) {
+    if (max > 0 && i >= max) break;
+    try {
+      await tick(i);
+    } catch (err) {
+      mb.audit.append({ type: "ACTION", actor: "system", payload: { tick: i, error: String(err) } });
+      if (mb.kill.isActive()) break; // kill durante o bloco encerra
+    }
+    i += 1;
+    if (mb.kill.isActive()) break;
+    await sleep(opts.intervalMs);
+  }
+  mb.audit.append({ type: "ACTION", actor: "system", payload: { lifeStopped: true, ticks: i, killed: mb.kill.isActive() } });
+  return i;
+}
