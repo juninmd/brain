@@ -54,8 +54,8 @@ export function bootstrap(): Booted {
  */
 export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
   // Responde texto e, conforme VOICE_REPLY, tambem em voz (TTS via LiteLLM).
-  const reply = async (text: string, inputWasVoice: boolean): Promise<void> => {
-    await tg.send(text);
+  const reply = async (text: string, inputWasVoice: boolean, targetChatId?: number): Promise<void> => {
+    await tg.send(text, undefined, targetChatId);
     const mode = mb.cfg.ops.voiceReply;
     const wantVoice = mode === "always" || (mode === "on-voice" && inputWasVoice);
     if (!wantVoice) return;
@@ -64,7 +64,7 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
         { baseUrl: mb.cfg.litellm.baseUrl, apiKey: mb.cfg.litellm.apiKey, model: mb.cfg.litellm.ttsModel, voice: mb.cfg.litellm.ttsVoice },
         text,
       );
-      await tg.sendAudio(mp3);
+      await tg.sendAudio(mp3, "reply.mp3", undefined, targetChatId);
     } catch (e) {
       mb.audit.append({ type: "ACTION", actor: "chat", payload: { kind: "tts-fail", error: String(e) } });
     }
@@ -72,26 +72,26 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
 
   const hub = new TelegramHub(tg, {
     onCallback: (action, id) => source.handleCallback(action, id),
-    onKill: () => {
+    onKill: (chatId) => {
       mb.kill.trip();
       mb.audit.append({ type: "KILL", actor: "human", payload: { via: "telegram" } });
-      void tg.send("🛑 kill switch ACIONADO. Abortando tudo.");
+      void tg.send("🛑 kill switch ACIONADO. Abortando tudo.", undefined, chatId);
     },
-    onText: async (text) => {
+    onText: async (text, chatId) => {
       try {
-        await reply(await chat(mb, text), false);
+        await reply(await chat(mb, text), false, chatId);
       } catch (e) {
-        await tg.send(`⚠️ erro: ${e}`);
+        await tg.send(`⚠️ erro: ${e}`, undefined, chatId);
       }
     },
-    onVoice: async (fileId) => {
+    onVoice: async (fileId, chatId) => {
       try {
         const audio = await tg.downloadFile(fileId);
         const text = await transcribe(mb.cfg.ops.whisperUrl, audio);
-        await tg.send(`🎙️ _ouvi:_ ${text}`);
-        await reply(await chat(mb, text), true);
+        await tg.send(`🎙️ _ouvi:_ ${text}`, undefined, chatId);
+        await reply(await chat(mb, text), true, chatId);
       } catch (e) {
-        await tg.send(`⚠️ nao consegui processar o audio: ${e}`);
+        await tg.send(`⚠️ nao consegui processar o audio: ${e}`, undefined, chatId);
       }
     },
   });
