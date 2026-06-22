@@ -8,7 +8,7 @@ export interface HubHandlers {
   onCallback?: (action: string, id: string) => void;
   onText?: (text: string, chatId: number) => Promise<void> | void;
   onVoice?: (fileId: string, chatId: number) => Promise<void> | void;
-  onKill?: () => void;
+  onKill?: (chatId?: number) => void;
 }
 
 export class TelegramHub {
@@ -58,10 +58,10 @@ export class TelegramHub {
           if (action && id) this.h.onCallback?.(action, id);
           continue;
         }
-        const msg = u.message;
+        const msg = u.message ?? u.channel_post;
         if (!msg) continue;
         if (msg.text?.trim() === "/kill") {
-          this.h.onKill?.();
+          this.h.onKill?.(msg.chat?.id);
           continue;
         }
         const voice = msg.voice ?? msg.audio;

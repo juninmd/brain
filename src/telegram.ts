@@ -24,6 +24,7 @@ interface TgCallback {
 export interface TgUpdate {
   update_id: number;
   message?: TgMessage;
+  channel_post?: TgMessage;
   callback_query?: TgCallback;
 }
 
@@ -39,44 +40,79 @@ export class Telegram {
     return `https://api.telegram.org/bot${this.cfg.botToken}/${method}`;
   }
 
-  async send(text: string, buttons?: Array<{ label: string; data: string }>): Promise<void> {
+  async send(text: string, buttons?: Array<{ label: string; data: string }>, chatId?: string | number): Promise<void> {
     if (!this.enabled) return;
+    const targetChatId = chatId ?? this.cfg.chatId;
+    if (!targetChatId) return;
     const reply_markup = buttons
       ? { inline_keyboard: [buttons.map((b) => ({ text: b.label, callback_data: b.data }))] }
       : undefined;
-    await fetch(this.api("sendMessage"), {
+    
+    const url = this.api("sendMessage");
+    const payload = { chat_id: targetChatId, text, reply_markup, parse_mode: "Markdown" };
+    let res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ chat_id: this.cfg.chatId, text, reply_markup, parse_mode: "Markdown" }),
+      body: JSON.stringify(payload),
     });
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      if (res.status === 400 && errorText.includes("can't parse entities")) {
+        console.warn(`[telegram] Falha ao enviar Markdown. Tentando sem formatação. Erro: ${errorText}`);
+        const retryPayload = { chat_id: targetChatId, text, reply_markup };
+        res = await fetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(retryPayload),
+        });
+      }
+      if (!res.ok) {
+        throw new Error(`Telegram sendMessage falhou (status ${res.status}): ${await res.text() || errorText}`);
+      }
+    }
   }
 
   /** Envia um clipe de audio (mp3) como resposta de voz. */
-  async sendAudio(audio: ArrayBuffer, filename = "reply.mp3", caption?: string): Promise<void> {
+  async sendAudio(audio: ArrayBuffer, filename = "reply.mp3", caption?: string, chatId?: string | number): Promise<void> {
     if (!this.enabled) return;
+    const targetChatId = chatId ?? this.cfg.chatId;
+    if (!targetChatId) return;
     const form = new FormData();
-    form.append("chat_id", String(this.cfg.chatId));
+    form.append("chat_id", String(targetChatId));
     form.append("audio", new Blob([audio], { type: "audio/mpeg" }), filename);
     if (caption) form.append("caption", caption);
-    await fetch(this.api("sendAudio"), { method: "POST", body: form });
+    const res = await fetch(this.api("sendAudio"), { method: "POST", body: form });
+    if (!res.ok) {
+      throw new Error(`Telegram sendAudio falhou (status ${res.status}): ${await res.text()}`);
+    }
   }
 
   async ack(callbackId: string, text = "ok"): Promise<void> {
     if (!this.enabled) return;
-    await fetch(this.api("answerCallbackQuery"), {
+    const res = await fetch(this.api("answerCallbackQuery"), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ callback_query_id: callbackId, text }),
     });
+    if (!res.ok) {
+      throw new Error(`Telegram answerCallbackQuery falhou (status ${res.status}): ${await res.text()}`);
+    }
   }
 
   /** Baixa o conteudo de um file_id (voz/audio) como bytes. */
   async downloadFile(fileId: string): Promise<ArrayBuffer> {
     const meta = await fetch(this.api("getFile") + `?file_id=${fileId}`);
+    if (!meta.ok) {
+      throw new Error(`Telegram getFile falhou (status ${meta.status}): ${await meta.text()}`);
+    }
     const j = (await meta.json()) as { ok: boolean; result?: { file_path?: string } };
     const path = j.result?.file_path;
     if (!path) throw new Error("file_path ausente no getFile");
     const bin = await fetch(`https://api.telegram.org/file/bot${this.cfg.botToken}/${path}`);
+    if (!bin.ok) {
+      throw new Error(`Telegram download do arquivo falhou (status ${bin.status})`);
+    }
     return bin.arrayBuffer();
   }
 
@@ -84,8 +120,14 @@ export class Telegram {
   async poll(timeoutSec = 25): Promise<TgUpdate[]> {
     if (!this.enabled) return [];
     const res = await fetch(this.api("getUpdates") + `?timeout=${timeoutSec}&offset=${this.offset}`);
-    const json = (await res.json()) as { ok: boolean; result: TgUpdate[] };
-    const updates = json.ok ? json.result : [];
+    if (!res.ok) {
+      throw new Error(`Telegram getUpdates falhou (status ${res.status}): ${await res.text()}`);
+    }
+    const json = (await res.json()) as { ok: boolean; result: TgUpdate[]; description?: string };
+    if (!json.ok) {
+      throw new Error(`Telegram getUpdates respondeu ok=false: ${json.description}`);
+    }
+    const updates = json.result;
     if (updates.length > 0) this.offset = updates[updates.length - 1]!.update_id + 1;
     return updates;
   }
