@@ -2,10 +2,22 @@ import type { Megabrain } from "../context.ts";
 import { decide } from "../agents/supervisor.ts";
 import { work } from "../agents/worker.ts";
 import { study } from "../agents/student.ts";
+import { checkAndHeal } from "./self-healing.ts";
 
 /** Um bloco da "vida": supervisor decide, worker/student executa. */
 export async function tickLife(mb: Megabrain, situation: string): Promise<string> {
   mb.kill.assertAlive();
+
+  // Executa rotina de auto-cura de infraestrutura no início do bloco
+  try {
+    const healRes = await checkAndHeal(mb);
+    if (healRes.healed) {
+      mb.audit.append({ type: "ACTION", actor: "system", payload: { kind: "self-healing", msg: healRes.message } });
+    }
+  } catch (e) {
+    mb.audit.append({ type: "ACTION", actor: "system", payload: { kind: "self-healing-fail", error: String(e) } });
+  }
+
   const plan = await decide(mb, situation);
   mb.audit.append({ type: "ACTION", actor: "supervisor", payload: { decided: plan.mode, goal: plan.goal } });
   return plan.mode === "work" ? work(mb, plan.goal) : study(mb, plan.goal);

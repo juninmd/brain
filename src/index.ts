@@ -25,8 +25,8 @@ export function bootstrap(): Booted {
   const kill = new KillSwitch(cfg.ops.killFile);
   const tg = new Telegram(cfg.telegram);
   const source = new TelegramDecisionSource(tg);
-  const gate = new Gate({ audit, kill, source, timeoutMs: cfg.ops.gateTimeoutMs });
   const brain = makeBrain(cfg);
+  const gate = new Gate({ audit, kill, source, timeoutMs: cfg.ops.gateTimeoutMs, brain });
   const memory = new MemoryStore(
     {
       qdrantUrl: cfg.memory.qdrantUrl,

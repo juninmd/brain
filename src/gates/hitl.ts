@@ -1,6 +1,8 @@
 import type { AuditLog } from "../audit/log.ts";
 import type { KillSwitch } from "../killswitch.ts";
 import type { Telegram } from "../telegram.ts";
+import type { Brain } from "../llm.ts";
+import { runDebate } from "../agents/debate.ts";
 import { classify, type ActionRequest } from "./policy.ts";
 
 export type Decision = "approve" | "deny" | "timeout";
@@ -21,6 +23,7 @@ export interface GateDeps {
   kill: KillSwitch;
   source: DecisionSource;
   timeoutMs: number;
+  brain?: Brain;
 }
 
 let counter = 0;
@@ -53,7 +56,22 @@ export class Gate {
     // irreversivel -> gate humano
     const id = nextId();
     this.deps.audit.append({ type: "GATE_REQUEST", actor, payload: { id, kind: req.kind, summary: req.summary, detail: req.detail } });
-    await this.deps.source.prompt(id, req);
+    
+    let finalReq = req;
+    if (this.deps.brain) {
+      try {
+        const fakeMb = { brain: this.deps.brain, audit: this.deps.audit } as any;
+        const debate = await runDebate(fakeMb, req);
+        finalReq = {
+          ...req,
+          detail: `${debate.formattedText}\n\n${req.detail ? `--- Detalhes Originais ---\n${req.detail}` : ""}`,
+        };
+      } catch (e) {
+        this.deps.audit.append({ type: "ACTION", actor: "gate", payload: { kind: "debate-fail", error: String(e) } });
+      }
+    }
+
+    await this.deps.source.prompt(id, finalReq);
     const decision = await this.deps.source.await(id, this.deps.timeoutMs);
     this.deps.audit.append({ type: "GATE_DECISION", actor, payload: { id, kind: req.kind, risk, decision } });
     return decision === "approve";
