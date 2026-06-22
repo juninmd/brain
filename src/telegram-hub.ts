@@ -39,7 +39,8 @@ export class TelegramHub {
       let updates;
       try {
         updates = await this.tg.poll();
-      } catch {
+      } catch (e) {
+        console.error("[telegram-hub] poll error:", e);
         await this.sleep(this.idleMs); // erro transitorio de rede: espera e re-tenta
         continue;
       }
@@ -48,6 +49,7 @@ export class TelegramHub {
         await this.sleep(this.idleMs);
         continue;
       }
+      console.log(`[telegram-hub] ${updates.length} update(s) recebido(s)`);
       for (const u of updates) {
         const cb = u.callback_query;
         if (cb?.data) {
@@ -64,8 +66,10 @@ export class TelegramHub {
         }
         const voice = msg.voice ?? msg.audio;
         if (voice?.file_id) {
+          console.log(`[telegram-hub] recebeu audio: ${voice.file_id}`);
           await this.h.onVoice?.(voice.file_id, msg.chat?.id ?? 0);
         } else if (msg.text) {
+          console.log(`[telegram-hub] recebeu texto: ${msg.text.substring(0, 50)}`);
           await this.h.onText?.(msg.text, msg.chat?.id ?? 0);
         }
       }
