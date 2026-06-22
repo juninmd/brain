@@ -6,17 +6,23 @@ export interface Plan {
   mode: "work" | "study";
   goal: string;
   reason: string;
+  /** ID de meta ativa a continuar (omitido = nova meta). */
+  goalId?: string;
+  /** Se preenchido, marca a meta goalId com esse status apos o tick. */
+  goalStatus?: "done" | "failed";
 }
 
 /** Decide o proximo bloco da "vida": trabalhar ou estudar. */
 export async function decide(mb: Megabrain, situation: string): Promise<Plan> {
   mb.kill.assertAlive();
+  const goalCtx = mb.goals ? `\nMetas ativas:\n${mb.goals.summary()}` : "";
   const raw = await think({
     actor: "supervisor",
     model: mb.brain.work,
     system: SUPERVISOR_SYSTEM,
-    messages: [{ role: "user", content: `Situacao atual:\n${situation}\n\nDecida o proximo passo.` }],
+    messages: [{ role: "user", content: `Situacao atual:\n${situation}${goalCtx}\n\nDecida o proximo passo.` }],
     audit: mb.audit,
+    budget: mb.budget,
   });
   return parsePlan(raw);
 }
@@ -28,7 +34,13 @@ export function parsePlan(raw: string): Plan {
     try {
       const p = JSON.parse(match[0]) as Partial<Plan>;
       if ((p.mode === "work" || p.mode === "study") && typeof p.goal === "string") {
-        return { mode: p.mode, goal: p.goal, reason: p.reason ?? "" };
+        return {
+          mode: p.mode,
+          goal: p.goal,
+          reason: p.reason ?? "",
+          goalId: typeof p.goalId === "string" ? p.goalId : undefined,
+          goalStatus: p.goalStatus === "done" || p.goalStatus === "failed" ? p.goalStatus : undefined,
+        };
       }
     } catch {
       /* cai no fallback */

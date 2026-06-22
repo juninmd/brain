@@ -26,6 +26,7 @@ const IRREVERSIBLE = new Set<string>([
   "kubectl.rollout",
   "kubectl.drain",
   "kubectl.cordon",
+  "workspace.delete",
 ]);
 
 /** Reversiveis: agente executa sozinho. */
@@ -41,6 +42,13 @@ const REVERSIBLE = new Set<string>([
   "kubectl.top",
   "memory.read",
   "memory.write",
+  "web.fetch",
+  "web.search",
+  "workspace.read",
+  "workspace.write",
+  "workspace.list",
+  "goals.create",
+  "goals.update",
 ]);
 
 /** Binarios permitidos no shell sandbox. Fora disso = forbidden. */

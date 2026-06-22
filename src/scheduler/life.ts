@@ -8,7 +8,7 @@ import { checkAndHeal } from "./self-healing.ts";
 export async function tickLife(mb: Megabrain, situation: string): Promise<string> {
   mb.kill.assertAlive();
 
-  // Executa rotina de auto-cura de infraestrutura no início do bloco
+  // Auto-cura de infra no inicio do bloco
   try {
     const healRes = await checkAndHeal(mb);
     if (healRes.healed) {
@@ -19,8 +19,36 @@ export async function tickLife(mb: Megabrain, situation: string): Promise<string
   }
 
   const plan = await decide(mb, situation);
-  mb.audit.append({ type: "ACTION", actor: "supervisor", payload: { decided: plan.mode, goal: plan.goal } });
-  return plan.mode === "work" ? work(mb, plan.goal) : study(mb, plan.goal);
+
+  // Gestao de metas: continua existente ou cria nova
+  if (mb.goals) {
+    if (plan.goalId) {
+      mb.goals.markInProgress(plan.goalId);
+    } else {
+      try {
+        const newGoal = mb.goals.upsertByTitle(plan.mode, plan.goal);
+        mb.goals.markInProgress(newGoal.id);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (plan as any).goalId = newGoal.id;
+      } catch {
+        // limite de metas atingido — continua sem criar
+      }
+    }
+  }
+
+  mb.audit.append({ type: "ACTION", actor: "supervisor", payload: { decided: plan.mode, goal: plan.goal, goalId: plan.goalId } });
+  const result = await (plan.mode === "work" ? work(mb, plan.goal) : study(mb, plan.goal));
+
+  // Atualiza contadores e status da meta apos execucao
+  if (mb.goals && plan.goalId) {
+    if (plan.goalStatus) {
+      mb.goals.updateStatus(plan.goalId, plan.goalStatus);
+    } else {
+      mb.goals.incrementTicks(plan.goalId);
+    }
+  }
+
+  return result;
 }
 
 export interface LifeOpts {

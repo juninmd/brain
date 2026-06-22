@@ -34,6 +34,10 @@ const Schema = z.object({
     dailyTokenCap: z.number().int().positive(),
     whisperUrl: z.string().url(),
     voiceReply: z.enum(["off", "on-voice", "always"]),
+    workspaceDir: z.string().min(1),
+    goalsFile: z.string().min(1),
+    monitorRepo: z.string().optional(), // "owner/repo" a monitorar
+    digestHourUTC: z.number().int().min(0).max(23), // hora UTC do digest diario
   }),
 });
 
@@ -75,6 +79,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       whisperUrl: env.WHISPER_URL ?? "http://whisper.ai.svc.cluster.local:9000",
       // off=so texto | on-voice=responde voz quando recebeu audio | always=sempre voz
       voiceReply: (env.VOICE_REPLY as "off" | "on-voice" | "always") ?? "on-voice",
+      workspaceDir: env.WORKSPACE_DIR ?? "./workspace",
+      goalsFile: env.GOALS_FILE ?? "./goals.json",
+      monitorRepo: env.MONITOR_REPO || undefined,
+      digestHourUTC: num(env.DIGEST_HOUR_UTC, 2), // 02:00 UTC = ~23:00 BRT
     },
   });
 
