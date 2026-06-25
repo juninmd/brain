@@ -100,7 +100,33 @@ describe("checkAndHeal", () => {
     const result = await checkAndHeal(mb);
     expect(result.healed).toBe(true);
     expect(result.message).toContain("curado usando comando: kubectl delete pod failing-pod -n default");
-    expect(kubeSpy).toHaveBeenCalledWith(mb, "self-healing", ["delete", "pod", "failing-pod", "-n", "default"]);
+    expect(kubeSpy).toHaveBeenCalledWith(mb, "self-healing", ["delete", "pod", "failing-pod", "-n", "default"], expect.objectContaining({ summary: expect.stringContaining("Auto-Cura") }));
     expect(thinkSpy).toHaveBeenCalled();
+  });
+
+  it("nao cura quando o gate nega a correcao (kubectl lanca)", async () => {
+    const mb = fakeMb(tempDir, "deny");
+    vi.spyOn(kubeTool, "kubectl").mockImplementation(async (_mb, _actor, args) => {
+      if (args.includes("get") && args.includes("pods")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            items: [{
+              metadata: { name: "failing-pod", namespace: "default" },
+              status: { containerStatuses: [{ name: "web", state: { waiting: { reason: "CrashLoopBackOff" } } }] },
+            }],
+          }),
+          stderr: "",
+        };
+      }
+      if (args.includes("logs") || args.includes("describe")) return { code: 0, stdout: "log", stderr: "" };
+      // delete -> simula negacao no gate
+      throw new Error("kubectl negado no gate: kubectl delete pod failing-pod -n default");
+    });
+    vi.spyOn(llm, "think").mockResolvedValue("COMANDO: kubectl delete pod failing-pod -n default\nJUSTIFICATIVA: travado");
+
+    const result = await checkAndHeal(mb);
+    expect(result.healed).toBe(false);
+    expect(result.message).toContain("nao aplicada");
   });
 });

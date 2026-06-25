@@ -5,7 +5,17 @@ Pessoa digital com IA: **trabalha** (cuida de repos GitHub + cluster k8s), **est
 Pilar inegociável (SecOps): autonomia *com responsabilidade* =
 **gate humano para ações irreversíveis** + **auditoria imutável (hash-chain)** + **kill switch**.
 O agente executa o reversível sozinho; o irreversível (criar/deletar repo, `git push`, merge,
-`kubectl apply/delete/scale`) **para e pede aprovação no Telegram**.
+`kubectl apply/scale/rollout`) **para e pede aprovação no Telegram**.
+
+### Controle total do cluster (tiered)
+O megabrain opera o cluster k8s em **3 níveis de risco**, sempre auditados:
+- **Leitura** (`get/describe/logs/top/events/...`) — livre, sem aprovação.
+- **Mutação** (`apply/patch/scale/rollout/label/...`) — **irreversível → gate humano** no Telegram.
+- **Crítico** (`delete` de namespace/pvc/deployment/secret/node, `drain`, `cordon`, `taint`, `exec`) —
+  **gate com card reforçado** (⚠️ *AÇÃO CRÍTICA*, botão de aprovação destacado).
+
+Comandos diretos pelo Telegram dão controle total na palma da mão (ver abaixo). Ações que mutam
+disparam o card de aprovação; o agente **nunca** muta sem o seu toque.
 
 ## Stack
 - **Mastra / Vercel AI SDK** (TypeScript, Bun).
@@ -22,11 +32,12 @@ src/
   telegram.ts      canal de gates + auditoria
   context.ts       Megabrain: estado compartilhado
   audit/           log append-only com hash-chain + verify CLI
-  gates/           policy (reversível|irreversível|forbidden) + HITL
-  agents/          supervisor / worker / student + persona
-  tools/           github, actions-fixer, kubectl, shell (todos via policy/gate)
+  gates/           policy (reversível|irreversível|crítico|forbidden) + HITL
+  agents/          supervisor / worker / student + persona + debate
+  tools/           github, actions-fixer, kubectl (tiered), cluster, app-charts, shell
+  telegram-commands.ts  roteamento de /comandos (cluster, app-charts, gates, audit)
   memory/          Qdrant + embeddings via LiteLLM
-  scheduler/       loop de "vida" (trabalho/estudo), respeita kill switch
+  scheduler/       loop de "vida" + monitor + digest + self-healing
 ```
 
 ## Setup
@@ -36,6 +47,20 @@ docker compose up -d      # litellm (:4000) + qdrant (:6333)
 bun install
 bun run start             # inicia o loop de vida
 ```
+
+## Comandos do Telegram
+Mande `/help` para a lista completa. Resumo:
+
+| Categoria | Comando | O que faz |
+|---|---|---|
+| Geral | `/status` `/goals` `/memory <q>` `/digest` `/audit [n]` `/approvals` | estado, metas, memória, digest, log e aprovações pendentes |
+| Cluster (leitura) | `/cluster` `/pods [ns]` `/nodes` `/top [pods\|nodes]` `/events [ns]` `/logs <pod> [ns]` | diagnóstico read-only do cluster |
+| Cluster (muta) | `/restart <deploy>` `/scale <deploy> <n>` `/k <args kubectl>` | mutação/crítico → **gate no Telegram** |
+| app-charts | `/optimize [path]` `/optimizepr <arquivo>` | audita manifests; abre PR de hardening (merge no gate) |
+| Kill | `/kill` | aciona o kill switch |
+
+> Comandos que mutam rodam **destacados** do loop de polling — assim o card de aprovação
+> consegue ser entregue e respondido sem deadlock.
 
 ## Conversa (Telegram)
 O dono fala com o megabrain pelo Telegram — **texto e áudio**:
@@ -64,12 +89,18 @@ Manifests em `app-charts/megabrain/` (ArgoCD app: `argocd/megabrain-app.yaml`). 
 - **CI:** `.github/workflows/ci.yml` → typecheck+test e, no `main`, `juninmd/base-actions/docker-build-push` → `ghcr.io/juninmd/megabrain`.
 
 ### Como o megabrain cuida do cluster (design)
-Pela Lei Suprema do app-charts (TUDO em código, sem ajustes manuais), o agente **não muta o cluster via `kubectl`**.
-Ele **diagnostica em read-only** (RBAC só de leitura — backstop real: mesmo que um gate fosse burlado, a API nega mutação)
-e **propõe mudanças abrindo PRs** no `app-charts`/repos. Merge sempre exige humano. GitHub Actions quebrado → diagnóstico → branch lateral + PR (autônomo) → merge no gate.
+**Caminho preferido = GitOps:** pela Lei Suprema do app-charts (TUDO em código), mudanças duradouras
+entram por **PR no `app-charts`** (auditadas por `/optimize` → `/optimizepr`). Merge sempre exige humano.
+GitHub Actions quebrado → diagnóstico → branch lateral + PR (autônomo) → merge no gate.
+
+**Escape hatch operacional = `kubectl` tiered:** para incidentes (rollout travado, pod em
+CrashLoop, node a drenar), o agente tem **controle direto via `kubectl`** com o gate de 3 níveis acima.
+A intenção é que mutações diretas sejam **exceção sob aprovação** — o estado desejado continua no Git.
+Defesa em profundidade: combine com **RBAC mínimo** no ServiceAccount para que, mesmo se um gate
+fosse burlado, a API recuse o que não foi autorizado.
 
 ## Testes
 ```bash
-bun run test         # 35 testes: hash-chain, gates, tools, memória, life, hub, tts
+bun run test         # 83 testes: hash-chain, gates (tiered), kubectl, cluster, app-charts, memória, life, hub, tts
 bun run typecheck
 ```

@@ -9,7 +9,8 @@ import { MemoryStore } from "./memory/store.ts";
 import { GoalStore } from "./goals/store.ts";
 import { runLife } from "./scheduler/life.ts";
 import { ProactiveMonitor } from "./scheduler/monitor.ts";
-import { sendDigest, scheduleDailyDigest } from "./scheduler/digest.ts";
+import { scheduleDailyDigest } from "./scheduler/digest.ts";
+import { makeCommandHandler } from "./telegram-commands.ts";
 import { chat } from "./agents/chat.ts";
 import { transcribe } from "./transcribe.ts";
 import { synthesize } from "./tts.ts";
@@ -75,6 +76,7 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
     }
   };
 
+  const handleCommand = makeCommandHandler({ mb, tg, source });
   const hub = new TelegramHub(tg, {
     onCallback: (action, id) => source.handleCallback(action, id),
     onKill: (chatId) => {
@@ -82,51 +84,7 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
       mb.audit.append({ type: "KILL", actor: "human", payload: { via: "telegram" } });
       void tg.send("🛑 kill switch ACIONADO. Abortando tudo.", undefined, chatId);
     },
-    onCommand: async (cmd, args, chatId): Promise<boolean> => {
-      switch (cmd) {
-        case "status": {
-          const goals = mb.goals?.telegramList() ?? "GoalStore nao disponivel";
-          const budget = mb.budget ? `Tokens hoje: ${mb.budget.spentToday.toLocaleString()}/${mb.cfg.ops.dailyTokenCap.toLocaleString()}` : "";
-          const auditHead = mb.audit.headHash.slice(0, 12);
-          await tg.send(`📡 *Status*\nAudit head: \`${auditHead}\`\n${budget}\n\n*Metas:*\n${goals}`, undefined, chatId);
-          return true;
-        }
-        case "goals": {
-          const list = mb.goals?.telegramList() ?? "GoalStore nao disponivel";
-          await tg.send(`🎯 *Metas*\n${list}`, undefined, chatId);
-          return true;
-        }
-        case "memory": {
-          if (!args) {
-            await tg.send("Uso: /memory <consulta>", undefined, chatId);
-            return true;
-          }
-          try {
-            const hits = await mb.memory.recall(args, 5);
-            if (hits.length === 0) {
-              await tg.send("Nenhuma memoria relevante encontrada.", undefined, chatId);
-            } else {
-              const lines = hits.map((h, i) => `${i + 1}. [${h.score.toFixed(2)}] ${h.text.slice(0, 200)}`).join("\n\n");
-              await tg.send(`🧠 *Memoria* (query: ${args})\n\n${lines}`, undefined, chatId);
-            }
-          } catch (e) {
-            await tg.send(`⚠️ erro na memoria: ${e}`, undefined, chatId);
-          }
-          return true;
-        }
-        case "digest": {
-          await tg.send("Gerando digest...", undefined, chatId);
-          try {
-            await sendDigest(mb, tg);
-          } catch (e) {
-            await tg.send(`⚠️ falha no digest: ${e}`, undefined, chatId);
-          }
-          return true;
-        }
-        default:
-          return false;
-      }
-    },
+    onCommand: handleCommand,
     onText: async (text, chatId) => {
       try {
         await reply(await chat(mb, text), false, chatId);
@@ -170,7 +128,7 @@ if (import.meta.main) {
 
   if (tg.enabled) {
     const goalsMsg = mb.goals!.active().length > 0 ? `\nMetas ativas: ${mb.goals!.active().length}` : "";
-    void tg.send(`🧠 megabrain online. Mande texto ou audio. /status /goals /memory /digest${goalsMsg}`);
+    void tg.send(`🧠 megabrain online. Mande texto ou audio. /help p/ todos os comandos (cluster, app-charts, gates).${goalsMsg}`);
   }
 
   // Loop de vida: 1 bloco a cada 15min. Para com KILL ou /kill no Telegram.

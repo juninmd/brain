@@ -19,6 +19,7 @@ const Schema = z.object({
   }),
   github: z.object({
     token: z.string().optional(),
+    owner: z.string().optional(),
   }),
   memory: z.object({
     qdrantUrl: z.string().url(),
@@ -38,6 +39,7 @@ const Schema = z.object({
     goalsFile: z.string().min(1),
     monitorRepo: z.string().optional(), // "owner/repo" a monitorar
     digestHourUTC: z.number().int().min(0).max(23), // hora UTC do digest diario
+    appChartsRepo: z.string().optional(), // "owner/app-charts" p/ otimizacao de manifests
   }),
 });
 
@@ -63,7 +65,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       botToken: env.TELEGRAM_BOT_TOKEN || undefined,
       chatId: env.TELEGRAM_CHAT_ID || undefined,
     },
-    github: { token: env.GITHUB_TOKEN || undefined },
+    github: { token: env.GITHUB_TOKEN || undefined, owner: env.GITHUB_OWNER || undefined },
     memory: {
       qdrantUrl: env.QDRANT_URL ?? "http://localhost:6333",
       collection: env.MEM_COLLECTION ?? "megabrain",
@@ -83,6 +85,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       goalsFile: env.GOALS_FILE ?? "./goals.json",
       monitorRepo: env.MONITOR_REPO || undefined,
       digestHourUTC: num(env.DIGEST_HOUR_UTC, 2), // 02:00 UTC = ~23:00 BRT
+      appChartsRepo: env.APP_CHARTS_REPO || (env.GITHUB_OWNER ? `${env.GITHUB_OWNER}/app-charts` : undefined),
     },
   });
 
