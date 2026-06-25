@@ -3,7 +3,7 @@ import type { KillSwitch } from "../killswitch.ts";
 import type { Telegram } from "../telegram.ts";
 import type { Brain } from "../llm.ts";
 import { runDebate } from "../agents/debate.ts";
-import { classify, type ActionRequest } from "./policy.ts";
+import { classify, type ActionRequest, type Risk } from "./policy.ts";
 
 export type Decision = "approve" | "deny" | "timeout";
 
@@ -12,8 +12,8 @@ export type Decision = "approve" | "deny" | "timeout";
  * Resolve com a decisao para um requestId especifico.
  */
 export interface DecisionSource {
-  /** Envia o card de aprovacao. */
-  prompt(requestId: string, req: ActionRequest): Promise<void>;
+  /** Envia o card de aprovacao. risk permite reforcar o card p/ acoes criticas. */
+  prompt(requestId: string, req: ActionRequest, risk?: Risk): Promise<void>;
   /** Aguarda a decisao humana para requestId, respeitando timeoutMs. */
   await(requestId: string, timeoutMs: number): Promise<Decision>;
 }
@@ -53,10 +53,10 @@ export class Gate {
       return true;
     }
 
-    // irreversivel -> gate humano
+    // irreversivel | critico -> gate humano
     const id = nextId();
-    this.deps.audit.append({ type: "GATE_REQUEST", actor, payload: { id, kind: req.kind, summary: req.summary, detail: req.detail } });
-    
+    this.deps.audit.append({ type: "GATE_REQUEST", actor, payload: { id, kind: req.kind, risk, summary: req.summary, detail: req.detail } });
+
     let finalReq = req;
     if (this.deps.brain) {
       try {
@@ -71,7 +71,7 @@ export class Gate {
       }
     }
 
-    await this.deps.source.prompt(id, finalReq);
+    await this.deps.source.prompt(id, finalReq, risk);
     const decision = await this.deps.source.await(id, this.deps.timeoutMs);
     this.deps.audit.append({ type: "GATE_DECISION", actor, payload: { id, kind: req.kind, risk, decision } });
     return decision === "approve";
@@ -82,15 +82,29 @@ export class Gate {
  * DecisionSource via Telegram. NAO faz polling: o TelegramHub e o dono unico do
  * loop getUpdates e chama handleCallback() quando o humano clica em Aprovar/Negar.
  */
+interface PendingGate {
+  resolve?: (d: Decision) => void;
+  kind: string;
+  summary: string;
+  risk: Risk;
+  since: number;
+}
+
 export class TelegramDecisionSource implements DecisionSource {
-  private pending = new Map<string, (d: Decision) => void>();
+  private pending = new Map<string, PendingGate>();
 
   constructor(private readonly tg: Telegram) {}
 
-  async prompt(requestId: string, req: ActionRequest): Promise<void> {
+  async prompt(requestId: string, req: ActionRequest, risk: Risk = "irreversible"): Promise<void> {
+    // Registra a metadata cedo: o card vai antes do await(), e /approvals ja deve ve-la.
+    this.pending.set(requestId, { kind: req.kind, summary: req.summary, risk, since: Date.now() });
     const detail = req.detail ? `\n\`\`\`\n${req.detail}\n\`\`\`` : "";
-    await this.tg.send(`🔐 *Aprovacao necessaria* (${req.kind})\n${req.summary}${detail}`, [
-      { label: "✅ Aprovar", data: `approve:${requestId}` },
+    const header =
+      risk === "critical"
+        ? `⚠️ *AÇÃO CRÍTICA — aprovacao necessaria* (${req.kind})\n🚨 Pode causar perda de estado ou disrupcao ampla. Revise com atencao.`
+        : `🔐 *Aprovacao necessaria* (${req.kind})`;
+    await this.tg.send(`${header}\n${req.summary}${detail}`, [
+      { label: risk === "critical" ? "⚠️ Aprovar CRÍTICO" : "✅ Aprovar", data: `approve:${requestId}` },
       { label: "⛔ Negar", data: `deny:${requestId}` },
     ]);
   }
@@ -101,16 +115,32 @@ export class TelegramDecisionSource implements DecisionSource {
         this.pending.delete(requestId);
         resolve("timeout");
       }, timeoutMs);
-      this.pending.set(requestId, (d) => {
-        clearTimeout(timer);
-        this.pending.delete(requestId);
-        resolve(d);
+      const meta = this.pending.get(requestId) ?? { kind: "?", summary: "", risk: "irreversible" as Risk, since: Date.now() };
+      this.pending.set(requestId, {
+        ...meta,
+        resolve: (d) => {
+          clearTimeout(timer);
+          this.pending.delete(requestId);
+          resolve(d);
+        },
       });
     });
   }
 
   /** Chamado pelo TelegramHub ao receber um callback de botao. */
   handleCallback(action: string, id: string): void {
-    if (action === "approve" || action === "deny") this.pending.get(id)?.(action);
+    if (action === "approve" || action === "deny") this.pending.get(id)?.resolve?.(action);
+  }
+
+  /** Aprovacoes aguardando decisao humana (p/ comando /approvals). */
+  listPending(): Array<{ id: string; kind: string; summary: string; risk: Risk; waitingMs: number }> {
+    const now = Date.now();
+    return [...this.pending.entries()].map(([id, p]) => ({
+      id,
+      kind: p.kind,
+      summary: p.summary,
+      risk: p.risk,
+      waitingMs: now - p.since,
+    }));
   }
 }
