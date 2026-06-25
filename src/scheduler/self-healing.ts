@@ -82,19 +82,16 @@ export async function checkAndHeal(mb: Megabrain): Promise<SelfHealingResult> {
 
       if (cmd && cmd.startsWith("kubectl")) {
         const cmdArgs = cmd.split(/\s+/).slice(1);
-
-        const ok = await mb.gate.authorize("self-healing", {
-          kind: "kubectl.apply",
-          summary: `Auto-Cura: ${just || `Corrigir pod ${name} no namespace ${namespace}`}`,
-          detail: `Comando proposto: ${cmd}`,
-        });
-
-        if (ok) {
-          const healRes = await kubectl(mb, "self-healing", cmdArgs);
+        // Um unico gate: o proprio kubectl classifica o risco e pede aprovacao
+        // com a justificativa do diagnostico (sem prompt duplicado).
+        try {
+          const healRes = await kubectl(mb, "self-healing", cmdArgs, {
+            summary: `Auto-Cura: ${just || `Corrigir pod ${name} no namespace ${namespace}`}`,
+          });
           mb.audit.append({ type: "ACTION", actor: "self-healing", payload: { kind: "healed", pod: name, code: healRes.code } });
           return { healed: true, message: `Pod ${name} curado usando comando: ${cmd}. Resultado: ${healRes.stdout || healRes.stderr}` };
-        } else {
-          return { healed: false, message: `Auto-cura negada pelo gate humano para o pod ${name}.` };
+        } catch (e) {
+          return { healed: false, message: `Auto-cura nao aplicada para o pod ${name}: ${e}` };
         }
       }
     }

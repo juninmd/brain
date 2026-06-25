@@ -77,6 +77,32 @@ export async function putFile(mb: Megabrain, actor: string, repo: string, branch
   await gh(mb, actor, args);
 }
 
+export interface RepoEntry {
+  name: string;
+  path: string;
+  type: "file" | "dir";
+}
+
+/** Normaliza path p/ a contents API (raiz "." ou "" => sem segmento). */
+function contentsUrl(repo: string, path: string, ref?: string): string {
+  const clean = path === "." || path === "" ? "" : `/${path.replace(/^\/+/, "")}`;
+  return `repos/${repo}/contents${clean}${ref ? `?ref=${ref}` : ""}`;
+}
+
+/** Lista um diretorio do repo via contents API (reversivel). */
+export async function listDir(mb: Megabrain, actor: string, repo: string, path: string, ref?: string): Promise<RepoEntry[]> {
+  const out = await gh(mb, actor, ["api", contentsUrl(repo, path, ref)]);
+  const parsed = JSON.parse(out) as Array<{ name: string; path: string; type: string }>;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.map((e) => ({ name: e.name, path: e.path, type: e.type === "dir" ? "dir" : "file" }));
+}
+
+/** Le o conteudo de um arquivo do repo (reversivel). */
+export async function getFileContent(mb: Megabrain, actor: string, repo: string, path: string, ref?: string): Promise<string> {
+  const out = await gh(mb, actor, ["api", contentsUrl(repo, path, ref), "--jq", ".content"]);
+  return Buffer.from(out.trim().replace(/\n/g, ""), "base64").toString("utf8");
+}
+
 /** Cria repo (IRREVERSIVEL -> gate humano). */
 export async function createRepo(mb: Megabrain, actor: string, name: string, isPrivate = true): Promise<void> {
   const ok = await mb.gate.authorize(actor, { kind: "github.repo.create", summary: `Criar repo ${name} (${isPrivate ? "privado" : "publico"})`, detail: `gh repo create ${name}` });
