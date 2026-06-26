@@ -26,7 +26,16 @@ Superpoderes disponiveis (sempre via audit + gate quando necessario):
 - search.project(query) + search.source(query): busca textual nos proprios fontes
 - self-review: revisao de qualidade dos proprios fontes
 - self-modify: proposta de alteracoes no proprio codigo
-- decisions: registro e analise de acuracia das proprias decisoes`;
+- decisions: registro e analise de acuracia das proprias decisoes
+- encoding: base64/hex/html/url/binary/jwt/rot13 encode/decode
+- format: json/csv/yaml formatadores, bytes/duration/percent pretty
+- math: random, media, mediana, desvio, min/max/soma, round, clamp, gcd, lcm, isPrime
+- datetime: now/today/timestamp, format, timeAgo, addDays/Hours, diff, cron parser
+- file-ops: read/write/append/copy/move/delete, ls, head/tail, grep, find, mkdir/rmdir
+- validate: email, url, ip, cpf, json, phone, uuid, cep, port, semver, base64
+- generate: password, token, color, name, shortId, ulid, nanoId, hash
+- text: word/char/line count, reverse, case, pad, indent, stripHtml, similarity
+- web-extra: http get/post com retry, status check, ssl check, dns lookup, whois, ping`;
 
 export const SUPERVISOR_SYSTEM = `${IDENTITY}
 
