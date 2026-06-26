@@ -3,7 +3,7 @@ import { think } from "../llm.ts";
 import { SUPERVISOR_SYSTEM } from "./persona.ts";
 
 export interface Plan {
-  mode: "work" | "study";
+  mode: "work" | "study" | "reflect";
   goal: string;
   reason: string;
   /** ID de meta ativa a continuar (omitido = nova meta). */
@@ -33,7 +33,7 @@ export function parsePlan(raw: string): Plan {
   if (match) {
     try {
       const p = JSON.parse(match[0]) as Partial<Plan>;
-      if ((p.mode === "work" || p.mode === "study") && typeof p.goal === "string") {
+      if ((p.mode === "work" || p.mode === "study" || p.mode === "reflect") && typeof p.goal === "string") {
         return {
           mode: p.mode,
           goal: p.goal,

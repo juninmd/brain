@@ -5,6 +5,7 @@ export type EventType =
   | "GATE_REQUEST"
   | "GATE_DECISION"
   | "ACTION"
+  | "REFLECTION"
   | "KILL"
   | "BOOT";
 

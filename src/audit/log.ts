@@ -48,6 +48,12 @@ export class AuditLog {
   get headHash(): string {
     return this.prevHash;
   }
+
+  /** Le as ultimas N entradas do arquivo (mais recentes). */
+  readRecent(n: number): AuditEntry[] {
+    const all = readEntries(this.file);
+    return all.slice(-n);
+  }
 }
 
 export function readEntries(file: string): AuditEntry[] {

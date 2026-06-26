@@ -2,10 +2,12 @@ import type { Megabrain } from "../context.ts";
 import { decide } from "../agents/supervisor.ts";
 import { work } from "../agents/worker.ts";
 import { study } from "../agents/student.ts";
+import { selfReflect } from "../agents/self-reflection.ts";
+import { runImprovementCycle } from "./self-improvement.ts";
 import { checkAndHeal } from "./self-healing.ts";
 
-/** Um bloco da "vida": supervisor decide, worker/student executa. */
-export async function tickLife(mb: Megabrain, situation: string): Promise<string> {
+/** Um bloco da "vida": supervisor decide, worker/student/reflect executa. */
+export async function tickLife(mb: Megabrain, situation: string, tick = 0): Promise<string> {
   mb.kill.assertAlive();
 
   // Auto-cura de infra no inicio do bloco
@@ -18,10 +20,19 @@ export async function tickLife(mb: Megabrain, situation: string): Promise<string
     mb.audit.append({ type: "ACTION", actor: "system", payload: { kind: "self-healing-fail", error: String(e) } });
   }
 
+  // Self-improvement cycle on cadence (runs before supervisor for enforced improvement)
+  if (tick > 0) {
+    try {
+      await runImprovementCycle(mb, tick);
+    } catch (e) {
+      mb.audit.append({ type: "ACTION", actor: "system", payload: { kind: "improvement-cycle-fail", error: String(e) } });
+    }
+  }
+
   const plan = await decide(mb, situation);
 
   // Gestao de metas: continua existente ou cria nova
-  if (mb.goals) {
+  if (mb.goals && plan.mode !== "reflect") {
     if (plan.goalId) {
       mb.goals.markInProgress(plan.goalId);
     } else {
@@ -37,7 +48,10 @@ export async function tickLife(mb: Megabrain, situation: string): Promise<string
   }
 
   mb.audit.append({ type: "ACTION", actor: "supervisor", payload: { decided: plan.mode, goal: plan.goal, goalId: plan.goalId } });
-  const result = await (plan.mode === "work" ? work(mb, plan.goal) : study(mb, plan.goal));
+
+  const result = plan.mode === "work" ? await work(mb, plan.goal)
+    : plan.mode === "study" ? await study(mb, plan.goal)
+    : await reflectAndStore(mb);
 
   // Atualiza contadores e status da meta apos execucao
   if (mb.goals && plan.goalId) {
@@ -49,6 +63,11 @@ export async function tickLife(mb: Megabrain, situation: string): Promise<string
   }
 
   return result;
+}
+
+async function reflectAndStore(mb: Megabrain): Promise<string> {
+  const res = await selfReflect(mb);
+  return `reflexao: ${res.lessons.length} licoes armazenadas. ${res.lessons.join("; ")}`;
 }
 
 export interface LifeOpts {
@@ -72,7 +91,7 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  */
 export async function runLife(mb: Megabrain, opts: LifeOpts): Promise<number> {
   const sleep = opts.sleep ?? defaultSleep;
-  const tick = opts.tick ?? ((_: number) => tickLife(mb, opts.situation?.() ?? "rotina normal").then(() => undefined));
+  const tick = opts.tick ?? ((i: number) => tickLife(mb, opts.situation?.() ?? "rotina normal", i).then(() => undefined));
   const max = opts.maxTicks ?? 0;
 
   let i = 0;
