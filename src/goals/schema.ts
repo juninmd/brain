@@ -1,5 +1,5 @@
 export type GoalStatus = "pending" | "in_progress" | "done" | "failed" | "blocked";
-export type GoalMode = "work" | "study";
+export type GoalMode = "work" | "study" | "reflect";
 
 export interface Goal {
   id: string;
