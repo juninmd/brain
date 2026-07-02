@@ -1,6 +1,9 @@
 import type { Megabrain } from "../context.ts";
 import type { Telegram } from "../telegram.ts";
 import { listFailedRuns } from "../tools/github.ts";
+import { kubectlRead } from "../tools/kubectl.ts";
+import { parsePodHealth } from "../tools/cluster.ts";
+import { checkAndHeal } from "./self-healing.ts";
 
 export interface MonitorOpts {
   /** Intervalo de checagem em ms (default 5 min). */
@@ -18,6 +21,8 @@ export interface MonitorOpts {
 export class ProactiveMonitor {
   private timer: ReturnType<typeof setInterval> | null = null;
   private seenRuns = new Set<number>();
+  /** Pods/deployments com problema ja alertados ("ns/nome:motivo") — evita spam a cada tick. */
+  private problemPods = new Set<string>();
 
   constructor(private readonly mb: Megabrain, private readonly opts: MonitorOpts) {}
 
@@ -41,7 +46,46 @@ export class ProactiveMonitor {
     await Promise.allSettled([
       this.checkQdrant(),
       this.opts.repo ? this.checkCI(this.opts.repo) : Promise.resolve(),
+      this.checkCluster(),
     ]);
+  }
+
+  /**
+   * Identifica problemas em apps/deployments do cluster (CrashLoopBackOff, ImagePullBackOff,
+   * pods presos etc) e alerta proativamente — sem esperar o dono perguntar. Em seguida tenta
+   * a auto-cura; se curar, avisa o que foi feito. Silencioso se o cluster nao estiver acessivel
+   * (ex: kubeconfig ausente em dev/testes) — nao e um erro do dono, e ambiente.
+   */
+  private async checkCluster(): Promise<void> {
+    try {
+      const res = await kubectlRead(this.mb, "monitor", ["get", "pods", "-A", "-o", "json"]);
+      if (res.code !== 0) return;
+      const health = parsePodHealth(JSON.parse(res.stdout));
+      const unhealthy = health.filter((h) => !h.healthy);
+      const current = new Set(unhealthy.map((h) => `${h.namespace}/${h.name}:${h.reason}`));
+      const fresh = unhealthy.filter((h) => !this.problemPods.has(`${h.namespace}/${h.name}:${h.reason}`));
+
+      if (fresh.length > 0) {
+        const lines = fresh.map((h) => `🔴 ${h.namespace}/${h.name} — ${h.reason || h.phase} (${h.ready}, ↻${h.restarts})`);
+        await this.alert("app-unhealthy", `Problema detectado em app/deployment:\n${lines.join("\n")}`);
+      }
+      this.problemPods = current;
+
+      await this.runSelfHealing();
+    } catch {
+      // cluster inacessivel (sem kubeconfig, kubectl ausente etc) — silencioso
+    }
+  }
+
+  private async runSelfHealing(): Promise<void> {
+    try {
+      const healRes = await checkAndHeal(this.mb);
+      if (healRes.healed) {
+        await this.alert("self-healing", `🩺 Auto-cura aplicada: ${healRes.message}`);
+      }
+    } catch (e) {
+      this.mb.audit.append({ type: "ACTION", actor: "monitor", payload: { kind: "self-healing-fail", error: String(e) } });
+    }
   }
 
   private async checkQdrant(): Promise<void> {

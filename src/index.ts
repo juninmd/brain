@@ -12,6 +12,7 @@ import { ProactiveMonitor } from "./scheduler/monitor.ts";
 import { scheduleDailyDigest } from "./scheduler/digest.ts";
 import { makeCommandHandler } from "./telegram-commands.ts";
 import { chat } from "./agents/chat.ts";
+import { ConversationStore } from "./memory/conversation.ts";
 import { transcribe } from "./transcribe.ts";
 import { synthesize } from "./tts.ts";
 import type { Megabrain } from "./context.ts";
@@ -76,7 +77,8 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
     }
   };
 
-  const handleCommand = makeCommandHandler({ mb, tg, source });
+  const conversations = new ConversationStore();
+  const handleCommand = makeCommandHandler({ mb, tg, source, conversations });
   const hub = new TelegramHub(tg, {
     onCallback: (action, id) => source.handleCallback(action, id),
     onKill: (chatId) => {
@@ -87,7 +89,7 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
     onCommand: handleCommand,
     onText: async (text, chatId) => {
       try {
-        await reply(await chat(mb, text), false, chatId);
+        await reply(await chat(mb, text, chatId, conversations), false, chatId);
       } catch (e) {
         await tg.send(`⚠️ erro: ${e}`, undefined, chatId);
       }
@@ -97,7 +99,7 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
         const audio = await tg.downloadFile(fileId);
         const text = await transcribe(mb.cfg.ops.whisperUrl, audio);
         await tg.send(`🎙️ _ouvi:_ ${text}`, undefined, chatId);
-        await reply(await chat(mb, text), true, chatId);
+        await reply(await chat(mb, text, chatId, conversations), true, chatId);
       } catch (e) {
         await tg.send(`⚠️ nao consegui processar o audio: ${e}`, undefined, chatId);
       }
@@ -113,7 +115,7 @@ if (import.meta.main) {
   console.log(`[megabrain] vivo. audit head=${mb.audit.headHash.slice(0, 12)} kube=${mb.cfg.ops.kubeContext || "(in-cluster)"}`);
   await mb.memory.ensure().catch((e) => console.warn(`[megabrain] memoria indisponivel: ${e}`));
 
-  // Monitor proativo (CI, Qdrant) em paralelo ao life loop
+  // Monitor proativo (CI, Qdrant, cluster/apps + auto-cura) em paralelo ao life loop
   const monitor = new ProactiveMonitor(mb, {
     intervalMs: 5 * 60 * 1000,
     telegram: tg,
