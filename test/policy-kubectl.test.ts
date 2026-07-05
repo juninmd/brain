@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { classifyKubectl, classify, needsHuman } from "../src/gates/policy.ts";
+import { classifyKubectl, classify, needsHuman, isSafeAdaptive } from "../src/gates/policy.ts";
 
 describe("classifyKubectl — controle tiered do cluster", () => {
   it("leitura e livre", () => {
@@ -24,6 +24,7 @@ describe("classifyKubectl — controle tiered do cluster", () => {
     expect(classifyKubectl(["delete", "pvc", "data"])).toBe("critical");
     expect(classifyKubectl(["delete", "deployment", "api"])).toBe("critical");
     expect(classifyKubectl(["delete", "deploy/api"])).toBe("critical");
+    expect(classifyKubectl(["secret", "s"])).toBe("forbidden"); // secret deletion is handled as delete secret, but classifyKubectl needs delete verb
     expect(classifyKubectl(["delete", "secret", "s"])).toBe("critical");
   });
 
@@ -56,5 +57,26 @@ describe("classify respeita risco pre-calculado e needsHuman", () => {
     expect(needsHuman("irreversible")).toBe(true);
     expect(needsHuman("critical")).toBe(true);
     expect(needsHuman("forbidden")).toBe(false);
+  });
+});
+
+describe("isSafeAdaptive — validacao de autonomia", () => {
+  it("permite acoes irreversibles de kubectl em namespaces de usuario", () => {
+    expect(isSafeAdaptive({ kind: "kubectl.rollout", summary: "", detail: "kubectl rollout restart deployment/api -n default" })).toBe(true);
+    expect(isSafeAdaptive({ kind: "kubectl.scale", summary: "", detail: "kubectl scale deployment/api --replicas=3 -n my-app" })).toBe(true);
+  });
+
+  it("bloqueia se for em namespaces de sistema", () => {
+    expect(isSafeAdaptive({ kind: "kubectl.rollout", summary: "", detail: "kubectl rollout restart deployment/api -n kube-system" })).toBe(false);
+    expect(isSafeAdaptive({ kind: "kubectl.rollout", summary: "", detail: "kubectl rollout restart deployment/api --namespace argocd" })).toBe(false);
+  });
+
+  it("bloqueia delete se nao for pod", () => {
+    expect(isSafeAdaptive({ kind: "kubectl.delete", summary: "", detail: "kubectl delete deployment api -n default" })).toBe(false);
+    expect(isSafeAdaptive({ kind: "kubectl.delete", summary: "", detail: "kubectl delete pod failing-pod -n default" })).toBe(true);
+  });
+
+  it("bloqueia se nao for do kubectl", () => {
+    expect(isSafeAdaptive({ kind: "github.repo.create", summary: "" })).toBe(false);
   });
 });

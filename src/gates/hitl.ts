@@ -3,7 +3,7 @@ import type { KillSwitch } from "../killswitch.ts";
 import type { Telegram } from "../telegram.ts";
 import type { Brain } from "../llm.ts";
 import { runDebate } from "../agents/debate.ts";
-import { classify, type ActionRequest, type Risk } from "./policy.ts";
+import { classify, isSafeAdaptive, type ActionRequest, type Risk } from "./policy.ts";
 
 export type Decision = "approve" | "deny" | "timeout";
 
@@ -24,6 +24,7 @@ export interface GateDeps {
   source: DecisionSource;
   timeoutMs: number;
   brain?: Brain;
+  telegram?: Telegram;
 }
 
 let counter = 0;
@@ -38,6 +39,8 @@ function nextId(): string {
  * Retorna true se a acao pode prosseguir.
  */
 export class Gate {
+  public autonomyLevel: "strict" | "adaptive" = "strict";
+
   constructor(private readonly deps: GateDeps) {}
 
   async authorize(actor: string, req: ActionRequest): Promise<boolean> {
@@ -50,6 +53,15 @@ export class Gate {
     }
     if (risk === "reversible") {
       this.deps.audit.append({ type: "GATE_DECISION", actor, payload: { kind: req.kind, risk, decision: "auto-approve" } });
+      return true;
+    }
+
+    // Se estiver em modo adaptativo e for uma acao irreversivel segura, aprova automaticamente
+    if (this.autonomyLevel === "adaptive" && isSafeAdaptive(req)) {
+      this.deps.audit.append({ type: "GATE_DECISION", actor, payload: { kind: req.kind, risk, decision: "adaptive-auto-approve", reason: "autonomia adaptativa ativada" } });
+      if (this.deps.telegram) {
+        void this.deps.telegram.send(`🤖 *Autonomia Megabrain* (Ação executada sem HITL)\nComando: ${req.summary}`);
+      }
       return true;
     }
 
@@ -92,8 +104,17 @@ interface PendingGate {
 
 export class TelegramDecisionSource implements DecisionSource {
   private pending = new Map<string, PendingGate>();
+  private proposedCmds = new Map<string, string>();
 
   constructor(private readonly tg: Telegram) {}
+
+  registerProposal(id: string, cmd: string): void {
+    this.proposedCmds.set(id, cmd);
+  }
+
+  getProposal(id: string): string | undefined {
+    return this.proposedCmds.get(id);
+  }
 
   async prompt(requestId: string, req: ActionRequest, risk: Risk = "irreversible"): Promise<void> {
     // Registra a metadata cedo: o card vai antes do await(), e /approvals ja deve ve-la.
