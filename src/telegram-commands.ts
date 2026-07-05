@@ -7,7 +7,9 @@ import { kubectl } from "./tools/kubectl.ts";
 import { classifyKubectl } from "./gates/policy.ts";
 import {
   clusterOverview, listPods, nodeStatus, topResource, recentEvents, podLogs,
-  restartDeployment, scaleDeployment,
+  restartDeployment, scaleDeployment, listNamespaces, listDeployments,
+  listServices, describeResource, deleteResource, execPod, diagnoseResource,
+  resourceOverview,
 } from "./tools/cluster.ts";
 import { auditAppCharts, proposeManifestFix } from "./tools/app-charts.ts";
 
@@ -27,18 +29,27 @@ const HELP = `🧠 *megabrain — comandos*
 /digest — gera o digest agora
 /audit [n] — ultimos n eventos do audit (default 12)
 /approvals — aprovacoes pendentes no gate
+/autonomy [strict|adaptive] — exibe ou define nivel de autonomia da IA
 
 *Cluster (leitura livre)*
 /cluster — visao geral (nodes + pods problematicos)
+/ns / /namespaces — lista namespaces
 /pods [ns] — lista pods
+/deploys [ns] / /deployments [ns] — lista deployments
+/svcs [ns] / /services [ns] — lista services
 /nodes — status dos nodes
 /top [pods|nodes] [ns] — uso de recursos
+/recursos — CPU/mem/disco por node (alerta automatico periodico tambem ativo)
 /events [ns] — eventos de warning
 /logs <pod> [ns] — ultimas linhas de log
+/describe <kind> <name> [ns] — describe de um recurso
+/diagnose <kind> <name> [ns] — diagnostico inteligente por LLM
 
 *Cluster (muta — pede aprovacao)*
 /restart <deploy> [ns] — rollout restart
 /scale <deploy> <n> [ns] — escala replicas
+/delete <kind> <name> [ns] — deleta um recurso
+/exec <pod> [ns] -- <cmd...> — executa comando no pod
 /k <args...> — kubectl cru (leitura livre; muta/critico no gate)
 
 *app-charts*
@@ -117,11 +128,26 @@ export function makeCommandHandler(deps: CommandDeps) {
       case "cluster":
         await tg.send(await clusterOverview(mb, "telegram"), undefined, chatId);
         return true;
+      case "namespaces":
+      case "ns":
+        await tg.send(await listNamespaces(mb, "telegram"), undefined, chatId);
+        return true;
       case "pods":
         await tg.send(await listPods(mb, "telegram", parts[0]), undefined, chatId);
         return true;
+      case "deployments":
+      case "deploys":
+        await tg.send(await listDeployments(mb, "telegram", parts[0]), undefined, chatId);
+        return true;
+      case "services":
+      case "svcs":
+        await tg.send(await listServices(mb, "telegram", parts[0]), undefined, chatId);
+        return true;
       case "nodes":
         await tg.send(await nodeStatus(mb, "telegram"), undefined, chatId);
+        return true;
+      case "recursos":
+        await tg.send(await resourceOverview(mb, "telegram"), undefined, chatId);
         return true;
       case "top": {
         const kind = parts[0] === "nodes" ? "nodes" : "pods";
@@ -135,6 +161,14 @@ export function makeCommandHandler(deps: CommandDeps) {
       case "logs": {
         if (!parts[0]) { await tg.send("Uso: /logs <pod> [ns]", undefined, chatId); return true; }
         await tg.send(await podLogs(mb, "telegram", parts[0], parts[1]), undefined, chatId);
+        return true;
+      }
+      case "describe": {
+        if (!parts[0] || !parts[1]) {
+          await tg.send("Uso: /describe <kind> <name> [ns]", undefined, chatId);
+          return true;
+        }
+        await tg.send(await describeResource(mb, "telegram", parts[0], parts[1], parts[2]), undefined, chatId);
         return true;
       }
 
@@ -152,6 +186,41 @@ export function makeCommandHandler(deps: CommandDeps) {
         detached(tg, chatId, () => scaleDeployment(mb, "telegram", parts[0]!, n, parts[2]));
         return true;
       }
+      case "delete": {
+        if (!parts[0] || !parts[1]) {
+          await tg.send("Uso: /delete <kind> <name> [ns]", undefined, chatId);
+          return true;
+        }
+        await tg.send(`⏳ pedindo aprovacao p/ deletar ${parts[0]}/${parts[1]}…`, undefined, chatId);
+        detached(tg, chatId, () => deleteResource(mb, "telegram", parts[0]!, parts[1]!, parts[2]));
+        return true;
+      }
+      case "exec": {
+        const dindex = parts.indexOf("--");
+        if (dindex === -1) {
+          if (parts.length < 2) {
+            await tg.send("Uso: /exec <pod> [ns] -- <comando>\nOu: /exec <pod> <comando...>", undefined, chatId);
+            return true;
+          }
+          const pod = parts[0]!;
+          const cmdParts = parts.slice(1);
+          await tg.send(`⏳ pedindo aprovacao p/ exec em ${pod}…`, undefined, chatId);
+          detached(tg, chatId, () => execPod(mb, "telegram", pod, cmdParts));
+          return true;
+        }
+
+        const left = parts.slice(0, dindex);
+        const right = parts.slice(dindex + 1);
+        if (left.length === 0 || right.length === 0) {
+          await tg.send("Uso: /exec <pod> [ns] -- <comando>", undefined, chatId);
+          return true;
+        }
+        const pod = left[0]!;
+        const ns = left[1];
+        await tg.send(`⏳ pedindo aprovacao p/ exec em ${pod}…`, undefined, chatId);
+        detached(tg, chatId, () => execPod(mb, "telegram", pod, right, ns));
+        return true;
+      }
       case "k": {
         if (parts.length === 0) { await tg.send("Uso: /k <args kubectl>", undefined, chatId); return true; }
         const risk = classifyKubectl(parts);
@@ -160,6 +229,49 @@ export function makeCommandHandler(deps: CommandDeps) {
           const res = await kubectl(mb, "telegram", parts);
           const out = (res.stdout || res.stderr || "(sem saida)").slice(-3500);
           return `\`\`\`\n$ kubectl ${args}\n${out}\n\`\`\``;
+        });
+        return true;
+      }
+      case "autonomy": {
+        if (!parts[0]) {
+          await tg.send(`🤖 *Nível de Autonomia Atual:* \`${mb.gate.autonomyLevel}\`\n\nUse:\n/autonomy strict — Ações de mutação sempre exigem aprovação humana.\n/autonomy adaptive — Ações não críticas em namespaces de usuário rodam de forma autônoma.`, undefined, chatId);
+          return true;
+        }
+        const val = parts[0].toLowerCase();
+        if (val === "strict" || val === "adaptive") {
+          mb.gate.autonomyLevel = val;
+          const emoji = val === "strict" ? "🔒" : "🤖";
+          await tg.send(`${emoji} *Nível de autonomia definido para ${val.toUpperCase()}*`, undefined, chatId);
+          mb.audit.append({ type: "ACTION", actor: "telegram", payload: { kind: "autonomy-change", level: val } });
+        } else {
+          await tg.send("⚠️ Nível inválido. Use /autonomy strict ou /autonomy adaptive.", undefined, chatId);
+        }
+        return true;
+      }
+      case "diagnose": {
+        if (!parts[0] || !parts[1]) {
+          await tg.send("Uso: /diagnose <kind> <name> [ns]", undefined, chatId);
+          return true;
+        }
+        await tg.send(`🔎 Analisando ${parts[0]}/${parts[1]} inteligentemente via LLM...`, undefined, chatId);
+        detached(tg, chatId, async () => {
+          const report = await diagnoseResource(mb, "telegram", parts[0]!, parts[1]!, parts[2]);
+          
+          // Verifica se propoe um comando de auto-cura
+          const cmdMatch = report.match(/COMANDO:\s*(.*)/i);
+          const cmd = cmdMatch ? cmdMatch[1]!.trim().replace(/`/g, "") : "";
+          
+          if (cmd && cmd.startsWith("kubectl")) {
+            const proposalId = `heal-${Math.random().toString(36).substring(2, 9)}`;
+            source.registerProposal(proposalId, cmd);
+            
+            await tg.send(report, [
+              { label: "⚙️ Executar Auto-Cura Proposta", data: `applyheal:${proposalId}` }
+            ], chatId);
+            return "✅ Diagnóstico concluído com sucesso!";
+          }
+          
+          return report;
         });
         return true;
       }

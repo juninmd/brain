@@ -14,6 +14,7 @@ import { makeCommandHandler } from "./telegram-commands.ts";
 import { chat } from "./agents/chat.ts";
 import { transcribe } from "./transcribe.ts";
 import { synthesize } from "./tts.ts";
+import { kubectl } from "./tools/kubectl.ts";
 import type { Megabrain } from "./context.ts";
 
 export interface Booted {
@@ -30,7 +31,8 @@ export function bootstrap(): Booted {
   const tg = new Telegram(cfg.telegram);
   const source = new TelegramDecisionSource(tg);
   const brain = makeBrain(cfg);
-  const gate = new Gate({ audit, kill, source, timeoutMs: cfg.ops.gateTimeoutMs, brain });
+  const gate = new Gate({ audit, kill, source, timeoutMs: cfg.ops.gateTimeoutMs, brain, telegram: tg });
+  gate.autonomyLevel = cfg.ops.autonomyLevel;
   const memory = new MemoryStore(
     {
       qdrantUrl: cfg.memory.qdrantUrl,
@@ -45,7 +47,7 @@ export function bootstrap(): Booted {
   const goals = new GoalStore(cfg.ops.goalsFile);
   const budget = new TokenBudget(cfg.ops.dailyTokenCap);
 
-  audit.append({ type: "BOOT", actor: "system", payload: { gateChannel: hasGateChannel(cfg), kube: cfg.ops.kubeContext } });
+  audit.append({ type: "BOOT", actor: "system", payload: { gateChannel: hasGateChannel(cfg), kube: cfg.ops.kubeContext, autonomyLevel: gate.autonomyLevel } });
   if (!hasGateChannel(cfg)) {
     console.warn("[megabrain] AVISO: canal HITL (Telegram) nao configurado — acoes irreversiveis ficarao impossiveis (timeout->deny).");
   }
@@ -78,7 +80,33 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
 
   const handleCommand = makeCommandHandler({ mb, tg, source });
   const hub = new TelegramHub(tg, {
-    onCallback: (action, id) => source.handleCallback(action, id),
+    onCallback: (action, id, chatId) => {
+      if (action === "approve" || action === "deny") {
+        source.handleCallback(action, id);
+      } else if (action === "applyheal") {
+        const cmd = source.getProposal(id);
+        if (!cmd) {
+          void tg.send("⚠️ Comando de auto-cura expirou ou não foi encontrado.", undefined, chatId);
+          return;
+        }
+        void tg.send(`⚙️ Aplicando auto-cura solicitada: \`${cmd}\`...`, undefined, chatId);
+        if (cmd.startsWith("kubectl ")) {
+          const args = cmd.split(/\s+/).slice(1);
+          void (async () => {
+            try {
+              const res = await kubectl(mb, "telegram-auto-heal", args, {
+                summary: `Auto-cura via diagnóstico: ${cmd}`
+              });
+              await tg.send(`✅ *Auto-cura executada com sucesso!*\nResultado:\n\`\`\`\n${res.stdout || res.stderr}\n\`\`\``, undefined, chatId);
+            } catch (e) {
+              await tg.send(`❌ *Falha ao aplicar auto-cura:* ${String(e)}`, undefined, chatId);
+            }
+          })();
+        } else {
+          void tg.send("⚠️ Comando inválido (apenas comandos kubectl são suportados).", undefined, chatId);
+        }
+      }
+    },
     onKill: (chatId) => {
       mb.kill.trip();
       mb.audit.append({ type: "KILL", actor: "human", payload: { via: "telegram" } });
@@ -118,6 +146,12 @@ if (import.meta.main) {
     intervalMs: 5 * 60 * 1000,
     telegram: tg,
     repo: mb.cfg.ops.monitorRepo,
+    resourceCheckIntervalMs: mb.cfg.ops.resourceCheckIntervalMs,
+    resourceThresholds: {
+      cpuPct: mb.cfg.ops.cpuAlertPct,
+      memPct: mb.cfg.ops.memAlertPct,
+      diskPct: mb.cfg.ops.diskAlertPct,
+    },
   });
   monitor.start();
 

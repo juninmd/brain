@@ -6,7 +6,7 @@ import type { Telegram } from "./telegram.ts";
  * comandos de barra (/kill, /status, /goals, /memory, /digest) e chat livre.
  */
 export interface HubHandlers {
-  onCallback?: (action: string, id: string) => void;
+  onCallback?: (action: string, id: string, chatId: number) => void;
   onText?: (text: string, chatId: number) => Promise<void> | void;
   onVoice?: (fileId: string, chatId: number) => Promise<void> | void;
   onKill?: (chatId?: number) => void;
@@ -58,7 +58,8 @@ export class TelegramHub {
         if (cb?.data) {
           const [action, id] = cb.data.split(":");
           await this.tg.ack(cb.id);
-          if (action && id) this.h.onCallback?.(action, id);
+          const chatId = cb.message?.chat?.id ?? 0;
+          if (action && id) this.h.onCallback?.(action, id, chatId);
           continue;
         }
         const msg = u.message ?? u.channel_post;

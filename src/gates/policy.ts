@@ -129,3 +129,38 @@ export function classifyShell(command: string): Risk {
   if (/\b(push|apply|delete|destroy|scale|drain)\b/.test(command)) return "irreversible";
   return "reversible";
 }
+
+/** Verifica se uma acao de risco irreversible pode rodar de forma autonoma em modo adaptive. */
+export function isSafeAdaptive(req: ActionRequest): boolean {
+  const risk = classify(req);
+  if (risk !== "irreversible") return false;
+
+  // Somente acoes do kubectl por enquanto
+  if (!req.kind.startsWith("kubectl.")) return false;
+
+  // Se o comando tem especificacao de namespace, verifica se e de sistema
+  const cmd = req.detail || "";
+  const nsMatch = cmd.match(/(?:-n|--namespace)(?:\s+|=)(\S+)/);
+  if (nsMatch) {
+    const ns = nsMatch[1]!.replace(/['"]/g, "").toLowerCase();
+    const systemNamespaces = ["kube-system", "monitoring", "ingress", "kube-public", "kube-node-lease", "argo", "argocd"];
+    if (systemNamespaces.includes(ns)) {
+      return false;
+    }
+  }
+
+  // Se for delete, podemos ser mais estritos (ex: apenas permitir deletar pod em modo adaptativo)
+  if (req.kind === "kubectl.delete") {
+    const deleteArgs = cmd.split(/\s+/);
+    // Procurar a palavra delete e ver o que vem a seguir
+    const delIdx = deleteArgs.findIndex((x) => x.toLowerCase() === "delete");
+    if (delIdx !== -1) {
+      const target = deleteArgs[delIdx + 1] ?? "";
+      if (!/^(pods?)$/i.test(target.split("/")[0] ?? "")) {
+        return false; // apenas permitir deletar pod em modo adaptativo
+      }
+    }
+  }
+
+  return true;
+}
