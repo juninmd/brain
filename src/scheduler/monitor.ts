@@ -42,6 +42,7 @@ export class ProactiveMonitor {
   private isChecking = false;
   private isChecking = false;
   private isChecking = false;
+  private isChecking = false;
 
   constructor(private readonly mb: Megabrain, private readonly opts: MonitorOpts) {}
 
