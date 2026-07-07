@@ -24,6 +24,7 @@ export class ProactiveMonitor {
   /** Pods/deployments com problema ja alertados ("ns/nome:motivo") — evita spam a cada tick. */
   private problemPods = new Set<string>();
   private isChecking = false;
+  private isChecking = false;
 
   constructor(private readonly mb: Megabrain, private readonly opts: MonitorOpts) {}
 
