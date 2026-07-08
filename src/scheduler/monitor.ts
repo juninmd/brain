@@ -28,6 +28,7 @@ export class ProactiveMonitor {
   private seenRuns = new Set<number>();
   /** Pods/deployments com problema ja alertados ("ns/nome:motivo") — evita spam a cada tick. */
   private problemPods = new Set<string>();
+  private isChecking = false;
   /** Chaves "node:metrica" atualmente em alerta, p/ nao repetir a cada tick enquanto seguir alto. */
   private activeResourceAlerts = new Set<string>();
 
