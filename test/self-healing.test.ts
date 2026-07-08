@@ -129,4 +129,51 @@ describe("checkAndHeal", () => {
     expect(result.healed).toBe(false);
     expect(result.message).toContain("nao aplicada");
   });
+
+  it("cura usando modo de autonomia adaptativa sem pedir aprovacao (bypassa deny)", async () => {
+    // Definimos decisao como deny para o prompt manual do gate
+    const mb = fakeMb(tempDir, "deny");
+    mb.gate.autonomyLevel = "adaptive";
+
+    const kubeSpy = vi.spyOn(kubeTool, "kubectl").mockImplementation(async (mb, actor, args) => {
+      if (args.includes("get") && args.includes("pods")) {
+        return {
+          code: 0,
+          stdout: JSON.stringify({
+            items: [
+              {
+                metadata: { name: "failing-pod", namespace: "default" },
+                status: {
+                  containerStatuses: [
+                    { name: "web-container", state: { waiting: { reason: "CrashLoopBackOff" } } }
+                  ]
+                }
+              }
+            ]
+          }),
+          stderr: "",
+        };
+      }
+      if (args.includes("logs") || args.includes("describe")) {
+        return { code: 0, stdout: "mock log/describe content", stderr: "" };
+      }
+      if (args.includes("delete") && args.includes("pod")) {
+        return { code: 0, stdout: "pod/failing-pod deleted", stderr: "" };
+      }
+      return { code: 0, stdout: "", stderr: "" };
+    });
+
+    const thinkSpy = vi.spyOn(llm, "think").mockResolvedValue(`
+      COMANDO: kubectl delete pod failing-pod -n default
+      JUSTIFICATIVA: O pod está travado em CrashLoopBackOff.
+    `);
+
+    // Com modo adaptativo, a deleção do pod no namespace default deve ser considerada
+    // segura e auto-aprovada, curando o pod com sucesso
+    const result = await checkAndHeal(mb);
+    expect(result.healed).toBe(true);
+    expect(result.message).toContain("curado usando comando: kubectl delete pod failing-pod -n default");
+    expect(kubeSpy).toHaveBeenCalledWith(mb, "self-healing", ["delete", "pod", "failing-pod", "-n", "default"], expect.any(Object));
+    expect(thinkSpy).toHaveBeenCalled();
+  });
 });

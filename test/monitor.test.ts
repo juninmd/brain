@@ -7,9 +7,14 @@ import { KillSwitch } from "../src/killswitch.ts";
 import { Gate } from "../src/gates/hitl.ts";
 import { ProactiveMonitor } from "../src/scheduler/monitor.ts";
 import * as kubeTool from "../src/tools/kubectl.ts";
+import * as clusterTool from "../src/tools/cluster.ts";
 import type { Megabrain } from "../src/context.ts";
 
 afterEach(() => vi.restoreAllMocks());
+
+function mockFetch(res: { ok: boolean; status: number }) {
+  globalThis.fetch = vi.fn().mockResolvedValue(res) as unknown as typeof fetch;
+}
 
 function fakeMb(): Megabrain {
   const dir = mkdtempSync(join(tmpdir(), "mb-monitor-"));
@@ -42,8 +47,7 @@ function crashingPod(ns: string, name: string) {
 
 describe("ProactiveMonitor", () => {
   it("alerta quando Qdrant retorna erro HTTP", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 503 });
-    vi.stubGlobal("fetch", mockFetch);
+    mockFetch({ ok: false, status: 503 });
 
     const mb = fakeMb();
     const sent: string[] = [];
@@ -56,10 +60,10 @@ describe("ProactiveMonitor", () => {
   });
 
   it("nao alerta quando Qdrant esta saudavel", async () => {
-    const mockFetch = vi.fn().mockResolvedValue({ ok: true, status: 200 });
-    vi.stubGlobal("fetch", mockFetch);
+    mockFetch({ ok: true, status: 200 });
 
     const mb = fakeMb();
+    vi.spyOn(kubeTool, "kubectlRead").mockRejectedValue(new Error("kubectl nao encontrado"));
     const tg = { send: vi.fn() } as unknown as import("../src/telegram.ts").Telegram;
 
     const monitor = new ProactiveMonitor(mb, { intervalMs: 60_000, telegram: tg });
@@ -75,15 +79,14 @@ describe("ProactiveMonitor", () => {
 
     const monitor = new ProactiveMonitor(mb, { intervalMs: 60_000, telegram: tg });
     monitor.start();
-    await monitor.check(); // deve parar
-    // Se nao lancar, passou
+    await monitor.check();
   });
 
   it("alerta proativamente sobre app/deployment com problema (CrashLoopBackOff)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 })); // qdrant saudavel
+    mockFetch({ ok: true, status: 200 });
     const mb = fakeMb();
     vi.spyOn(kubeTool, "kubectlRead").mockResolvedValue(podsJson([crashingPod("prod", "api")]));
-    vi.spyOn(kubeTool, "kubectl").mockResolvedValue(podsJson([])); // self-healing nao acha nada -> sem chamar LLM
+    vi.spyOn(kubeTool, "kubectl").mockResolvedValue(podsJson([]));
     const sent: string[] = [];
     const tg = { send: vi.fn(async (msg: string) => { sent.push(msg); }) } as unknown as import("../src/telegram.ts").Telegram;
 
@@ -94,7 +97,7 @@ describe("ProactiveMonitor", () => {
   });
 
   it("nao repete o alerta do mesmo pod em ticks seguidos (dedup)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 }));
+    mockFetch({ ok: true, status: 200 });
     const mb = fakeMb();
     vi.spyOn(kubeTool, "kubectlRead").mockResolvedValue(podsJson([crashingPod("prod", "api")]));
     vi.spyOn(kubeTool, "kubectl").mockResolvedValue(podsJson([]));
@@ -110,7 +113,7 @@ describe("ProactiveMonitor", () => {
   });
 
   it("nao trava quando o cluster esta inacessivel (sem kubeconfig)", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, status: 200 }));
+    mockFetch({ ok: true, status: 200 });
     const mb = fakeMb();
     vi.spyOn(kubeTool, "kubectlRead").mockRejectedValue(new Error("kubectl nao encontrado"));
     const tg = { send: vi.fn() } as unknown as import("../src/telegram.ts").Telegram;
@@ -118,6 +121,54 @@ describe("ProactiveMonitor", () => {
     const monitor = new ProactiveMonitor(mb, { intervalMs: 60_000, telegram: tg });
     await monitor.check();
 
+    expect(tg.send).not.toHaveBeenCalled();
+  });
+
+  it("checkResources alerta quando um node ultrapassa o threshold", async () => {
+    vi.spyOn(clusterTool, "resourceUsage").mockResolvedValue([
+      { node: "junin-vm", cpuPct: 15, memPct: 92, diskPct: 60 },
+    ]);
+    const mb = fakeMb();
+    const tg = { send: vi.fn().mockResolvedValue(undefined) } as unknown as import("../src/telegram.ts").Telegram;
+
+    const monitor = new ProactiveMonitor(mb, {
+      intervalMs: 60_000,
+      telegram: tg,
+      resourceThresholds: { cpuPct: 85, memPct: 85, diskPct: 85 },
+    });
+    await monitor.checkResources();
+
+    expect(tg.send).toHaveBeenCalledTimes(1);
+    expect((tg.send as any).mock.calls[0]?.[0]).toContain("mem em 92%");
+  });
+
+  it("checkResources nao repete alerta enquanto o node seguir alto", async () => {
+    vi.spyOn(clusterTool, "resourceUsage").mockResolvedValue([
+      { node: "junin-vm", cpuPct: 15, memPct: 92, diskPct: 60 },
+    ]);
+    const mb = fakeMb();
+    const tg = { send: vi.fn().mockResolvedValue(undefined) } as unknown as import("../src/telegram.ts").Telegram;
+
+    const monitor = new ProactiveMonitor(mb, {
+      intervalMs: 60_000,
+      telegram: tg,
+      resourceThresholds: { cpuPct: 85, memPct: 85, diskPct: 85 },
+    });
+    await monitor.checkResources();
+    await monitor.checkResources();
+
+    expect(tg.send).toHaveBeenCalledTimes(1);
+  });
+
+  it("checkResources nao faz nada sem thresholds configurados", async () => {
+    const spy = vi.spyOn(clusterTool, "resourceUsage");
+    const mb = fakeMb();
+    const tg = { send: vi.fn() } as unknown as import("../src/telegram.ts").Telegram;
+
+    const monitor = new ProactiveMonitor(mb, { intervalMs: 60_000, telegram: tg });
+    await monitor.checkResources();
+
+    expect(spy).not.toHaveBeenCalled();
     expect(tg.send).not.toHaveBeenCalled();
   });
 });

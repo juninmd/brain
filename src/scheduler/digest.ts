@@ -3,6 +3,7 @@ import type { Telegram } from "../telegram.ts";
 import { think } from "../llm.ts";
 import { IDENTITY } from "../agents/persona.ts";
 import { readEntries } from "../audit/log.ts";
+import { clusterOverview, resourceOverview } from "../tools/cluster.ts";
 
 const DIGEST_SYSTEM = `${IDENTITY}
 
@@ -39,11 +40,23 @@ Produza o digest diario.`;
   });
 }
 
+/** Snapshot de saude do cluster (pods + CPU/mem/disco), tolerante a falha. */
+async function clusterSnapshot(mb: Megabrain): Promise<string> {
+  const [cluster, resources] = await Promise.allSettled([
+    clusterOverview(mb, "digest"),
+    resourceOverview(mb, "digest"),
+  ]);
+  const clusterTxt = cluster.status === "fulfilled" ? cluster.value : `⚠️ falha ao ler cluster: ${String(cluster.reason)}`;
+  const resTxt = resources.status === "fulfilled" ? resources.value : `⚠️ falha ao ler recursos: ${String(resources.reason)}`;
+  return `${clusterTxt}\n\n${resTxt}`;
+}
+
 /** Gera e envia o digest via Telegram. */
 export async function sendDigest(mb: Megabrain, tg: Telegram): Promise<void> {
   const text = await generateDigest(mb);
+  const cluster = await clusterSnapshot(mb).catch((e) => `⚠️ falha ao ler cluster: ${String(e)}`);
   const now = new Date().toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" });
-  await tg.send(`📊 *Digest diario* — ${now}\n\n${text}`);
+  await tg.send(`📊 *Digest diario* — ${now}\n\n${text}\n\n${cluster}`);
   mb.audit.append({ type: "ACTION", actor: "digest", payload: { sent: true, chars: text.length } });
 }
 
