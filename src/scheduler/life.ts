@@ -4,21 +4,14 @@ import { work } from "../agents/worker.ts";
 import { study } from "../agents/student.ts";
 import { selfReflect } from "../agents/self-reflection.ts";
 import { runImprovementCycle } from "./self-improvement.ts";
-import { checkAndHeal } from "./self-healing.ts";
 
-/** Um bloco da "vida": supervisor decide, worker/student/reflect executa. */
+/**
+ * Um bloco da "vida": supervisor decide, worker/student/reflect executa.
+ * Auto-cura de infra roda no ProactiveMonitor (cadencia mais curta + alerta no Telegram),
+ * nao aqui, p/ evitar duas tentativas de cura concorrentes pro mesmo pod.
+ */
 export async function tickLife(mb: Megabrain, situation: string, tick = 0): Promise<string> {
   mb.kill.assertAlive();
-
-  // Auto-cura de infra no inicio do bloco
-  try {
-    const healRes = await checkAndHeal(mb);
-    if (healRes.healed) {
-      mb.audit.append({ type: "ACTION", actor: "system", payload: { kind: "self-healing", msg: healRes.message } });
-    }
-  } catch (e) {
-    mb.audit.append({ type: "ACTION", actor: "system", payload: { kind: "self-healing-fail", error: String(e) } });
-  }
 
   // Self-improvement cycle on cadence (runs before supervisor for enforced improvement)
   if (tick > 0) {

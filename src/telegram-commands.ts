@@ -12,11 +12,14 @@ import {
   resourceOverview,
 } from "./tools/cluster.ts";
 import { auditAppCharts, proposeManifestFix } from "./tools/app-charts.ts";
+import type { ConversationStore } from "./memory/conversation.ts";
 
 export interface CommandDeps {
   mb: Megabrain;
   tg: Telegram;
   source: TelegramDecisionSource;
+  /** Historico de conversa por chat, p/ o /reset limpar o contexto multi-turno. */
+  conversations?: ConversationStore;
 }
 
 const HELP = `🧠 *megabrain — comandos*
@@ -29,6 +32,7 @@ const HELP = `🧠 *megabrain — comandos*
 /digest — gera o digest agora
 /audit [n] — ultimos n eventos do audit (default 12)
 /approvals — aprovacoes pendentes no gate
+/reset — limpa o contexto da conversa atual (se o bot "viajar")
 /autonomy [strict|adaptive] — exibe ou define nivel de autonomia da IA
 
 *Cluster (leitura livre)*
@@ -69,7 +73,7 @@ function detached(tg: Telegram, chatId: number, p: () => Promise<string>): void 
  * p/ entregar o callback de aprovacao).
  */
 export function makeCommandHandler(deps: CommandDeps) {
-  const { mb, tg, source } = deps;
+  const { mb, tg, source, conversations } = deps;
 
   return async function handle(cmd: string, args: string, chatId: number): Promise<boolean> {
     const parts = args.trim().length ? args.trim().split(/\s+/) : [];
@@ -77,6 +81,11 @@ export function makeCommandHandler(deps: CommandDeps) {
       case "help":
       case "start":
         await tg.send(HELP, undefined, chatId);
+        return true;
+
+      case "reset":
+        conversations?.clear(chatId);
+        await tg.send("🧹 contexto da conversa limpo.", undefined, chatId);
         return true;
 
       case "status": {
