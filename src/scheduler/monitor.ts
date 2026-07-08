@@ -1,7 +1,9 @@
 import type { Megabrain } from "../context.ts";
 import type { Telegram } from "../telegram.ts";
 import { listFailedRuns } from "../tools/github.ts";
-import { resourceUsage } from "../tools/cluster.ts";
+import { kubectlRead } from "../tools/kubectl.ts";
+import { parsePodHealth, resourceUsage } from "../tools/cluster.ts";
+import { checkAndHeal } from "./self-healing.ts";
 
 export interface MonitorOpts {
   /** Intervalo de checagem em ms (default 5 min). */
@@ -24,6 +26,8 @@ export class ProactiveMonitor {
   private timer: ReturnType<typeof setInterval> | null = null;
   private resourceTimer: ReturnType<typeof setInterval> | null = null;
   private seenRuns = new Set<number>();
+  /** Pods/deployments com problema ja alertados ("ns/nome:motivo") — evita spam a cada tick. */
+  private problemPods = new Set<string>();
   /** Chaves "node:metrica" atualmente em alerta, p/ nao repetir a cada tick enquanto seguir alto. */
   private activeResourceAlerts = new Set<string>();
 
@@ -56,6 +60,7 @@ export class ProactiveMonitor {
     await Promise.allSettled([
       this.checkQdrant(),
       this.opts.repo ? this.checkCI(this.opts.repo) : Promise.resolve(),
+      this.checkCluster(),
     ]);
   }
 
@@ -75,11 +80,47 @@ export class ProactiveMonitor {
     }
   }
 
+  /**
+   * Identifica problemas em apps/deployments do cluster e tenta auto-cura.
+   * Silencioso se cluster nao estiver acessivel no ambiente local/teste.
+   */
+  private async checkCluster(): Promise<void> {
+    try {
+      const res = await kubectlRead(this.mb, "monitor", ["get", "pods", "-A", "-o", "json"]);
+      if (res.code !== 0) return;
+      const health = parsePodHealth(JSON.parse(res.stdout));
+      const unhealthy = health.filter((h) => !h.healthy);
+      const current = new Set(unhealthy.map((h) => `${h.namespace}/${h.name}:${h.reason}`));
+      const fresh = unhealthy.filter((h) => !this.problemPods.has(`${h.namespace}/${h.name}:${h.reason}`));
+
+      if (fresh.length > 0) {
+        const lines = fresh.map((h) => `🔴 ${h.namespace}/${h.name} — ${h.reason || h.phase} (${h.ready}, ↻${h.restarts})`);
+        await this.alert("app-unhealthy", `Problema detectado em app/deployment:\n${lines.join("\n")}`);
+      }
+      this.problemPods = current;
+
+      await this.runSelfHealing();
+    } catch {
+      // cluster inacessivel (sem kubeconfig, kubectl ausente etc) — silencioso
+    }
+  }
+
+  private async runSelfHealing(): Promise<void> {
+    try {
+      const healRes = await checkAndHeal(this.mb);
+      if (healRes.healed) {
+        await this.alert("self-healing", `🩺 Auto-cura aplicada: ${healRes.message}`);
+      }
+    } catch (e) {
+      this.mb.audit.append({ type: "ACTION", actor: "monitor", payload: { kind: "self-healing-fail", error: String(e) } });
+    }
+  }
+
   private async checkMetric(node: string, metric: string, value: number | null, thresholdPct: number): Promise<void> {
     const key = `${node}:${metric}`;
     if (value === null) return;
     if (value >= thresholdPct) {
-      if (this.activeResourceAlerts.has(key)) return; // ja alertado, so repete se normalizar e subir de novo
+      if (this.activeResourceAlerts.has(key)) return;
       this.activeResourceAlerts.add(key);
       await this.alert("resource-high", `Node *${node}* — ${metric} em ${value}% (limite ${thresholdPct}%)`);
     } else {
