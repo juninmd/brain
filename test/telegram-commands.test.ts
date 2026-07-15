@@ -4,6 +4,7 @@ import type { Megabrain } from "../src/context.ts";
 import type { Telegram } from "../src/telegram.ts";
 import type { TelegramDecisionSource } from "../src/gates/hitl.ts";
 import * as clusterTools from "../src/tools/cluster.ts";
+import * as selfHealing from "../src/scheduler/self-healing.ts";
 
 describe("makeCommandHandler", () => {
   afterEach(() => {
@@ -147,5 +148,44 @@ describe("makeCommandHandler", () => {
     expect(diagSpy).toHaveBeenCalledWith(mb, "telegram", "deployment", "api", "default");
     expect(registerSpy).toHaveBeenCalledWith(expect.stringMatching(/^heal-/), "kubectl rollout restart deployment/api -n default");
     expect(sendSpy).toHaveBeenCalledWith(expect.stringContaining("COMANDO: kubectl rollout restart"), expect.any(Array), 123);
+  });
+
+  it("trata /heal como dry-run seguro por padrao", async () => {
+    const healSpy = vi.spyOn(selfHealing, "checkAndHeal").mockResolvedValue({
+      healed: false,
+      message: "Plano de auto-cura: kubectl delete pod api -n prod",
+    });
+    const sendSpy = vi.fn().mockResolvedValue({} as any);
+    const mb = {} as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handler = makeCommandHandler({ mb, tg, source });
+    const handled = await handler("heal", "", 123);
+
+    expect(handled).toBe(true);
+    expect(healSpy).toHaveBeenCalledWith(mb, { apply: false });
+    expect(sendSpy).toHaveBeenCalledWith("Plano de auto-cura: kubectl delete pod api -n prod", undefined, 123);
+  });
+
+  it("trata /heal apply em detached", async () => {
+    const healSpy = vi.spyOn(selfHealing, "checkAndHeal").mockResolvedValue({
+      healed: true,
+      message: "Pod prod/api curado",
+    });
+    const sendSpy = vi.fn().mockResolvedValue({} as any);
+    const mb = {} as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handler = makeCommandHandler({ mb, tg, source });
+    const handled = await handler("heal", "apply", 123);
+
+    expect(handled).toBe(true);
+    expect(sendSpy).toHaveBeenCalledWith("⏳ avaliando plano e pedindo aprovacao p/ auto-cura segura…", undefined, 123);
+
+    await new Promise((r) => setTimeout(r, 15));
+    expect(healSpy).toHaveBeenCalledWith(mb, { apply: true });
+    expect(sendSpy).toHaveBeenCalledWith("Pod prod/api curado", undefined, 123);
   });
 });

@@ -2,6 +2,7 @@ import type { Megabrain } from "./context.ts";
 import type { Telegram } from "./telegram.ts";
 import type { TelegramDecisionSource } from "./gates/hitl.ts";
 import { sendDigest } from "./scheduler/digest.ts";
+import { checkAndHeal } from "./scheduler/self-healing.ts";
 import { readEntries } from "./audit/log.ts";
 import { kubectl } from "./tools/kubectl.ts";
 import { classifyKubectl } from "./gates/policy.ts";
@@ -48,6 +49,7 @@ const HELP = `🧠 *megabrain — comandos*
 /logs <pod> [ns] — ultimas linhas de log
 /describe <kind> <name> [ns] — describe de um recurso
 /diagnose <kind> <name> [ns] — diagnostico inteligente por LLM
+/heal [apply] — mostra plano de auto-cura segura; apply executa com gate/autonomia
 
 *Cluster (muta — pede aprovacao)*
 /restart <deploy> [ns] — rollout restart
@@ -281,6 +283,20 @@ export function makeCommandHandler(deps: CommandDeps) {
           }
           
           return report;
+        });
+        return true;
+      }
+      case "heal": {
+        const apply = parts[0]?.toLowerCase() === "apply";
+        if (!apply) {
+          const res = await checkAndHeal(mb, { apply: false });
+          await tg.send(res.message, undefined, chatId);
+          return true;
+        }
+        await tg.send("⏳ avaliando plano e pedindo aprovacao p/ auto-cura segura…", undefined, chatId);
+        detached(tg, chatId, async () => {
+          const res = await checkAndHeal(mb, { apply: true });
+          return res.message;
         });
         return true;
       }

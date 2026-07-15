@@ -1,25 +1,83 @@
 import type { Megabrain } from "../context.ts";
 import { kubectl } from "../tools/kubectl.ts";
-import { think } from "../llm.ts";
-
-const SELF_HEALING_SYSTEM = `Você é o Agente de Auto-Cura de Infraestrutura do Megabrain.
-Sua tarefa é analisar o log e o describe de um pod do Kubernetes que está falhando (CrashLoopBackOff/Error) e propor um comando kubectl específico para corrigir o problema.
-O comando proposto deve ser estritamente em uma linha. Exemplo: "kubectl rollout restart deployment/minha-api -n meu-namespace" ou "kubectl delete pod meu-pod -n meu-namespace".
-Gere uma resposta curta (máximo 4 linhas) contendo a justificativa técnica e o comando proposto no formato:
-COMANDO: [comando de uma linha aqui]
-JUSTIFICATIVA: [explicação aqui]`;
 
 export interface SelfHealingResult {
   healed: boolean;
   message: string;
 }
 
+export interface SelfHealingOpts {
+  /** false = so diagnostica/propoe, nao chama kubectl mutante. */
+  apply?: boolean;
+}
+
+export interface HealingPlan {
+  namespace: string;
+  pod: string;
+  container: string;
+  reason: string;
+  action: "delete-pod";
+  args: string[];
+  summary: string;
+}
+
+const SYSTEM_NAMESPACES = new Set(["kube-system", "monitoring", "ingress", "kube-public", "kube-node-lease", "argo", "argocd"]);
+const RESTARTABLE_WAITING = new Set(["CrashLoopBackOff", "Error", "CreateContainerError"]);
+const NON_RESTARTABLE_WAITING = new Set(["ImagePullBackOff", "ErrImagePull", "CreateContainerConfigError"]);
+
+function readFailure(status: any): string {
+  const waiting = status?.state?.waiting?.reason;
+  if (waiting) return waiting;
+  const terminated = status?.state?.terminated;
+  if (terminated && terminated.exitCode !== 0) return `ExitCode ${terminated.exitCode}`;
+  return "";
+}
+
+function isControllerManaged(item: any): boolean {
+  const owners: any[] = item?.metadata?.ownerReferences ?? [];
+  return owners.some((o) => o.controller === true && ["ReplicaSet", "StatefulSet", "DaemonSet", "Job"].includes(o.kind));
+}
+
+/** Plano deterministico e limitado. Sem LLM, sem comando arbitrario. */
+export function planSelfHealing(podsList: unknown): HealingPlan | null {
+  const items = (podsList as { items?: unknown[] })?.items ?? [];
+  for (const raw of items) {
+    const item = raw as any;
+    const namespace = item?.metadata?.namespace ?? "";
+    const pod = item?.metadata?.name ?? "";
+    if (!namespace || !pod || SYSTEM_NAMESPACES.has(namespace)) continue;
+
+    const statuses: any[] = item?.status?.containerStatuses ?? [];
+    for (const status of statuses) {
+      const container = status?.name ?? "";
+      const reason = readFailure(status);
+      if (!reason) continue;
+
+      if (NON_RESTARTABLE_WAITING.has(reason)) return null;
+      const restartable = RESTARTABLE_WAITING.has(reason) || reason.startsWith("ExitCode ");
+      if (!restartable || !isControllerManaged(item)) continue;
+
+      return {
+        namespace,
+        pod,
+        container,
+        reason,
+        action: "delete-pod",
+        args: ["delete", "pod", pod, "-n", namespace],
+        summary: `Auto-Cura: recriar pod ${namespace}/${pod} (${container}: ${reason})`,
+      };
+    }
+  }
+  return null;
+}
+
 /**
  * Procura por pods falhando no cluster e, se encontrar,
- * roda diagnóstico por LLM e executa o comando corretivo após autorização humana.
+ * aplica plano deterministico limitado apos gate humano/adaptativo.
  */
-export async function checkAndHeal(mb: Megabrain): Promise<SelfHealingResult> {
+export async function checkAndHeal(mb: Megabrain, opts: SelfHealingOpts = {}): Promise<SelfHealingResult> {
   mb.kill.assertAlive();
+  const apply = opts.apply ?? true;
 
   const res = await kubectl(mb, "self-healing", ["get", "pods", "-A", "-o", "json"]);
   if (res.code !== 0) {
@@ -33,69 +91,19 @@ export async function checkAndHeal(mb: Megabrain): Promise<SelfHealingResult> {
     return { healed: false, message: `Erro ao parsear JSON dos pods: ${e}` };
   }
 
-  const items = podsList.items || [];
-  for (const item of items) {
-    const namespace = item.metadata.namespace;
-    const name = item.metadata.name;
-    
-    if (["kube-system", "monitoring", "ingress"].includes(namespace)) continue;
+  const plan = planSelfHealing(podsList);
+  if (!plan) return { healed: false, message: "Nenhum pod com auto-cura segura detectado." };
 
-    const containerStatuses = item.status?.containerStatuses || [];
-    let isFailed = false;
-    let containerName = "";
-    let errorReason = "";
-
-    for (const status of containerStatuses) {
-      const state = status.state || {};
-      if (state.waiting && ["CrashLoopBackOff", "Error", "ImagePullBackOff", "CreateContainerConfigError"].includes(state.waiting.reason)) {
-        isFailed = true;
-        containerName = status.name;
-        errorReason = state.waiting.reason;
-        break;
-      }
-      if (state.terminated && state.terminated.exitCode !== 0) {
-        isFailed = true;
-        containerName = status.name;
-        errorReason = `ExitCode ${state.terminated.exitCode}`;
-        break;
-      }
-    }
-
-    if (isFailed) {
-      const logRes = await kubectl(mb, "self-healing", ["logs", name, "-n", namespace, "-c", containerName, "--tail=50"]).catch(() => ({ code: 1, stdout: "", stderr: "" }));
-      const descRes = await kubectl(mb, "self-healing", ["describe", "pod", name, "-n", namespace]).catch(() => ({ code: 1, stdout: "", stderr: "" }));
-
-      const context = `Pod: ${name}\nNamespace: ${namespace}\nContainer: ${containerName}\nErro: ${errorReason}\n\nLogs:\n${logRes.stdout || logRes.stderr}\n\nDescribe:\n${descRes.stdout || descRes.stderr}`;
-
-      const proposal = await think({
-        actor: "self-healing",
-        model: mb.brain.work,
-        system: SELF_HEALING_SYSTEM,
-        messages: [{ role: "user", content: `Analise a falha deste pod e proponha uma correção:\n${context}` }],
-        audit: mb.audit,
-      });
-
-      const cmdMatch = proposal.match(/COMANDO:\s*(.*)/i);
-      const cmd = cmdMatch ? cmdMatch[1]!.trim().replace(/`/g, "") : "";
-      const reasonMatch = proposal.match(/JUSTIFICATIVA:\s*(.*)/i);
-      const just = reasonMatch ? reasonMatch[1]!.trim() : "";
-
-      if (cmd && cmd.startsWith("kubectl")) {
-        const cmdArgs = cmd.split(/\s+/).slice(1);
-        // Um unico gate: o proprio kubectl classifica o risco e pede aprovacao
-        // com a justificativa do diagnostico (sem prompt duplicado).
-        try {
-          const healRes = await kubectl(mb, "self-healing", cmdArgs, {
-            summary: `Auto-Cura: ${just || `Corrigir pod ${name} no namespace ${namespace}`}`,
-          });
-          mb.audit.append({ type: "ACTION", actor: "self-healing", payload: { kind: "healed", pod: name, code: healRes.code } });
-          return { healed: true, message: `Pod ${name} curado usando comando: ${cmd}. Resultado: ${healRes.stdout || healRes.stderr}` };
-        } catch (e) {
-          return { healed: false, message: `Auto-cura nao aplicada para o pod ${name}: ${e}` };
-        }
-      }
-    }
+  const cmd = `kubectl ${plan.args.join(" ")}`;
+  if (!apply) {
+    return { healed: false, message: `Plano de auto-cura: ${cmd}\nMotivo: ${plan.summary}` };
   }
 
-  return { healed: false, message: "Nenhum pod com erro detectado." };
+  try {
+    const healRes = await kubectl(mb, "self-healing", plan.args, { summary: plan.summary });
+    mb.audit.append({ type: "ACTION", actor: "self-healing", payload: { kind: "healed", pod: plan.pod, namespace: plan.namespace, reason: plan.reason, code: healRes.code } });
+    return { healed: true, message: `Pod ${plan.namespace}/${plan.pod} curado usando comando: ${cmd}. Resultado: ${healRes.stdout || healRes.stderr}` };
+  } catch (e) {
+    return { healed: false, message: `Auto-cura nao aplicada para o pod ${plan.namespace}/${plan.pod}: ${e}` };
+  }
 }
