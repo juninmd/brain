@@ -168,7 +168,8 @@ if (import.meta.main) {
   }
 
   // Loop de vida: 1 bloco a cada 15min. Para com KILL ou /kill no Telegram.
-  await runLife(mb, { intervalMs: 15 * 60 * 1000 });
+  // O supervisor decide com base no que o monitor sabe agora (nao mais "rotina normal" fixa).
+  await runLife(mb, { intervalMs: 15 * 60 * 1000, situation: () => monitor.snapshot() });
 
   monitor.stop();
   cancelDigest();

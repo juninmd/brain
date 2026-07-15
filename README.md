@@ -1,5 +1,7 @@
 # megabrain
 
+> Avaliação honesta do que é real vs. aspiracional e prioridades de utilidade: [SELF-CRITIQUE.md](SELF-CRITIQUE.md).
+
 Pessoa digital com IA: **trabalha** (cuida de repos GitHub + cluster k8s), **estuda**, tem **memória** persistente e opera com **autonomia responsável**.
 
 Pilar inegociável (SecOps): autonomia *com responsabilidade* =

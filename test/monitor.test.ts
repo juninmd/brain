@@ -50,6 +50,7 @@ describe("ProactiveMonitor", () => {
     mockFetch({ ok: false, status: 503 });
 
     const mb = fakeMb();
+    vi.spyOn(kubeTool, "kubectlRead").mockRejectedValue(new Error("kubectl nao encontrado"));
     const sent: string[] = [];
     const tg = { send: vi.fn(async (msg: string) => { sent.push(msg); }) } as unknown as import("../src/telegram.ts").Telegram;
 
@@ -170,5 +171,29 @@ describe("ProactiveMonitor", () => {
 
     expect(spy).not.toHaveBeenCalled();
     expect(tg.send).not.toHaveBeenCalled();
+  });
+
+  it("snapshot reflete problemas conhecidos (pods e recursos) para o supervisor", async () => {
+    mockFetch({ ok: true, status: 200 });
+    const mb = fakeMb();
+    const tg = { send: vi.fn().mockResolvedValue(undefined) } as unknown as import("../src/telegram.ts").Telegram;
+    vi.spyOn(kubeTool, "kubectlRead").mockResolvedValue(podsJson([crashingPod("apps", "api-1")]));
+    vi.spyOn(clusterTool, "resourceUsage").mockResolvedValue([
+      { node: "junin-vm", cpuPct: 15, memPct: 92, diskPct: 60 },
+    ]);
+
+    const monitor = new ProactiveMonitor(mb, {
+      intervalMs: 60_000,
+      telegram: tg,
+      resourceThresholds: { cpuPct: 85, memPct: 85, diskPct: 85 },
+    });
+    expect(monitor.snapshot()).toContain("rotina normal");
+
+    await monitor.check();
+    await monitor.checkResources();
+
+    const snap = monitor.snapshot();
+    expect(snap).toContain("apps/api-1");
+    expect(snap).toContain("junin-vm:mem");
   });
 });

@@ -52,6 +52,17 @@ export class ProactiveMonitor {
     }
   }
 
+  /** Resumo sincrono do que o monitor sabe agora — alimenta a `situation` do supervisor. */
+  snapshot(): string {
+    const issues: string[] = [];
+    if (this.problemPods.size) issues.push(`pods com problema: ${[...this.problemPods].join(", ")}`);
+    if (this.activeResourceAlerts.size) issues.push(`recursos altos (node:metrica): ${[...this.activeResourceAlerts].join(", ")}`);
+    if (this.seenRuns.size) issues.push(`runs de CI com falha ja detectados: ${this.seenRuns.size}`);
+    return issues.length
+      ? `Problemas conhecidos pelo monitor:\n- ${issues.join("\n- ")}`
+      : "rotina normal — nenhum problema conhecido pelo monitor";
+  }
+
   async check(): Promise<void> {
     if (this.mb.kill.isActive()) {
       this.stop();
