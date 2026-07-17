@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { TelegramHub } from "../src/telegram-hub.ts";
 import type { Telegram, TgUpdate } from "../src/telegram.ts";
 
@@ -8,6 +8,7 @@ function fakeTg(updates: TgUpdate[]): Telegram {
   const acks: string[] = [];
   return {
     enabled: true,
+    isAuthorizedChat: (chatId: number) => chatId === 7,
     ack: async (id: string) => void acks.push(id),
     async poll() {
       if (sent) return [];
@@ -36,10 +37,10 @@ describe("TelegramHub dispatch", () => {
     const hub = new TelegramHub(
       fakeTg([
         { update_id: 1, message: { text: "oi", chat: { id: 7 } } },
-        { update_id: 2, message: { voice: { file_id: "f1" }, chat: { id: 8 } } },
-        { update_id: 3, callback_query: { id: "c1", data: "approve:gate-1" } },
-        { update_id: 4, message: { text: "/kill", chat: { id: 9 } } },
-        { update_id: 5, channel_post: { text: "post do canal", chat: { id: 10 } } },
+        { update_id: 2, message: { voice: { file_id: "f1" }, chat: { id: 7 } } },
+        { update_id: 3, callback_query: { id: "c1", data: "approve:gate-1", message: { chat: { id: 7 } } } },
+        { update_id: 4, message: { text: "/kill", chat: { id: 7 } } },
+        { update_id: 5, channel_post: { text: "post do canal", chat: { id: 7 } } },
       ]),
       {
         onText: (t, cid) => {
@@ -71,14 +72,40 @@ describe("TelegramHub dispatch", () => {
     expect(got.textChatId).toBe(7);
     
     expect(got.voice).toBe("f1");
-    expect(got.voiceChatId).toBe(8);
+    expect(got.voiceChatId).toBe(7);
     
     expect(got.cb).toBe("approve:gate-1");
     
     expect(got.killed).toBe(true);
-    expect(got.killChatId).toBe(9);
+    expect(got.killChatId).toBe(7);
 
     expect(got.channelText).toBe("post do canal");
-    expect(got.channelChatId).toBe(10);
+    expect(got.channelChatId).toBe(7);
+  });
+
+  it("ignora texto, comandos e callbacks de chats nao autorizados", async () => {
+    const handlers = {
+      onText: vi.fn(),
+      onCallback: vi.fn(),
+      onKill: vi.fn(),
+      onCommand: vi.fn(),
+    };
+    const hub = new TelegramHub(
+      fakeTg([
+        { update_id: 1, message: { text: "roubar contexto", chat: { id: 666 } } },
+        { update_id: 2, message: { text: "/kill", chat: { id: 666 } } },
+        { update_id: 3, callback_query: { id: "c2", data: "approve:gate-1", message: { chat: { id: 666 } } } },
+      ]),
+      handlers,
+    );
+
+    hub.start();
+    await new Promise((r) => setTimeout(r, 30));
+    hub.stop();
+
+    expect(handlers.onText).not.toHaveBeenCalled();
+    expect(handlers.onCallback).not.toHaveBeenCalled();
+    expect(handlers.onKill).not.toHaveBeenCalled();
+    expect(handlers.onCommand).not.toHaveBeenCalled();
   });
 });

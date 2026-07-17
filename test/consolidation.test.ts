@@ -57,8 +57,8 @@ describe("consolidateMemory", () => {
           return new Response(JSON.stringify({
             result: {
               points: [
-                { id: "1", vector: [0.1, 0.2, 0.3], payload: { text: "Dono gosta de cafe expresso" } },
-                { id: "2", vector: [0.1, 0.2, 0.35], payload: { text: "Dono prefere cafe expresso curto" } }
+                { id: "1", vector: [0.1, 0.2, 0.3], payload: { kind: "lesson", source: "student", text: "Dono gosta de cafe expresso" } },
+                { id: "2", vector: [0.1, 0.2, 0.35], payload: { kind: "lesson", source: "student", text: "Dono prefere cafe expresso curto" } }
               ]
             }
           }));
@@ -66,7 +66,7 @@ describe("consolidateMemory", () => {
         if (url.endsWith("/points/search")) {
           return new Response(JSON.stringify({
             result: [
-              { id: "2", score: 0.95, payload: { text: "Dono prefere cafe expresso curto" } }
+              { id: "2", score: 0.95, payload: { kind: "lesson", source: "student", text: "Dono prefere cafe expresso curto" } }
             ]
           }));
         }
@@ -82,5 +82,25 @@ describe("consolidateMemory", () => {
     const result = await consolidateMemory(mb);
     expect(result.merged).toBe(1);
     expect(thinkSpy).toHaveBeenCalled();
+  });
+
+  it("nao consolida dialogos de chat nem mistura origens", async () => {
+    const mb = fakeMb(tempDir);
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+      if (url.endsWith("/points/scroll")) return new Response(JSON.stringify({ result: { points: [
+        { id: "chat", vector: [1, 0, 0], payload: { kind: "fact", source: "chat", text: "Dono perguntou pelo cluster" } },
+        { id: "lesson", vector: [1, 0, 0], payload: { kind: "lesson", source: "student", text: "Estudar o cluster" } },
+      ] } }));
+      if (url.endsWith("/points/search")) return new Response(JSON.stringify({ result: [
+        { id: "lesson", score: 0.99, payload: { kind: "lesson", source: "student", text: "Estudar o cluster" } },
+      ] }));
+      return new Response(JSON.stringify({ result: true }));
+    }));
+    const thinkSpy = vi.spyOn(llm, "think");
+
+    const result = await consolidateMemory(mb);
+
+    expect(result.merged).toBe(0);
+    expect(thinkSpy).not.toHaveBeenCalled();
   });
 });

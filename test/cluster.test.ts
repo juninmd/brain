@@ -10,6 +10,7 @@ import {
   parseTopNodes,
   resourceUsage,
   resourceOverview,
+  applicationOverview,
 } from "../src/tools/cluster.ts";
 import * as kubeTool from "../src/tools/kubectl.ts";
 import type { Megabrain } from "../src/context.ts";
@@ -67,6 +68,23 @@ describe("parsePodHealth", () => {
 describe("novos acessos e controls do cluster", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it("applicationOverview resume saude real das apps ArgoCD", async () => {
+    const kubeSpy = vi.spyOn(kubeTool, "kubectl").mockResolvedValue({
+      code: 0,
+      stdout: JSON.stringify({ items: [
+        { metadata: { name: "ok" }, status: { sync: { status: "Synced" }, health: { status: "Healthy" } } },
+        { metadata: { name: "bad" }, status: { sync: { status: "Synced" }, health: { status: "Degraded" } } },
+      ] }),
+      stderr: "",
+    });
+
+    const res = await applicationOverview(fakeMb, "chat");
+
+    expect(res).toContain("2 apps, 1 saudaveis, 1 com problema");
+    expect(res).toContain("bad — Synced/Degraded");
+    expect(kubeSpy).toHaveBeenCalledWith(fakeMb, "chat", ["get", "applications.argoproj.io", "-n", "argocd", "-o", "json"]);
   });
 
   it("listNamespaces formata namespaces corretamente", async () => {

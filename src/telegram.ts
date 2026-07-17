@@ -36,6 +36,10 @@ export class Telegram {
     this.enabled = Boolean(cfg.botToken && cfg.chatId);
   }
 
+  isAuthorizedChat(chatId: number): boolean {
+    return Boolean(this.cfg.chatId) && String(chatId) === this.cfg.chatId;
+  }
+
   private api(method: string): string {
     return `https://api.telegram.org/bot${this.cfg.botToken}/${method}`;
   }
@@ -57,18 +61,19 @@ export class Telegram {
     });
 
     if (!res.ok) {
-      const errorText = await res.text();
+      let errorText = await res.text();
       if (res.status === 400 && errorText.includes("can't parse entities")) {
-        console.warn(`[telegram] Falha ao enviar Markdown. Tentando sem formatação. Erro: ${errorText}`);
+        console.warn("[telegram] Markdown invalido; repetindo sem formatacao");
         const retryPayload = { chat_id: targetChatId, text, reply_markup };
         res = await fetch(url, {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(retryPayload),
         });
+        if (!res.ok) errorText = await res.text();
       }
       if (!res.ok) {
-        throw new Error(`Telegram sendMessage falhou (status ${res.status}): ${await res.text() || errorText}`);
+        throw new Error(`Telegram sendMessage falhou (status ${res.status}): ${errorText}`);
       }
     }
   }

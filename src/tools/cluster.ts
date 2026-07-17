@@ -88,6 +88,27 @@ export async function clusterOverview(mb: Megabrain, actor: string): Promise<str
   ].filter(Boolean).join("\n");
 }
 
+/** Saude das Applications do ArgoCD, usada por perguntas naturais sobre apps. */
+export async function applicationOverview(mb: Megabrain, actor: string): Promise<string> {
+  const json = await getJson(mb, actor, ["get", "applications.argoproj.io", "-n", "argocd"])
+    .catch((e) => ({ __err: String(e) }));
+  if (json.__err) return `⚠️ nao consegui ler as apps do ArgoCD: ${json.__err}`;
+
+  const apps = (json.items ?? []).map((app: any) => ({
+    name: app.metadata?.name ?? "?",
+    sync: app.status?.sync?.status ?? "Unknown",
+    health: app.status?.health?.status ?? "Unknown",
+  }));
+  const unhealthy = apps.filter((app: { health: string }) => app.health !== "Healthy");
+  const problems = unhealthy.slice(0, 20).map((app: { name: string; sync: string; health: string }) =>
+    `🔴 ${app.name} — ${app.sync}/${app.health}`
+  );
+  return [
+    `📱 *Apps ArgoCD* — ${apps.length} apps, ${apps.length - unhealthy.length} saudaveis, ${unhealthy.length} com problema`,
+    problems.length ? `\n*Problemas:*\n${problems.join("\n")}` : "\n✅ Todas saudaveis.",
+  ].join("\n");
+}
+
 /** Lista pods (todos ou de um namespace), marcando os nao saudaveis. */
 export async function listPods(mb: Megabrain, actor: string, ns?: string): Promise<string> {
   const args = ns ? ["get", "pods", "-n", ns] : ["get", "pods", "-A"];

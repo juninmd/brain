@@ -24,7 +24,7 @@ export async function consolidateMemory(mb: Megabrain): Promise<{ merged: number
     result: { points: Array<{ id: string; vector: number[]; payload: any }> };
   };
 
-  const points = scrollJson.result?.points || [];
+  const points = (scrollJson.result?.points || []).filter((p) => p.payload?.source !== "chat");
   let mergedCount = 0;
   const processedIds = new Set<string>();
 
@@ -39,6 +39,10 @@ export async function consolidateMemory(mb: Megabrain): Promise<{ merged: number
         limit: 5,
         with_payload: true,
         score_threshold: 0.85,
+        filter: { must: [
+          { key: "kind", match: { value: p.payload.kind } },
+          { key: "source", match: { value: p.payload.source } },
+        ] },
       }),
     });
 
@@ -48,7 +52,12 @@ export async function consolidateMemory(mb: Megabrain): Promise<{ merged: number
       result: Array<{ id: string; score: number; payload: any }>;
     };
 
-    const matches = (searchJson.result || []).filter((m) => m.id !== p.id && !processedIds.has(m.id));
+    const matches = (searchJson.result || []).filter((m) =>
+      m.id !== p.id &&
+      !processedIds.has(m.id) &&
+      m.payload?.kind === p.payload.kind &&
+      m.payload?.source === p.payload.source
+    );
 
     if (matches.length > 0) {
       const match = matches[0]!;

@@ -38,13 +38,17 @@ export class TelegramHub {
   }
 
   private async loop(): Promise<void> {
+    let consecutiveErrors = 0;
     while (this.running) {
       let updates;
       try {
         updates = await this.tg.poll();
+        consecutiveErrors = 0;
       } catch (e) {
-        console.error("[telegram-hub] poll error:", e);
-        await this.sleep(this.idleMs); // erro transitorio de rede: espera e re-tenta
+        consecutiveErrors += 1;
+        const retryMs = Math.min(this.idleMs * (2 ** Math.min(consecutiveErrors - 1, 7)), 30_000);
+        console.error(`[telegram-hub] poll error; retry em ${retryMs}ms: ${String(e)}`);
+        await this.sleep(retryMs);
         continue;
       }
       // Cede ao event loop: sem updates (poll instantaneo), evita busy-spin que trava timers.
@@ -56,15 +60,24 @@ export class TelegramHub {
       for (const u of updates) {
         const cb = u.callback_query;
         if (cb?.data) {
+          const chatId = cb.message?.chat?.id ?? 0;
+          if (!this.tg.isAuthorizedChat(chatId)) {
+            await this.tg.ack(cb.id, "nao autorizado");
+            console.warn("[telegram-hub] update nao autorizado rejeitado");
+            continue;
+          }
           const [action, id] = cb.data.split(":");
           await this.tg.ack(cb.id);
-          const chatId = cb.message?.chat?.id ?? 0;
           if (action && id) this.h.onCallback?.(action, id, chatId);
           continue;
         }
         const msg = u.message ?? u.channel_post;
         if (!msg) continue;
         const chatId = msg.chat?.id ?? 0;
+        if (!this.tg.isAuthorizedChat(chatId)) {
+          console.warn("[telegram-hub] update nao autorizado rejeitado");
+          continue;
+        }
         if (msg.text?.trim() === "/kill") {
           this.h.onKill?.(chatId);
           continue;

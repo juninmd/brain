@@ -2,6 +2,7 @@ import type { Megabrain } from "../context.ts";
 import { think } from "../llm.ts";
 import { IDENTITY } from "./persona.ts";
 import type { ConversationStore } from "../memory/conversation.ts";
+import { applicationOverview } from "../tools/cluster.ts";
 
 const CHAT_SYSTEM = `${IDENTITY}
 
@@ -23,7 +24,13 @@ aprovacao via gate — nunca finja ter feito.`;
  */
 export async function chat(mb: Megabrain, message: string, chatId: number, conversations: ConversationStore): Promise<string> {
   mb.kill.assertAlive();
-  const hits = await mb.memory.recall(message, 4).catch(() => []);
+  if (/\b(apps?|aplicacoes|aplicações)\b.*\bcluster\b|\bcluster\b.*\b(apps?|aplicacoes|aplicações)\b/i.test(message)) {
+    const reply = await applicationOverview(mb, "chat");
+    conversations.push(chatId, message, reply);
+    await mb.memory.remember("fact", `Dono disse: "${message}" | Resposta: "${reply}"`, "chat").catch(() => "");
+    return reply;
+  }
+  const hits = await mb.memory.recall(message, 4, { source: "chat" }).catch(() => []);
   const context = hits.length ? `\n\nMemoria relevante:\n${hits.map((h) => `- ${h.text}`).join("\n")}` : "";
   const history = conversations.history(chatId);
   const reply = await think({

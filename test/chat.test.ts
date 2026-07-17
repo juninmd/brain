@@ -7,6 +7,7 @@ import { KillSwitch } from "../src/killswitch.ts";
 import { chat } from "../src/agents/chat.ts";
 import { ConversationStore } from "../src/memory/conversation.ts";
 import * as llm from "../src/llm.ts";
+import * as cluster from "../src/tools/cluster.ts";
 import type { Megabrain } from "../src/context.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -26,6 +27,19 @@ function fakeMb(): Megabrain {
 }
 
 describe("chat", () => {
+  it("responde pergunta sobre apps com estado real do cluster", async () => {
+    const mb = fakeMb();
+    const conversations = new ConversationStore();
+    const overview = vi.spyOn(cluster, "applicationOverview").mockResolvedValue("43 apps saudaveis, 11 com problema");
+    const thinkSpy = vi.spyOn(llm, "think");
+
+    const reply = await chat(mb, "Como estão as apps no cluster?", 42, conversations);
+
+    expect(reply).toBe("43 apps saudaveis, 11 com problema");
+    expect(overview).toHaveBeenCalledWith(mb, "chat");
+    expect(thinkSpy).not.toHaveBeenCalled();
+  });
+
   it("inclui o historico da conversa nas mensagens enviadas ao LLM", async () => {
     const mb = fakeMb();
     const conversations = new ConversationStore();

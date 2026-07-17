@@ -49,4 +49,13 @@ describe("MemoryStore", () => {
     expect(hits[0]!.score).toBe(0.9);
     expect(readEntries(file).some((e) => e.payload.tool === "memory.read")).toBe(true);
   });
+
+  it("recall aplica filtro de origem no Qdrant", async () => {
+    const { store } = newStore();
+    await store.recall("contexto anterior", 4, { source: "chat" });
+
+    const searchCall = vi.mocked(fetch).mock.calls.find(([url]) => String(url).endsWith("/points/search"));
+    const body = JSON.parse(String((searchCall?.[1] as RequestInit).body));
+    expect(body.filter).toEqual({ must: [{ key: "source", match: { value: "chat" } }] });
+  });
 });
