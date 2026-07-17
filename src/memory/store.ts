@@ -15,6 +15,8 @@ export interface MemoryConfig {
   dim: number; // dimensao do embedding
 }
 
+export type MemoryFilter = Partial<Pick<MemoryRecord, "kind" | "source">>;
+
 export class MemoryStore {
   constructor(private readonly cfg: MemoryConfig, private readonly audit: AuditLog) {}
 
@@ -52,12 +54,13 @@ export class MemoryStore {
   }
 
   /** Recupera os k fatos mais relevantes (reversivel). */
-  async recall(query: string, k = 5): Promise<RecallHit[]> {
+  async recall(query: string, k = 5, filter?: MemoryFilter): Promise<RecallHit[]> {
     const vector = await this.embed(query);
+    const must = Object.entries(filter ?? {}).map(([key, value]) => ({ key, match: { value } }));
     const res = await fetch(`${this.cfg.qdrantUrl}/collections/${this.cfg.collection}/points/search`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ vector, limit: k, with_payload: true }),
+      body: JSON.stringify({ vector, limit: k, with_payload: true, ...(must.length ? { filter: { must } } : {}) }),
     });
     const json = (await res.json()) as { result: Array<{ score: number; payload: MemoryRecord }> };
     this.audit.append({ type: "TOOL_CALL", actor: "system", payload: { tool: "memory.read", q: query.slice(0, 80), hits: json.result?.length ?? 0 } });
