@@ -60,7 +60,37 @@ const HELP = `🧠 *megabrain — comandos*
 
 *app-charts*
 /optimize [path] — audita manifests e reporta achados
-/optimizepr <arquivo> — abre PR de hardening (merge no gate)`;
+/optimizepr <arquivo> — abre PR de hardening (merge no gate)
+
+*Zombie Plague*
+/zp <pergunta> — consulta ADK + pgvector
+/zpstatus — mapa, jogadores e telemetria
+/zprcon status|stats|users|zp_telemetry_snapshot — RCON auditado
+/zpmap <nome> — troca de mapa auditada
+/zpaudit — auditoria ZP`;
+
+async function callZpMonitor(
+  mb: Megabrain,
+  chatId: number,
+  text: string,
+): Promise<string> {
+  const token = mb.cfg.telegram.botToken;
+  if (!token) throw new Error("TELEGRAM_BOT_TOKEN ausente para autenticar no monitor ZP");
+  const response = await fetch(`${mb.cfg.ops.zpMonitorUrl}/api/telegram`, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ text, chatId: String(chatId), actor: "telegram-hub" }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const payload = (await response.json()) as { reply?: string; error?: string };
+  if (!response.ok || !payload.reply) {
+    throw new Error(`monitor ZP HTTP ${response.status}: ${payload.error ?? "resposta vazia"}`);
+  }
+  return payload.reply;
+}
 
 /** Dispara uma operacao que PODE acionar o gate sem travar o loop do hub. */
 function detached(tg: Telegram, chatId: number, p: () => Promise<string>): void {
@@ -317,6 +347,26 @@ export function makeCommandHandler(deps: CommandDeps) {
         detached(tg, chatId, () => proposeManifestFix(mb, "telegram", repo, parts[0]!));
         return true;
       }
+
+      case "zp":
+        if (!args.trim()) {
+          await tg.send("Uso: /zp <pergunta>", undefined, chatId);
+          return true;
+        }
+        await tg.send(await callZpMonitor(mb, chatId, `/ask ${args}`), undefined, chatId);
+        return true;
+      case "zpstatus":
+        await tg.send(await callZpMonitor(mb, chatId, "/status"), undefined, chatId);
+        return true;
+      case "zprcon":
+        await tg.send(await callZpMonitor(mb, chatId, `/rcon ${args}`), undefined, chatId);
+        return true;
+      case "zpmap":
+        await tg.send(await callZpMonitor(mb, chatId, `/map ${args}`), undefined, chatId);
+        return true;
+      case "zpaudit":
+        await tg.send(await callZpMonitor(mb, chatId, "/audit"), undefined, chatId);
+        return true;
 
       default:
         return false;

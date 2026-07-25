@@ -42,6 +42,7 @@ const Schema = z.object({
     appChartsRepo: z.string().optional(), // "owner/app-charts" p/ otimizacao de manifests
     autonomyLevel: z.enum(["strict", "adaptive"]).default("strict"),
     resourceCheckIntervalMs: z.number().int().positive(), // intervalo do check de CPU/mem/disco do cluster
+    zpMonitorUrl: z.string().url(),
     cpuAlertPct: z.number().min(0).max(100),
     memAlertPct: z.number().min(0).max(100),
     diskAlertPct: z.number().min(0).max(100),
@@ -93,6 +94,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       appChartsRepo: env.APP_CHARTS_REPO || (env.GITHUB_OWNER ? `${env.GITHUB_OWNER}/app-charts` : undefined),
       autonomyLevel: (env.AUTONOMY_LEVEL as "strict" | "adaptive") ?? "strict",
       resourceCheckIntervalMs: num(env.RESOURCE_CHECK_INTERVAL_MS, 10 * 60 * 1000), // 10 min
+      zpMonitorUrl: env.ZP_MONITOR_URL ?? "http://zp-monitor-bot.server-do-junin.svc.cluster.local:8091",
       cpuAlertPct: num(env.CPU_ALERT_PCT, 85),
       memAlertPct: num(env.MEM_ALERT_PCT, 85),
       diskAlertPct: num(env.DISK_ALERT_PCT, 85),
