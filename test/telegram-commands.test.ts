@@ -188,4 +188,43 @@ describe("makeCommandHandler", () => {
     expect(healSpy).toHaveBeenCalledWith(mb, { apply: true });
     expect(sendSpy).toHaveBeenCalledWith("Pod prod/api curado", undefined, 123);
   });
+
+  it("encaminha /zp ao monitor interno autenticado", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ reply: "🧟 Nemesis tem alta vida." }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const sendSpy = vi.fn().mockResolvedValue(undefined);
+    const mb = {
+      cfg: {
+        telegram: { botToken: "test-token" },
+        ops: { zpMonitorUrl: "http://zp-monitor.test:8091" },
+      },
+    } as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handled = await makeCommandHandler({ mb, tg, source })(
+      "zp",
+      "Como funciona o Nemesis?",
+      123,
+    );
+
+    expect(handled).toBe(true);
+    expect(fetch).toHaveBeenCalledWith(
+      "http://zp-monitor.test:8091/api/telegram",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({ authorization: "Bearer test-token" }),
+        body: JSON.stringify({
+          text: "/ask Como funciona o Nemesis?",
+          chatId: "123",
+          actor: "telegram-hub",
+        }),
+      }),
+    );
+    expect(sendSpy).toHaveBeenCalledWith("🧟 Nemesis tem alta vida.", undefined, 123);
+  });
 });
