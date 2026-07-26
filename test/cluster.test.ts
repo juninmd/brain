@@ -59,6 +59,19 @@ describe("parsePodHealth", () => {
     expect(h!.healthy).toBe(false);
   });
 
+  it("pod Succeeded de Job e terminal saudavel mesmo sem container Ready", () => {
+    const json = {
+      items: [pod("jobs", "done", "Succeeded", [{
+        name: "worker",
+        ready: false,
+        restartCount: 0,
+        state: { terminated: { exitCode: 0, reason: "Completed" } },
+      }])],
+    };
+    const [h] = parsePodHealth(json);
+    expect(h).toMatchObject({ phase: "Succeeded", ready: "0/1", reason: "", healthy: true });
+  });
+
   it("lida com json vazio", () => {
     expect(parsePodHealth({})).toEqual([]);
     expect(parsePodHealth({ items: [] })).toEqual([]);
