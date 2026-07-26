@@ -57,6 +57,25 @@ describe("chat", () => {
     expect(secondCallMessages[1]).toMatchObject({ role: "assistant", content: "resposta 1" });
   });
 
+  it("expoe ferramentas read-only do cluster ao agente", async () => {
+    const mb = fakeMb();
+    const conversations = new ConversationStore();
+    const thinkSpy = vi.spyOn(llm, "think").mockResolvedValue("ok");
+
+    await chat(mb, "investigue o pod api no namespace prod", 42, conversations);
+
+    expect(thinkSpy).toHaveBeenCalledWith(expect.objectContaining({
+      maxSteps: 4,
+      tools: expect.objectContaining({
+        cluster_overview: expect.any(Object),
+        argocd_applications: expect.any(Object),
+        list_pods: expect.any(Object),
+        pod_logs: expect.any(Object),
+        recent_warning_events: expect.any(Object),
+      }),
+    }));
+  });
+
   it("mantem historicos separados por chatId", async () => {
     const mb = fakeMb();
     const conversations = new ConversationStore();
@@ -80,5 +99,22 @@ describe("chat", () => {
 
     conversations.clear(7);
     expect(conversations.history(7)).toHaveLength(0);
+  });
+
+  it("restaura historico recente depois de reiniciar", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-conversation-"));
+    const file = join(dir, "conversations.json");
+
+    const first = new ConversationStore(file);
+    first.push(7, "lembre deste pod", "api-123 no namespace prod");
+
+    const restarted = new ConversationStore(file);
+    expect(restarted.history(7)).toEqual([
+      { role: "user", content: "lembre deste pod" },
+      { role: "assistant", content: "api-123 no namespace prod" },
+    ]);
+
+    restarted.clear(7);
+    expect(new ConversationStore(file).history(7)).toEqual([]);
   });
 });

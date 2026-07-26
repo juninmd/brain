@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -78,5 +78,22 @@ describe("Gate.authorize", () => {
     dd.kill.trip();
     const gate = new Gate({ ...dd, timeoutMs: 1000 });
     await expect(gate.authorize("worker", { kind: "kubectl.get", summary: "x" })).rejects.toBeInstanceOf(KillSwitchError);
+  });
+
+  it("adaptive autoaprova somente o ator deterministico de self-healing", async () => {
+    const dd = deps("deny");
+    const prompt = vi.spyOn(dd.source, "prompt");
+    const gate = new Gate({ ...dd, timeoutMs: 1000 });
+    gate.autonomyLevel = "adaptive";
+    const request = {
+      kind: "kubectl.delete",
+      risk: "irreversible" as const,
+      summary: "recriar pod",
+      detail: "kubectl delete pod api -n prod",
+    };
+
+    await expect(gate.authorize("self-healing", request)).resolves.toBe(true);
+    await expect(gate.authorize("telegram", request)).resolves.toBe(false);
+    expect(prompt).toHaveBeenCalledTimes(1);
   });
 });

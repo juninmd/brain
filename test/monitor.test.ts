@@ -38,9 +38,9 @@ function podsJson(items: unknown[]) {
   return { code: 0, stdout: JSON.stringify({ items }), stderr: "" };
 }
 
-function crashingPod(ns: string, name: string) {
+function crashingPod(ns: string, name: string, replicaSet = "api-rs") {
   return {
-    metadata: { namespace: ns, name },
+    metadata: { namespace: ns, name, ownerReferences: [{ kind: "ReplicaSet", name: replicaSet, controller: true }] },
     status: { phase: "Running", containerStatuses: [{ name: "c", ready: false, restartCount: 5, state: { waiting: { reason: "CrashLoopBackOff" } } }] },
   };
 }
@@ -111,6 +111,79 @@ describe("ProactiveMonitor", () => {
 
     const appAlerts = sent.filter((m) => m.includes("app/deployment"));
     expect(appAlerts).toHaveLength(1);
+  });
+
+  it("confirma a falha em dois ciclos antes de tentar auto-cura e aplica cooldown", async () => {
+    mockFetch({ ok: true, status: 200 });
+    const mb = fakeMb();
+    vi.spyOn(kubeTool, "kubectlRead").mockResolvedValue(podsJson([crashingPod("prod", "api")]));
+    const mutateSpy = vi.spyOn(kubeTool, "kubectl").mockResolvedValue({
+      code: 0,
+      stdout: "pod/api deleted",
+      stderr: "",
+    });
+    const tg = { send: vi.fn().mockResolvedValue(undefined) } as unknown as import("../src/telegram.ts").Telegram;
+    const monitor = new ProactiveMonitor(mb, { intervalMs: 60_000, telegram: tg });
+
+    await monitor.check();
+    expect(mutateSpy).not.toHaveBeenCalled();
+
+    await monitor.check();
+    expect(mutateSpy).toHaveBeenCalledTimes(1);
+    expect(mutateSpy).toHaveBeenCalledWith(
+      mb,
+      "self-healing",
+      ["delete", "pod", "api", "-n", "prod"],
+      expect.objectContaining({ summary: expect.stringContaining("Auto-Cura") }),
+    );
+
+    await monitor.check();
+    expect(mutateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("mantem cooldown quando o ReplicaSet cria outro pod ainda falhando", async () => {
+    mockFetch({ ok: true, status: 200 });
+    const mb = fakeMb();
+    const readSpy = vi.spyOn(kubeTool, "kubectlRead")
+      .mockResolvedValueOnce(podsJson([crashingPod("prod", "api-old", "api-rs")]))
+      .mockResolvedValueOnce(podsJson([crashingPod("prod", "api-old", "api-rs")]))
+      .mockResolvedValue(podsJson([crashingPod("prod", "api-new", "api-rs")]));
+    const mutateSpy = vi.spyOn(kubeTool, "kubectl").mockResolvedValue({
+      code: 0,
+      stdout: "pod deleted",
+      stderr: "",
+    });
+    const tg = { send: vi.fn().mockResolvedValue(undefined) } as unknown as import("../src/telegram.ts").Telegram;
+    const monitor = new ProactiveMonitor(mb, { intervalMs: 60_000, telegram: tg });
+
+    await monitor.check();
+    await monitor.check();
+    await monitor.check();
+    await monitor.check();
+
+    expect(readSpy).toHaveBeenCalledTimes(4);
+    expect(mutateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("nao sobrepoe ciclos quando o anterior ainda esta executando", async () => {
+    mockFetch({ ok: true, status: 200 });
+    const mb = fakeMb();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => { release = resolve; });
+    const readSpy = vi.spyOn(kubeTool, "kubectlRead").mockImplementation(async () => {
+      await pending;
+      return podsJson([]);
+    });
+    const tg = { send: vi.fn().mockResolvedValue(undefined) } as unknown as import("../src/telegram.ts").Telegram;
+    const monitor = new ProactiveMonitor(mb, { intervalMs: 60_000, telegram: tg });
+
+    const first = monitor.check();
+    await Promise.resolve();
+    await monitor.check();
+
+    expect(readSpy).toHaveBeenCalledTimes(1);
+    release();
+    await first;
   });
 
   it("nao trava quando o cluster esta inacessivel (sem kubeconfig)", async () => {

@@ -1,5 +1,5 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, type CoreMessage, type LanguageModel } from "ai";
+import { generateText, stepCountIs, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
 import type { Config } from "./config.ts";
 import type { AuditLog } from "./audit/log.ts";
 
@@ -66,25 +66,34 @@ export interface ThinkOpts {
   actor: string;
   model: LanguageModel;
   system: string;
-  messages: CoreMessage[];
+  messages: ModelMessage[];
   audit: AuditLog;
   budget?: TokenBudget;
+  tools?: ToolSet;
+  maxSteps?: number;
 }
 
 /** Chamada de LLM auditada + budget-aware. Toda call entra no log. */
 export async function think(o: ThinkOpts): Promise<string> {
   o.budget?.assertUnder();
   const started = new Date().toISOString();
-  const res = await generateText({ model: o.model, system: o.system, messages: o.messages });
-  const tokens = (res.usage?.totalTokens ?? 0);
+  const res = await generateText({
+    model: o.model,
+    system: o.system,
+    messages: o.messages,
+    tools: o.tools,
+    stopWhen: o.maxSteps ? stepCountIs(o.maxSteps) : undefined,
+  });
+  const tokens = res.totalUsage.totalTokens ?? 0;
   o.budget?.accrue(tokens);
   o.audit.append({
     type: "LLM_CALL",
     actor: o.actor,
     payload: {
-      model: o.model.modelId,
+      model: typeof o.model === "string" ? o.model : o.model.modelId,
       promptMsgs: o.messages.length,
-      usage: res.usage,
+      usage: res.totalUsage,
+      tools: res.steps.flatMap((step) => step.toolCalls.map((call) => call.toolName)),
       startedAt: started,
     },
   });

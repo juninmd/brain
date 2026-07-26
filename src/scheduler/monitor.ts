@@ -3,7 +3,10 @@ import type { Telegram } from "../telegram.ts";
 import { listFailedRuns } from "../tools/github.ts";
 import { kubectlRead } from "../tools/kubectl.ts";
 import { parsePodHealth, resourceUsage } from "../tools/cluster.ts";
-import { checkAndHeal } from "./self-healing.ts";
+import { checkAndHeal, planSelfHealing } from "./self-healing.ts";
+
+const HEAL_CONFIRMATIONS = 2;
+const HEAL_COOLDOWN_MS = 30 * 60 * 1000;
 
 export interface MonitorOpts {
   /** Intervalo de checagem em ms (default 5 min). */
@@ -25,9 +28,14 @@ export interface MonitorOpts {
 export class ProactiveMonitor {
   private timer: ReturnType<typeof setInterval> | null = null;
   private resourceTimer: ReturnType<typeof setInterval> | null = null;
+  private checkInFlight = false;
   private seenRuns = new Set<number>();
   /** Pods/deployments com problema ja alertados ("ns/nome:motivo") — evita spam a cada tick. */
   private problemPods = new Set<string>();
+  /** Numero de ciclos consecutivos em que o mesmo problema permaneceu presente. */
+  private problemObservations = new Map<string, number>();
+  /** Evita cards/deletes repetidos enquanto o controller ainda converge. */
+  private healingCooldownUntil = new Map<string, number>();
   /** Chaves "node:metrica" atualmente em alerta, p/ nao repetir a cada tick enquanto seguir alto. */
   private activeResourceAlerts = new Set<string>();
 
@@ -36,8 +44,10 @@ export class ProactiveMonitor {
   start(): void {
     if (this.timer) return;
     this.timer = setInterval(() => void this.check(), this.opts.intervalMs);
+    void this.check();
     if (this.opts.resourceThresholds && !this.resourceTimer) {
       this.resourceTimer = setInterval(() => void this.checkResources(), this.opts.resourceCheckIntervalMs ?? this.opts.intervalMs);
+      void this.checkResources();
     }
   }
 
@@ -64,15 +74,21 @@ export class ProactiveMonitor {
   }
 
   async check(): Promise<void> {
-    if (this.mb.kill.isActive()) {
-      this.stop();
-      return;
+    if (this.checkInFlight) return;
+    this.checkInFlight = true;
+    try {
+      if (this.mb.kill.isActive()) {
+        this.stop();
+        return;
+      }
+      await Promise.allSettled([
+        this.checkQdrant(),
+        this.opts.repo ? this.checkCI(this.opts.repo) : Promise.resolve(),
+        this.checkCluster(),
+      ]);
+    } finally {
+      this.checkInFlight = false;
     }
-    await Promise.allSettled([
-      this.checkQdrant(),
-      this.opts.repo ? this.checkCI(this.opts.repo) : Promise.resolve(),
-      this.checkCluster(),
-    ]);
   }
 
   /** Le CPU/mem/disco dos nodes e alerta quando algum ultrapassa o threshold configurado. */
@@ -99,7 +115,8 @@ export class ProactiveMonitor {
     try {
       const res = await kubectlRead(this.mb, "monitor", ["get", "pods", "-A", "-o", "json"]);
       if (res.code !== 0) return;
-      const health = parsePodHealth(JSON.parse(res.stdout));
+      const podsList = JSON.parse(res.stdout);
+      const health = parsePodHealth(podsList);
       const unhealthy = health.filter((h) => !h.healthy);
       const current = new Set(unhealthy.map((h) => `${h.namespace}/${h.name}:${h.reason}`));
       const fresh = unhealthy.filter((h) => !this.problemPods.has(`${h.namespace}/${h.name}:${h.reason}`));
@@ -108,19 +125,42 @@ export class ProactiveMonitor {
         const lines = fresh.map((h) => `🔴 ${h.namespace}/${h.name} — ${h.reason || h.phase} (${h.ready}, ↻${h.restarts})`);
         await this.alert("app-unhealthy", `Problema detectado em app/deployment:\n${lines.join("\n")}`);
       }
+      for (const key of current) {
+        this.problemObservations.set(key, (this.problemObservations.get(key) ?? 0) + 1);
+      }
+      for (const key of this.problemObservations.keys()) {
+        if (!current.has(key)) {
+          this.problemObservations.delete(key);
+        }
+      }
       this.problemPods = current;
 
-      await this.runSelfHealing();
+      await this.runSelfHealing(podsList);
     } catch {
       // cluster inacessivel (sem kubeconfig, kubectl ausente etc) — silencioso
     }
   }
 
-  private async runSelfHealing(): Promise<void> {
+  private async runSelfHealing(podsList: { items?: unknown[] }): Promise<void> {
     try {
-      const healRes = await checkAndHeal(this.mb);
-      if (healRes.healed) {
-        await this.alert("self-healing", `🩺 Auto-cura aplicada: ${healRes.message}`);
+      const now = Date.now();
+      for (const [key, until] of this.healingCooldownUntil) {
+        if (until <= now) this.healingCooldownUntil.delete(key);
+      }
+      for (const item of podsList.items ?? []) {
+        const plan = planSelfHealing({ items: [item] });
+        if (!plan) continue;
+        const problemKey = `${plan.namespace}/${plan.pod}:${plan.reason}`;
+        const workloadKey = `${plan.namespace}/replicaset/${plan.controller}`;
+        if ((this.problemObservations.get(problemKey) ?? 0) < HEAL_CONFIRMATIONS) continue;
+        if ((this.healingCooldownUntil.get(workloadKey) ?? 0) > now) continue;
+
+        this.healingCooldownUntil.set(workloadKey, now + HEAL_COOLDOWN_MS);
+        const healRes = await checkAndHeal(this.mb, { podsList: { items: [item] } });
+        if (healRes.healed) {
+          await this.alert("self-healing", `🩺 Auto-cura aplicada: ${healRes.message}`);
+        }
+        break; // uma intervencao por ciclo reduz blast radius
       }
     } catch (e) {
       this.mb.audit.append({ type: "ACTION", actor: "monitor", payload: { kind: "self-healing-fail", error: String(e) } });

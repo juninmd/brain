@@ -17,6 +17,7 @@ import { transcribe } from "./transcribe.ts";
 import { synthesize } from "./tts.ts";
 import { kubectl } from "./tools/kubectl.ts";
 import type { Megabrain } from "./context.ts";
+import { resolve } from "node:path";
 
 export interface Booted {
   mb: Megabrain;
@@ -79,7 +80,9 @@ export function startTelegram({ mb, tg, source }: Booted): TelegramHub {
     }
   };
 
-  const conversations = new ConversationStore();
+  // AUDIT_DIR aponta para o PVC em producao; assim o contexto recente sobrevive
+  // a restart/recriacao do pod sem depender do workspace efemero da imagem.
+  const conversations = new ConversationStore(resolve(mb.cfg.ops.auditDir, "conversations.json"));
   const handleCommand = makeCommandHandler({ mb, tg, source, conversations });
   const hub = new TelegramHub(tg, {
     onCallback: (action, id, chatId) => {

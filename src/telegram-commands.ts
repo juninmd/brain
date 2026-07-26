@@ -275,7 +275,7 @@ export function makeCommandHandler(deps: CommandDeps) {
       }
       case "autonomy": {
         if (!parts[0]) {
-          await tg.send(`🤖 *Nível de Autonomia Atual:* \`${mb.gate.autonomyLevel}\`\n\nUse:\n/autonomy strict — Ações de mutação sempre exigem aprovação humana.\n/autonomy adaptive — Ações não críticas em namespaces de usuário rodam de forma autônoma.`, undefined, chatId);
+          await tg.send(`🤖 *Nível de Autonomia Atual:* \`${mb.gate.autonomyLevel}\`\n\nUse:\n/autonomy strict — Toda auto-cura mutante exige aprovação humana.\n/autonomy adaptive — Somente a auto-cura determinística de pod de Deployment pode rodar sozinha; demais mutações continuam no gate.`, undefined, chatId);
           return true;
         }
         const val = parts[0].toLowerCase();
