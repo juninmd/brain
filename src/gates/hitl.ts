@@ -56,8 +56,9 @@ export class Gate {
       return true;
     }
 
-    // Se estiver em modo adaptativo e for uma acao irreversivel segura, aprova automaticamente
-    if (this.autonomyLevel === "adaptive" && isSafeAdaptive(req)) {
+    // Adaptive nao e permissao global: somente o planejador deterministico de
+    // self-healing pode autoaprovar a acao limitada pela policy.
+    if (this.autonomyLevel === "adaptive" && actor === "self-healing" && isSafeAdaptive(req)) {
       this.deps.audit.append({ type: "GATE_DECISION", actor, payload: { kind: req.kind, risk, decision: "adaptive-auto-approve", reason: "autonomia adaptativa ativada" } });
       if (this.deps.telegram) {
         void this.deps.telegram.send(`🤖 *Autonomia Megabrain* (Ação executada sem HITL)\nComando: ${req.summary}`);

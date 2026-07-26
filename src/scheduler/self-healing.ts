@@ -9,11 +9,14 @@ export interface SelfHealingResult {
 export interface SelfHealingOpts {
   /** false = so diagnostica/propoe, nao chama kubectl mutante. */
   apply?: boolean;
+  /** Snapshot ja lido pelo monitor; evita uma segunda leitura e decisoes sobre estado diferente. */
+  podsList?: unknown;
 }
 
 export interface HealingPlan {
   namespace: string;
   pod: string;
+  controller: string;
   container: string;
   reason: string;
   action: "delete-pod";
@@ -33,9 +36,10 @@ function readFailure(status: any): string {
   return "";
 }
 
-function isControllerManaged(item: any): boolean {
+function deploymentController(item: any): string | null {
   const owners: any[] = item?.metadata?.ownerReferences ?? [];
-  return owners.some((o) => o.controller === true && ["ReplicaSet", "StatefulSet", "DaemonSet", "Job"].includes(o.kind));
+  const owner = owners.find((o) => o.controller === true && o.kind === "ReplicaSet");
+  return owner ? String(owner.name || item?.metadata?.name || "") : null;
 }
 
 /** Plano deterministico e limitado. Sem LLM, sem comando arbitrario. */
@@ -55,11 +59,13 @@ export function planSelfHealing(podsList: unknown): HealingPlan | null {
 
       if (NON_RESTARTABLE_WAITING.has(reason)) return null;
       const restartable = RESTARTABLE_WAITING.has(reason) || reason.startsWith("ExitCode ");
-      if (!restartable || !isControllerManaged(item)) continue;
+      const controller = deploymentController(item);
+      if (!restartable || !controller) continue;
 
       return {
         namespace,
         pod,
+        controller,
         container,
         reason,
         action: "delete-pod",
@@ -79,16 +85,17 @@ export async function checkAndHeal(mb: Megabrain, opts: SelfHealingOpts = {}): P
   mb.kill.assertAlive();
   const apply = opts.apply ?? true;
 
-  const res = await kubectl(mb, "self-healing", ["get", "pods", "-A", "-o", "json"]);
-  if (res.code !== 0) {
-    return { healed: false, message: `Erro ao listar pods: ${res.stderr}` };
-  }
-
-  let podsList: any;
-  try {
-    podsList = JSON.parse(res.stdout);
-  } catch (e) {
-    return { healed: false, message: `Erro ao parsear JSON dos pods: ${e}` };
+  let podsList = opts.podsList;
+  if (podsList === undefined) {
+    const res = await kubectl(mb, "self-healing", ["get", "pods", "-A", "-o", "json"]);
+    if (res.code !== 0) {
+      return { healed: false, message: `Erro ao listar pods: ${res.stderr}` };
+    }
+    try {
+      podsList = JSON.parse(res.stdout);
+    } catch (e) {
+      return { healed: false, message: `Erro ao parsear JSON dos pods: ${e}` };
+    }
   }
 
   const plan = planSelfHealing(podsList);

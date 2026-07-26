@@ -6,21 +6,23 @@ Pessoa digital com IA: **trabalha** (cuida de repos GitHub + cluster k8s), **est
 
 Pilar inegociável (SecOps): autonomia *com responsabilidade* =
 **gate humano para ações irreversíveis** + **auditoria imutável (hash-chain)** + **kill switch**.
-O agente executa o reversível sozinho; o irreversível (criar/deletar repo, `git push`, merge,
-`kubectl apply/scale/rollout`) **para e pede aprovação no Telegram**.
+O agente executa leituras sozinho. Em modo `adaptive`, somente a auto-cura determinística abaixo
+pode mutar sem toque; demais ações irreversíveis **param e pedem aprovação no Telegram**.
 
-### Controle total do cluster (tiered)
+### Operação tiered do cluster
 O megabrain opera o cluster k8s em **3 níveis de risco**, sempre auditados:
 - **Leitura** (`get/describe/logs/top/events/...`) — livre, sem aprovação.
+- **Auto-cura limitada** — após 2 ciclos com a mesma falha, pode recriar um pod de Deployment;
+  nunca atua em StatefulSet, DaemonSet, Job ou namespace de sistema e aplica cooldown de 30 min por ReplicaSet.
 - **Mutação** (`apply/patch/scale/rollout/label/...`) — **irreversível → gate humano** no Telegram.
 - **Crítico** (`delete` de namespace/pvc/deployment/secret/node, `drain`, `cordon`, `taint`, `exec`) —
   **gate com card reforçado** (⚠️ *AÇÃO CRÍTICA*, botão de aprovação destacado).
 
-Comandos diretos pelo Telegram dão controle total na palma da mão (ver abaixo). Ações que mutam
-disparam o card de aprovação; o agente **nunca** muta sem o seu toque.
+Comandos diretos pelo Telegram continuam atrás do gate. O ServiceAccount usa RBAC mínimo:
+leitura ampla, leitura das Applications ArgoCD e `delete` somente de pods para a auto-cura.
 
 ## Stack
-- **Mastra / Vercel AI SDK** (TypeScript, Bun).
+- **Vercel AI SDK** (TypeScript, Bun) com loop de tools limitado.
 - **LiteLLM** (OpenAI-compatible) roteando Claude/Gemini/GPT por tarefa/custo.
 - **Qdrant** para memória semântica de longo prazo.
 - **gh CLI** + `kubectl` como tools, sempre atrás dos gates.
@@ -38,7 +40,7 @@ src/
   agents/          supervisor / worker / student + persona + debate
   tools/           github, actions-fixer, kubectl (tiered), cluster, app-charts, shell
   telegram-commands.ts  roteamento de /comandos (cluster, app-charts, gates, audit)
-  memory/          Qdrant + embeddings via LiteLLM
+  memory/          histórico recente persistente + Qdrant via LiteLLM
   scheduler/       loop de "vida" + monitor + digest + self-healing
 ```
 
@@ -69,6 +71,8 @@ O dono fala com o megabrain pelo Telegram — **texto e áudio**:
 - Um único `TelegramHub` é dono do loop `getUpdates` e despacha: callbacks de gate, `/kill`, texto e voz.
 - **Voz:** baixa o arquivo → transcreve no **whisper** do cluster (`whisper.ai.svc.cluster.local:9000`, `POST /asr`) → responde.
 - **Texto/voz transcrita** → agente `chat` (consulta memória, responde em pt-BR, grava o diálogo na memória). Tudo auditado.
+- O chat escolhe ferramentas **read-only** para consultar pods, apps ArgoCD, recursos, eventos e logs reais; nenhuma mutação é exposta ao modelo.
+- Os 8 turnos mais recentes persistem no PVC junto da auditoria; o Qdrant mantém a memória semântica de longo prazo.
 - Ações irreversíveis pedidas no chat continuam passando pelo gate — o agente nunca finge ter feito.
 - **Resposta por voz (TTS):** via LiteLLM `/audio/speech` (modelo `tts` → Gemini, voz `Kore`), enviada com `sendAudio` (mp3). Controlado por `VOICE_REPLY`: `on-voice` (default — responde voz quando você mandou áudio), `always` ou `off`. Falha de TTS é auditada e cai pra só-texto.
 
@@ -96,13 +100,13 @@ entram por **PR no `app-charts`** (auditadas por `/optimize` → `/optimizepr`).
 GitHub Actions quebrado → diagnóstico → branch lateral + PR (autônomo) → merge no gate.
 
 **Escape hatch operacional = `kubectl` tiered:** para incidentes (rollout travado, pod em
-CrashLoop, node a drenar), o agente tem **controle direto via `kubectl`** com o gate de 3 níveis acima.
+CrashLoop, node a drenar), o agente usa `kubectl` com o gate de 3 níveis acima.
 A intenção é que mutações diretas sejam **exceção sob aprovação** — o estado desejado continua no Git.
-Defesa em profundidade: combine com **RBAC mínimo** no ServiceAccount para que, mesmo se um gate
-fosse burlado, a API recuse o que não foi autorizado.
+Defesa em profundidade: o **RBAC mínimo** faz a API recusar mutações fora da auto-cura, mesmo se
+um gate fosse burlado.
 
 ## Testes
 ```bash
-bun run test         # 83 testes: hash-chain, gates (tiered), kubectl, cluster, app-charts, memória, life, hub, tts
+bun run test         # hash-chain, gates, tools, cluster, memória, chat, monitor, life, hub e TTS
 bun run typecheck
 ```

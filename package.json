@@ -12,14 +12,17 @@
     "audit:verify": "bun run src/audit/verify.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^1.3.0",
-    "@mastra/core": "^0.10.0",
-    "ai": "^4.3.0",
+    "@ai-sdk/openai": "4.0.20",
+    "ai": "7.0.37",
     "zod": "^3.24.0"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "24.13.3",
     "typescript": "^5.7.0",
-    "vitest": "^3.0.0"
+    "vitest": "4.1.10"
+  },
+  "overrides": {
+    "esbuild": "0.28.1",
+    "postcss": "8.5.23"
   }
 }

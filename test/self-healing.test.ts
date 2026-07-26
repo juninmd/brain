@@ -55,6 +55,17 @@ describe("planSelfHealing", () => {
     expect(planSelfHealing({ items: [controllerPod("api", "prod", "ImagePullBackOff")] })).toBeNull();
     expect(planSelfHealing({ items: [controllerPod("api", "prod", "CreateContainerConfigError")] })).toBeNull();
   });
+
+  it("nao reinicia cargas stateful, daemonsets, jobs ou pods sem controller", () => {
+    for (const kind of ["StatefulSet", "DaemonSet", "Job"]) {
+      const pod = controllerPod("data", "prod", "CrashLoopBackOff");
+      pod.metadata.ownerReferences[0]!.kind = kind;
+      expect(planSelfHealing({ items: [pod] })).toBeNull();
+    }
+    const standalone = controllerPod("manual", "prod", "CrashLoopBackOff");
+    standalone.metadata.ownerReferences = [];
+    expect(planSelfHealing({ items: [standalone] })).toBeNull();
+  });
 });
 
 describe("checkAndHeal", () => {
