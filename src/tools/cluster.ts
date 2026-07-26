@@ -43,7 +43,9 @@ export function parsePodHealth(json: unknown): PodHealth[] {
     }
     if (!reason && BAD_PHASES.has(phase) && phase !== "Pending") reason = phase;
     if (!reason && phase === "Pending") reason = "Pending";
-    const healthy = reason === "" && (total === 0 || readyCount === total) && phase !== "Failed";
+    const healthy =
+      phase === "Succeeded" ||
+      (reason === "" && (total === 0 || readyCount === total) && phase !== "Failed");
     out.push({ namespace, name, phase, ready: `${readyCount}/${total}`, restarts, reason, healthy });
   }
   return out;
