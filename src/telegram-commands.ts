@@ -13,6 +13,7 @@ import {
   resourceOverview,
 } from "./tools/cluster.ts";
 import { auditAppCharts, proposeManifestFix } from "./tools/app-charts.ts";
+import { listOpenPrs, reviewPr, reviewAndComment, formatPrList } from "./tools/pr-review.ts";
 import type { ConversationStore } from "./memory/conversation.ts";
 
 export interface CommandDeps {
@@ -57,6 +58,11 @@ const HELP = `🧠 *megabrain — comandos*
 /delete <kind> <name> [ns] — deleta um recurso
 /exec <pod> [ns] -- <cmd...> — executa comando no pod
 /k <args...> — kubectl cru (leitura livre; muta/critico no gate)
+
+*Pull Requests*
+/prs [owner/repo] — PRs abertos (sem repo: todos os seus repos)
+/review <n> [owner/repo] — revisa o PR e mostra sugestoes aqui (nao publica)
+/reviewpr <n> [owner/repo] — publica a revisao como comentario (gate)
 
 *app-charts*
 /optimize [path] — audita manifests e reporta achados
@@ -328,6 +334,31 @@ export function makeCommandHandler(deps: CommandDeps) {
           const res = await checkAndHeal(mb, { apply: true });
           return res.message;
         });
+        return true;
+      }
+
+      // ---- Pull Requests ----
+      case "prs": {
+        await tg.send("🔎 buscando PRs abertos…", undefined, chatId);
+        detached(tg, chatId, async () => {
+          const { prs, scope } = await listOpenPrs(mb, "telegram", parts[0]);
+          return formatPrList(prs, scope);
+        });
+        return true;
+      }
+      case "review":
+      case "reviewpr": {
+        const n = Number(parts[0]);
+        const repo = parts[1] ?? mb.cfg.ops.monitorRepo;
+        if (!Number.isInteger(n) || n <= 0 || !repo) {
+          await tg.send(`Uso: /${cmd} <numero-do-PR> [owner/repo]${repo ? "" : "\n(MONITOR_REPO nao configurado — informe o repo)"}`, undefined, chatId);
+          return true;
+        }
+        const publish = cmd === "reviewpr";
+        await tg.send(`🔍 revisando PR #${n} de ${repo}${publish ? " (publicacao passa pelo gate)" : ""}…`, undefined, chatId);
+        detached(tg, chatId, async () =>
+          publish ? reviewAndComment(mb, "telegram", repo, n) : (await reviewPr(mb, "telegram", repo, n)).text,
+        );
         return true;
       }
 

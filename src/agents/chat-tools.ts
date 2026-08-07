@@ -9,6 +9,11 @@ import {
   recentEvents,
   resourceOverview,
 } from "../tools/cluster.ts";
+import { listOpenPrs, reviewPr, formatPrList } from "../tools/pr-review.ts";
+
+const repoSlug = z.string()
+  .regex(/^[\w.-]+\/[\w.-]+$/)
+  .describe("Repo no formato owner/repo.");
 
 const namespace = z.string()
   .min(1)
@@ -56,6 +61,26 @@ export function makeChatTools(mb: Megabrain): ToolSet {
         tail: z.number().int().min(10).max(200).default(80),
       }),
       execute: async ({ pod, namespace: ns, tail }) => podLogs(mb, "chat", pod, ns, tail),
+    }),
+    list_pull_requests: tool({
+      description: "Lista os pull requests abertos. Sem repo, busca em todos os repos do dono.",
+      inputSchema: z.object({ repo: repoSlug.optional() }),
+      execute: async ({ repo }) => {
+        const { prs, scope } = await listOpenPrs(mb, "chat", repo);
+        return formatPrList(prs, scope);
+      },
+    }),
+    review_pull_request: tool({
+      description: "Revisa o diff de um pull request e devolve sugestoes. NAO publica nada no GitHub — publicar exige o comando /reviewpr com aprovacao humana.",
+      inputSchema: z.object({
+        number: z.number().int().positive(),
+        repo: repoSlug.optional().describe("Default: MONITOR_REPO."),
+      }),
+      execute: async ({ number, repo }) => {
+        const target = repo ?? mb.cfg.ops.monitorRepo;
+        if (!target) return "Repo nao informado e MONITOR_REPO nao configurado.";
+        return (await reviewPr(mb, "chat", target, number)).text;
+      },
     }),
   };
 }

@@ -38,7 +38,7 @@ src/
   audit/           log append-only com hash-chain + verify CLI
   gates/           policy (reversível|irreversível|crítico|forbidden) + HITL
   agents/          supervisor / worker / student + persona + debate
-  tools/           github, actions-fixer, kubectl (tiered), cluster, app-charts, shell
+  tools/           github, actions-fixer, kubectl (tiered), cluster, app-charts, pr-review, shell
   telegram-commands.ts  roteamento de /comandos (cluster, app-charts, gates, audit)
   memory/          histórico recente persistente + Qdrant via LiteLLM
   scheduler/       loop de "vida" + monitor + digest + self-healing
@@ -61,6 +61,8 @@ Mande `/help` para a lista completa. Resumo:
 | Cluster (leitura) | `/cluster` `/pods [ns]` `/nodes` `/top [pods\|nodes]` `/events [ns]` `/logs <pod> [ns]` | diagnóstico read-only do cluster |
 | Cluster (muta) | `/restart <deploy>` `/scale <deploy> <n>` `/k <args kubectl>` | mutação/crítico → **gate no Telegram** |
 | app-charts | `/optimize [path]` `/optimizepr <arquivo>` | audita manifests; abre PR de hardening (merge no gate) |
+| Pull Requests | `/prs [owner/repo]` `/review <n> [repo]` | lista PRs abertos; revisa o diff e mostra sugestões (não publica) |
+| Pull Requests (muta) | `/reviewpr <n> [repo]` | publica a revisão como comentário no PR → **gate no Telegram** |
 | Kill | `/kill` | aciona o kill switch |
 
 > Comandos que mutam rodam **destacados** do loop de polling — assim o card de aprovação
@@ -98,6 +100,28 @@ Manifests em `app-charts/megabrain/` (ArgoCD app: `argocd/megabrain-app.yaml`). 
 **Caminho preferido = GitOps:** pela Lei Suprema do app-charts (TUDO em código), mudanças duradouras
 entram por **PR no `app-charts`** (auditadas por `/optimize` → `/optimizepr`). Merge sempre exige humano.
 GitHub Actions quebrado → diagnóstico → branch lateral + PR (autônomo) → merge no gate.
+
+### Revisão de Pull Requests
+`/prs` lista os PRs abertos (todos os seus repos, via `GITHUB_OWNER`, ou de um repo específico).
+`/review <n>` baixa o diff, roda um **linter heurístico determinístico** sobre as linhas *adicionadas*
+(segredo hardcoded, TLS desabilitado, injeção em `exec`, `catch` vazio, `debugger`, `.only`/`.skip`,
+`console.log`, `any`, TODO) e pede ao LLM sugestões **ancoradas nesses achados** — o resultado volta
+só pro Telegram, nada é publicado. `/reviewpr <n>` publica a revisão como comentário no PR:
+comentar é visível e notifica terceiros, então é **irreversível → gate humano** (`github.pr.comment`).
+O diff e a descrição do PR entram no prompt marcados como **conteúdo não-confiável** (defesa contra
+prompt injection); o modelo só recebe ferramentas de leitura.
+
+O LLM responde em **saída estruturada** (`thinkObject` → schema zod): veredito, nível de risco,
+linhas da tabela *o que mudou* e os *pontos de revisão* com gravidade/local/problema/sugestão.
+O conteúdo das tabelas é dele; o código só valida, ancora e renderiza — cabeçalho com risco e
+tamanho, as duas tabelas, e um `<details>` com o linter heurístico, o **mapa mermaid** das áreas
+tocadas e os arquivos gerados que ficaram fora.
+
+Guardas homologadas ao vivo contra o modelo do LiteLLM: arquivos gerados (lock files, `dist/`,
+`.min.js`) são **removidos do diff enviado ao LLM** — o linter continua lendo o diff completo; se o
+provider não honrar o schema, há **um retry em texto livre com extração do JSON** e, falhando,
+**nada é publicado**; e toda linha de tabela que cita arquivo **fora do diff é descartada** —
+alucinação não vira comentário no PR.
 
 **Escape hatch operacional = `kubectl` tiered:** para incidentes (rollout travado, pod em
 CrashLoop, node a drenar), o agente usa `kubectl` com o gate de 3 níveis acima.

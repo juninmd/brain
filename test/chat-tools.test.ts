@@ -6,6 +6,7 @@ import { AuditLog } from "../src/audit/log.ts";
 import { KillSwitch } from "../src/killswitch.ts";
 import { makeChatTools } from "../src/agents/chat-tools.ts";
 import * as cluster from "../src/tools/cluster.ts";
+import * as prReview from "../src/tools/pr-review.ts";
 import type { Megabrain } from "../src/context.ts";
 
 afterEach(() => vi.restoreAllMocks());
@@ -29,9 +30,25 @@ describe("chat tools", () => {
       "cluster_overview",
       "cluster_resources",
       "list_pods",
+      "list_pull_requests",
       "pod_logs",
       "recent_warning_events",
+      "review_pull_request",
     ]);
+  });
+
+  it("a revisao de PR no chat nunca publica no GitHub", async () => {
+    const mb = fakeMb();
+    mb.cfg = { ops: { monitorRepo: "junin/app" } } as Megabrain["cfg"];
+    const reviewSpy = vi.spyOn(prReview, "reviewPr").mockResolvedValue({ text: "sugestoes" } as any);
+    const commentSpy = vi.spyOn(prReview, "reviewAndComment");
+    const execute = makeChatTools(mb).review_pull_request!.execute;
+
+    const result = await execute!({ number: 5 }, { toolCallId: "call-2", messages: [], context: undefined });
+
+    expect(result).toBe("sugestoes");
+    expect(reviewSpy).toHaveBeenCalledWith(mb, "chat", "junin/app", 5);
+    expect(commentSpy).not.toHaveBeenCalled();
   });
 
   it("encaminha parametros validados para a leitura de pods", async () => {

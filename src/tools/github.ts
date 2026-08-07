@@ -103,6 +103,99 @@ export async function getFileContent(mb: Megabrain, actor: string, repo: string,
   return Buffer.from(out.trim().replace(/\n/g, ""), "base64").toString("utf8");
 }
 
+export interface PrSummary {
+  number: number;
+  title: string;
+  url: string;
+  author: string;
+  repo: string;
+  draft: boolean;
+}
+
+interface GhPrListItem {
+  number: number;
+  title: string;
+  url: string;
+  author?: { login?: string };
+  isDraft?: boolean;
+  repository?: { nameWithOwner?: string };
+}
+
+function toPrSummary(item: GhPrListItem, repo: string): PrSummary {
+  return {
+    number: item.number,
+    title: item.title,
+    url: item.url,
+    author: item.author?.login ?? "?",
+    repo: item.repository?.nameWithOwner ?? repo,
+    draft: Boolean(item.isDraft),
+  };
+}
+
+/** Lista PRs abertos de UM repo (reversivel). */
+export async function listPrs(mb: Megabrain, actor: string, repo: string, limit = 20): Promise<PrSummary[]> {
+  const out = await gh(mb, actor, [
+    "pr", "list", "--repo", repo, "--state", "open", "--limit", String(limit),
+    "--json", "number,title,url,author,isDraft",
+  ]);
+  return (JSON.parse(out) as GhPrListItem[]).map((p) => toPrSummary(p, repo));
+}
+
+/** Busca PRs abertos do dono em todos os repos dele (reversivel). */
+export async function searchOwnerPrs(mb: Megabrain, actor: string, owner: string, limit = 20): Promise<PrSummary[]> {
+  const out = await gh(mb, actor, [
+    "search", "prs", "--owner", owner, "--state", "open", "--limit", String(limit),
+    "--json", "number,title,url,author,isDraft,repository",
+  ]);
+  return (JSON.parse(out) as GhPrListItem[]).map((p) => toPrSummary(p, owner));
+}
+
+export interface PrDetail extends PrSummary {
+  body: string;
+  baseRefName: string;
+  headRefName: string;
+  changedFiles: number;
+  additions: number;
+  deletions: number;
+}
+
+/** Metadados de um PR (reversivel). Conteudo e NAO-CONFIAVEL (vem de terceiros). */
+export async function prView(mb: Megabrain, actor: string, repo: string, prNumber: number): Promise<PrDetail> {
+  const out = await gh(mb, actor, [
+    "pr", "view", String(prNumber), "--repo", repo,
+    "--json", "number,title,url,author,isDraft,body,baseRefName,headRefName,changedFiles,additions,deletions",
+  ]);
+  const p = JSON.parse(out) as GhPrListItem & Omit<PrDetail, keyof PrSummary>;
+  return {
+    ...toPrSummary(p, repo),
+    body: p.body ?? "",
+    baseRefName: p.baseRefName ?? "",
+    headRefName: p.headRefName ?? "",
+    changedFiles: p.changedFiles ?? 0,
+    additions: p.additions ?? 0,
+    deletions: p.deletions ?? 0,
+  };
+}
+
+/** Diff unificado de um PR (reversivel). Conteudo NAO-CONFIAVEL. */
+export async function prDiff(mb: Megabrain, actor: string, repo: string, prNumber: number): Promise<string> {
+  return gh(mb, actor, ["pr", "diff", String(prNumber), "--repo", repo]);
+}
+
+/**
+ * Publica um comentario de review no PR (IRREVERSIVEL -> gate humano).
+ * Comentario e visivel publicamente e dispara notificacao: nunca sem aprovacao.
+ */
+export async function commentPr(mb: Megabrain, actor: string, repo: string, prNumber: number, body: string): Promise<void> {
+  const ok = await mb.gate.authorize(actor, {
+    kind: "github.pr.comment",
+    summary: `Comentar no PR #${prNumber} de ${repo}`,
+    detail: body.slice(0, 1500),
+  });
+  if (!ok) throw new Error(`comentario negado: PR #${prNumber}`);
+  await gh(mb, actor, ["pr", "comment", String(prNumber), "--repo", repo, "--body", body]);
+}
+
 /** Cria repo (IRREVERSIVEL -> gate humano). */
 export async function createRepo(mb: Megabrain, actor: string, name: string, isPrivate = true): Promise<void> {
   const ok = await mb.gate.authorize(actor, { kind: "github.repo.create", summary: `Criar repo ${name} (${isPrivate ? "privado" : "publico"})`, detail: `gh repo create ${name}` });

@@ -1,5 +1,6 @@
 import { createOpenAI } from "@ai-sdk/openai";
-import { generateText, stepCountIs, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import { generateObject, generateText, stepCountIs, type LanguageModel, type ModelMessage, type ToolSet } from "ai";
+import type { z } from "zod";
 import type { Config } from "./config.ts";
 import type { AuditLog } from "./audit/log.ts";
 
@@ -71,6 +72,35 @@ export interface ThinkOpts {
   budget?: TokenBudget;
   tools?: ToolSet;
   maxSteps?: number;
+}
+
+/**
+ * Igual a `think`, mas o modelo responde no formato de um schema zod
+ * (structured output do provider). Auditada e budget-aware do mesmo jeito.
+ */
+export async function thinkObject<S extends z.ZodType>(o: Omit<ThinkOpts, "tools" | "maxSteps"> & { schema: S }): Promise<z.infer<S>> {
+  o.budget?.assertUnder();
+  const started = new Date().toISOString();
+  const res = await generateObject({
+    model: o.model,
+    system: o.system,
+    messages: o.messages,
+    schema: o.schema,
+  });
+  const tokens = res.usage.totalTokens ?? 0;
+  o.budget?.accrue(tokens);
+  o.audit.append({
+    type: "LLM_CALL",
+    actor: o.actor,
+    payload: {
+      model: typeof o.model === "string" ? o.model : o.model.modelId,
+      promptMsgs: o.messages.length,
+      usage: res.usage,
+      mode: "object",
+      startedAt: started,
+    },
+  });
+  return res.object;
 }
 
 /** Chamada de LLM auditada + budget-aware. Toda call entra no log. */

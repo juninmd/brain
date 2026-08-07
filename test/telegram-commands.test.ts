@@ -5,6 +5,7 @@ import type { Telegram } from "../src/telegram.ts";
 import type { TelegramDecisionSource } from "../src/gates/hitl.ts";
 import * as clusterTools from "../src/tools/cluster.ts";
 import * as selfHealing from "../src/scheduler/self-healing.ts";
+import * as prReview from "../src/tools/pr-review.ts";
 
 describe("makeCommandHandler", () => {
   afterEach(() => {
@@ -187,6 +188,68 @@ describe("makeCommandHandler", () => {
     await new Promise((r) => setTimeout(r, 15));
     expect(healSpy).toHaveBeenCalledWith(mb, { apply: true });
     expect(sendSpy).toHaveBeenCalledWith("Pod prod/api curado", undefined, 123);
+  });
+
+  it("trata /prs e lista PRs abertos do dono", async () => {
+    const listSpy = vi.spyOn(prReview, "listOpenPrs").mockResolvedValue({ prs: [], scope: "@junin" });
+    const sendSpy = vi.fn().mockResolvedValue({} as any);
+    const mb = {} as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handled = await makeCommandHandler({ mb, tg, source })("prs", "", 123);
+
+    expect(handled).toBe(true);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(listSpy).toHaveBeenCalledWith(mb, "telegram", undefined);
+    expect(sendSpy).toHaveBeenLastCalledWith(expect.stringContaining("Nenhum PR aberto"), undefined, 123);
+  });
+
+  it("trata /review sem publicar e usa MONITOR_REPO como default", async () => {
+    const reviewSpy = vi.spyOn(prReview, "reviewPr").mockResolvedValue({ text: "review-out" } as any);
+    const commentSpy = vi.spyOn(prReview, "reviewAndComment");
+    const sendSpy = vi.fn().mockResolvedValue({} as any);
+    const mb = { cfg: { ops: { monitorRepo: "junin/app" } } } as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handled = await makeCommandHandler({ mb, tg, source })("review", "42", 123);
+
+    expect(handled).toBe(true);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(reviewSpy).toHaveBeenCalledWith(mb, "telegram", "junin/app", 42);
+    expect(commentSpy).not.toHaveBeenCalled();
+    expect(sendSpy).toHaveBeenLastCalledWith("review-out", undefined, 123);
+  });
+
+  it("trata /reviewpr publicando via gate, com repo explicito", async () => {
+    const commentSpy = vi.spyOn(prReview, "reviewAndComment").mockResolvedValue("publicado");
+    const sendSpy = vi.fn().mockResolvedValue({} as any);
+    const mb = { cfg: { ops: { monitorRepo: "junin/app" } } } as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handled = await makeCommandHandler({ mb, tg, source })("reviewpr", "7 outro/repo", 123);
+
+    expect(handled).toBe(true);
+    expect(sendSpy).toHaveBeenCalledWith(expect.stringContaining("gate"), undefined, 123);
+    await new Promise((r) => setTimeout(r, 15));
+    expect(commentSpy).toHaveBeenCalledWith(mb, "telegram", "outro/repo", 7);
+    expect(sendSpy).toHaveBeenLastCalledWith("publicado", undefined, 123);
+  });
+
+  it("recusa /review com numero invalido", async () => {
+    const reviewSpy = vi.spyOn(prReview, "reviewPr");
+    const sendSpy = vi.fn().mockResolvedValue({} as any);
+    const mb = { cfg: { ops: { monitorRepo: "junin/app" } } } as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handled = await makeCommandHandler({ mb, tg, source })("review", "abc", 123);
+
+    expect(handled).toBe(true);
+    expect(reviewSpy).not.toHaveBeenCalled();
+    expect(sendSpy).toHaveBeenCalledWith(expect.stringContaining("Uso: /review"), undefined, 123);
   });
 
   it("encaminha /zp ao monitor interno autenticado", async () => {
