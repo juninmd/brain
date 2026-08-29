@@ -290,4 +290,35 @@ describe("makeCommandHandler", () => {
     );
     expect(sendSpy).toHaveBeenCalledWith("🧟 Nemesis tem alta vida.", undefined, 123);
   });
+
+  it("trata /guard e dispara auditoria de seguranca do cluster", async () => {
+    const guardian = await import("../src/tools/guardian.ts");
+    const guardSpy = vi.spyOn(guardian, "auditClusterSecurity").mockResolvedValue({ text: "Relatorio Guardian Seguro" } as any);
+    const sendSpy = vi.fn().mockResolvedValue(undefined);
+
+    const mb = { cfg: { ops: { appChartsRepo: "juninmd/app-charts" } } } as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handled = await makeCommandHandler({ mb, tg, source })("guard", "prod", 123);
+    expect(handled).toBe(true);
+    expect(sendSpy).toHaveBeenCalledWith(expect.stringContaining("Executando auditoria do Guardião"), undefined, 123);
+  });
+
+  it("trata /correlate buscando manifest no app-charts", async () => {
+    const appChartsTool = await import("../src/tools/app-charts.ts");
+    const correlateSpy = vi.spyOn(appChartsTool, "findManifestForWorkload").mockResolvedValue({
+      file: { name: "api.yaml", path: "apps/api.yaml", type: "file" },
+      content: "kind: Deployment\nname: api",
+    });
+    const sendSpy = vi.fn().mockResolvedValue(undefined);
+
+    const mb = { cfg: { ops: { appChartsRepo: "juninmd/app-charts" } } } as unknown as Megabrain;
+    const tg = { send: sendSpy } as unknown as Telegram;
+    const source = {} as unknown as TelegramDecisionSource;
+
+    const handled = await makeCommandHandler({ mb, tg, source })("correlate", "api default", 123);
+    expect(handled).toBe(true);
+    expect(sendSpy).toHaveBeenCalledWith(expect.stringContaining("Correlacionando"), undefined, 123);
+  });
 });

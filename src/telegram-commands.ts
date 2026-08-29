@@ -12,8 +12,14 @@ import {
   listServices, describeResource, deleteResource, execPod, diagnoseResource,
   resourceOverview,
 } from "./tools/cluster.ts";
-import { auditAppCharts, proposeManifestFix } from "./tools/app-charts.ts";
+import {
+  auditAppCharts, proposeManifestFix, findManifestForWorkload,
+  diagnoseAndFixWorkload, commitAndPushAppCharts,
+} from "./tools/app-charts.ts";
+import { auditClusterSecurity } from "./tools/guardian.ts";
+import { getFileContent, defaultBranch } from "./tools/github.ts";
 import { listOpenPrs, reviewPr, reviewAndComment, formatPrList } from "./tools/pr-review.ts";
+import { createPrimaryMegabrainAdkAgent, AdkRunner } from "./adk/index.ts";
 import type { ConversationStore } from "./memory/conversation.ts";
 
 export interface CommandDeps {
@@ -36,6 +42,10 @@ const HELP = `🧠 *megabrain — comandos*
 /approvals — aprovacoes pendentes no gate
 /reset — limpa o contexto da conversa atual (se o bot "viajar")
 /autonomy [strict|adaptive] — exibe ou define nivel de autonomia da IA
+
+*Guardião & Segurança (Cluster)*
+/guard [ns] / /security [ns] — auditoria contra invasões, pods privilegiados e RBAC
+/threats — alerta de ameaças e postura de segurança
 
 *Cluster (leitura livre)*
 /cluster — visao geral (nodes + pods problematicos)
@@ -64,9 +74,15 @@ const HELP = `🧠 *megabrain — comandos*
 /review <n> [owner/repo] — revisa o PR e mostra sugestoes aqui (nao publica)
 /reviewpr <n> [owner/repo] — publica a revisao como comentario (gate)
 
-*app-charts*
+*app-charts (GitOps & Auto-Reparo)*
 /optimize [path] — audita manifests e reporta achados
 /optimizepr <arquivo> — abre PR de hardening (merge no gate)
+/correlate <pod> [ns] — localiza o manifest do pod no app-charts
+/fixchart <pod> [ns] [push|pr] — repara manifest e comita/pusha direto ou abre PR
+/pushchart <arquivo> <msg> — comita e pusha arquivo para app-charts (gate)
+
+*Google ADK (Agent Development Kit)*
+/adk <pergunta/tarefa> — executa o Agente Google ADK do Megabrain (multi-step agent com tools)
 
 *Zombie Plague*
 /zp <pergunta> — consulta ADK + pgvector
@@ -362,6 +378,79 @@ export function makeCommandHandler(deps: CommandDeps) {
         return true;
       }
 
+      case "guard":
+      case "security": {
+        const ns = parts[0];
+        await tg.send(`🛡️ Executando auditoria do Guardião contra invasões e vulnerabilidades${ns ? ` em ${ns}` : ""}…`, undefined, chatId);
+        detached(tg, chatId, async () => (await auditClusterSecurity(mb, "telegram", ns)).text);
+        return true;
+      }
+
+      case "threats": {
+        await tg.send("🛡️ Verificando ameaças ativas de segurança no cluster…", undefined, chatId);
+        detached(tg, chatId, async () => {
+          const rep = await auditClusterSecurity(mb, "telegram");
+          if (!rep.hasCritical && rep.findings.length === 0) {
+            return "✅ *Postura Segura:* Nenhuma ameaça ou invasão ativa detectada no cluster.";
+          }
+          return rep.text;
+        });
+        return true;
+      }
+
+      case "correlate": {
+        if (!parts[0]) {
+          await tg.send("Uso: /correlate <pod-ou-workload> [ns]", undefined, chatId);
+          return true;
+        }
+        const repo = mb.cfg.ops.appChartsRepo;
+        if (!repo) { await tg.send("APP_CHARTS_REPO nao configurado.", undefined, chatId); return true; }
+        const workload = parts[0]!;
+        const ns = parts[1];
+        await tg.send(`🔎 Correlacionando \`${workload}\` com manifests em \`${repo}\`…`, undefined, chatId);
+        detached(tg, chatId, async () => {
+          const match = await findManifestForWorkload(mb, "telegram", repo, workload, ns);
+          if (!match) return `⚠️ Nenhum manifest encontrado no app-charts para \`${workload}\`.`;
+          return `📄 *Manifest encontrado no app-charts:*\nArquivo: \`${match.file.path}\`\n\`\`\`yaml\n${match.content.slice(0, 2500)}\n\`\`\``;
+        });
+        return true;
+      }
+
+      case "fixchart": {
+        if (!parts[0]) {
+          await tg.send("Uso: /fixchart <pod-ou-workload> [ns] [push|pr]", undefined, chatId);
+          return true;
+        }
+        const repo = mb.cfg.ops.appChartsRepo;
+        if (!repo) { await tg.send("APP_CHARTS_REPO nao configurado.", undefined, chatId); return true; }
+        const podOrWorkload = parts[0]!;
+        const ns = (parts[1] && parts[1] !== "push" && parts[1] !== "pr") ? parts[1] : undefined;
+        const mode = (parts[1] === "pr" || parts[2] === "pr") ? "pr" : "push";
+        await tg.send(`🔧 Diagnosticando e reparando \`${podOrWorkload}\` via ${mode.toUpperCase()} no \`${repo}\`…`, undefined, chatId);
+        detached(tg, chatId, async () => {
+          return diagnoseAndFixWorkload(mb, "telegram", repo, { podName: podOrWorkload, namespace: ns ?? "default" }, mode);
+        });
+        return true;
+      }
+
+      case "pushchart": {
+        if (parts.length < 2) {
+          await tg.send("Uso: /pushchart <arquivo-no-app-charts> <mensagem-de-commit>", undefined, chatId);
+          return true;
+        }
+        const repo = mb.cfg.ops.appChartsRepo;
+        if (!repo) { await tg.send("APP_CHARTS_REPO nao configurado.", undefined, chatId); return true; }
+        const filePath = parts[0]!;
+        const commitMsg = parts.slice(1).join(" ");
+        await tg.send(`⏳ Preparando commit & push em \`${repo}:${filePath}\` (passará pelo gate humano)…`, undefined, chatId);
+        detached(tg, chatId, async () => {
+          const base = await defaultBranch(mb, "telegram", repo).catch(() => "main");
+          const content = await getFileContent(mb, "telegram", repo, filePath, base);
+          return commitAndPushAppCharts(mb, "telegram", repo, filePath, content, commitMsg);
+        });
+        return true;
+      }
+
       // ---- app-charts ----
       case "optimize": {
         const repo = mb.cfg.ops.appChartsRepo;
@@ -376,6 +465,22 @@ export function makeCommandHandler(deps: CommandDeps) {
         if (!repo || !parts[0]) { await tg.send("Uso: /optimizepr <arquivo>", undefined, chatId); return true; }
         await tg.send(`🛠️ gerando PR de hardening p/ ${parts[0]}…`, undefined, chatId);
         detached(tg, chatId, () => proposeManifestFix(mb, "telegram", repo, parts[0]!));
+        return true;
+      }
+
+      case "adk": {
+        if (!args.trim()) {
+          await tg.send("Uso: /adk <pergunta ou instrução>", undefined, chatId);
+          return true;
+        }
+        await tg.send("🤖 *Google ADK Agent* iniciando raciocínio multi-step…", undefined, chatId);
+        detached(tg, chatId, async () => {
+          const agent = createPrimaryMegabrainAdkAgent(mb);
+          const runner = new AdkRunner({ mb, agent });
+          const sessionId = `adk-tg-${chatId}`;
+          const res = await runner.runTurn(sessionId, args.trim(), `tg-user-${chatId}`);
+          return res.response || "Agente ADK finalizou sem texto.";
+        });
         return true;
       }
 

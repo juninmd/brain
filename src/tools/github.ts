@@ -77,6 +77,39 @@ export async function putFile(mb: Megabrain, actor: string, repo: string, branch
   await gh(mb, actor, args);
 }
 
+/**
+ * Commit e Push direto de um arquivo no repositório (ex: app-charts na default branch).
+ * IRREVERSÍVEL -> Exige autorização humana no gate com exibição do diff/mensagem.
+ */
+export async function commitAndPushFile(
+  mb: Megabrain,
+  actor: string,
+  repo: string,
+  path: string,
+  content: string,
+  message: string,
+  branch?: string,
+): Promise<{ branch: string; commitUrl: string }> {
+  mb.kill.assertAlive();
+  const targetBranch = branch || (await defaultBranch(mb, actor, repo).catch(() => "main"));
+
+  const ok = await mb.gate.authorize(actor, {
+    kind: "github.commit.push",
+    summary: `Commit & Push em ${repo} [branch: ${targetBranch}] — ${path}`,
+    detail: `Mensagem: ${message}\n\nArquivo: ${path}\nConteúdo (${content.length} bytes):\n${content.slice(0, 1500)}`,
+  });
+  if (!ok) throw new Error(`Commit e push negado no gate para ${repo}:${path}`);
+
+  await putFile(mb, actor, repo, targetBranch, path, content, message);
+  const commitUrl = `https://github.com/${repo}/blob/${targetBranch}/${path}`;
+  mb.audit.append({
+    type: "ACTION",
+    actor,
+    payload: { kind: "github-commit-push", repo, branch: targetBranch, path, message },
+  });
+  return { branch: targetBranch, commitUrl };
+}
+
 export interface RepoEntry {
   name: string;
   path: string;

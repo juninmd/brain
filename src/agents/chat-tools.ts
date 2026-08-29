@@ -10,6 +10,8 @@ import {
   resourceOverview,
 } from "../tools/cluster.ts";
 import { listOpenPrs, reviewPr, formatPrList } from "../tools/pr-review.ts";
+import { auditClusterSecurity } from "../tools/guardian.ts";
+import { auditAppCharts, findManifestForWorkload } from "../tools/app-charts.ts";
 
 const repoSlug = z.string()
   .regex(/^[\w.-]+\/[\w.-]+$/)
@@ -80,6 +82,62 @@ export function makeChatTools(mb: Megabrain): ToolSet {
         const target = repo ?? mb.cfg.ops.monitorRepo;
         if (!target) return "Repo nao informado e MONITOR_REPO nao configurado.";
         return (await reviewPr(mb, "chat", target, number)).text;
+      },
+    }),
+    cluster_security_guardian: tool({
+      description: "Executa a auditoria do Guardiao de Seguranca no cluster Kubernetes real. Identifica invasoes, containers privilegiados, montagens de host perigosas, mineradores de cripto e RBAC vulneravel.",
+      inputSchema: z.object({ namespace }),
+      execute: async ({ namespace: ns }) => {
+        const report = await auditClusterSecurity(mb, "chat", ns);
+        return report.text;
+      },
+    }),
+    app_charts_audit: tool({
+      description: "Audita manifests YAML no repositorio app-charts (GitOps) e reporta problemas de configuracao, recursos e seguranca.",
+      inputSchema: z.object({
+        path: z.string().optional().describe("Caminho dentro do app-charts (default: raiz '.')."),
+      }),
+      execute: async ({ path }) => {
+        const repo = mb.cfg.ops.appChartsRepo;
+        if (!repo) return "APP_CHARTS_REPO nao configurado.";
+        const report = await auditAppCharts(mb, "chat", repo, path ?? ".");
+        return report.text;
+      },
+    }),
+    app_charts_correlate: tool({
+      description: "Localiza o arquivo de manifest no repositorio app-charts correspondente a um workload/pod com problema no cluster.",
+      inputSchema: z.object({
+        workload: z.string().min(1).describe("Nome do workload ou pod (ex: auth-api, redis, web-app)."),
+        namespace,
+      }),
+      execute: async ({ workload, namespace: ns }) => {
+        const repo = mb.cfg.ops.appChartsRepo;
+        if (!repo) return "APP_CHARTS_REPO nao configurado.";
+        const match = await findManifestForWorkload(mb, "chat", repo, workload, ns);
+        if (!match) return `Nenhum manifest encontrado para ${workload} no app-charts.`;
+        return `📄 Encontrado manifest em \`${match.file.path}\`:\n\`\`\`yaml\n${match.content.slice(0, 2000)}\n\`\`\``;
+      },
+    }),
+    zp_adk_query: tool({
+      description: "Consulta o agente especialista Google ADK do Zombie Plague (com RAG e pgvector) para obter status, regras, gameplay e telemetria de jogos.",
+      inputSchema: z.object({
+        question: z.string().min(1).describe("Pergunta ou consulta a ser enviada ao agente ADK."),
+      }),
+      execute: async ({ question }) => {
+        try {
+          const token = mb.cfg.telegram.botToken;
+          if (!token) return "Monitor ZP ADK indisponivel (token ausente).";
+          const res = await fetch(`${mb.cfg.ops.zpMonitorUrl}/api/telegram`, {
+            method: "POST",
+            headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+            body: JSON.stringify({ text: `/ask ${question}`, chatId: mb.cfg.telegram.chatId ?? "0", actor: "chat-tool" }),
+            signal: AbortSignal.timeout(30_000),
+          });
+          const data = (await res.json()) as { reply?: string; error?: string };
+          return data.reply ?? data.error ?? "Sem resposta do agente ADK.";
+        } catch (e) {
+          return `Falha ao consultar agente ZP ADK: ${e}`;
+        }
       },
     }),
   };

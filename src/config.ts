@@ -91,7 +91,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       goalsFile: env.GOALS_FILE ?? "./goals.json",
       monitorRepo: env.MONITOR_REPO || undefined,
       digestHourUTC: num(env.DIGEST_HOUR_UTC, 2), // 02:00 UTC = ~23:00 BRT
-      appChartsRepo: env.APP_CHARTS_REPO || (env.GITHUB_OWNER ? `${env.GITHUB_OWNER}/app-charts` : undefined),
+      appChartsRepo: env.APP_CHARTS_REPO || (env.GITHUB_OWNER ? `${env.GITHUB_OWNER}/app-charts` : "juninmd/app-charts"),
       autonomyLevel: (env.AUTONOMY_LEVEL as "strict" | "adaptive") ?? "strict",
       resourceCheckIntervalMs: num(env.RESOURCE_CHECK_INTERVAL_MS, 10 * 60 * 1000), // 10 min
       zpMonitorUrl: env.ZP_MONITOR_URL ?? "http://zp-monitor-bot.server-do-junin.svc.cluster.local:8091",

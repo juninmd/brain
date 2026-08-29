@@ -37,9 +37,10 @@ src/
   context.ts       Megabrain: estado compartilhado
   audit/           log append-only com hash-chain + verify CLI
   gates/           policy (reversível|irreversível|crítico|forbidden) + HITL
+  adk/             motor Google ADK (Agent Development Kit): Agent, Runner, Session e Tools
   agents/          supervisor / worker / student + persona + debate
-  tools/           github, actions-fixer, kubectl (tiered), cluster, app-charts, pr-review, shell
-  telegram-commands.ts  roteamento de /comandos (cluster, app-charts, gates, audit)
+  tools/           guardian, github, actions-fixer, kubectl (tiered), cluster, app-charts, pr-review, shell
+  telegram-commands.ts  roteamento de /comandos (adk, cluster, app-charts, gates, audit)
   memory/          histórico recente persistente + Qdrant via LiteLLM
   scheduler/       loop de "vida" + monitor + digest + self-healing
 ```
@@ -58,9 +59,10 @@ Mande `/help` para a lista completa. Resumo:
 | Categoria | Comando | O que faz |
 |---|---|---|
 | Geral | `/status` `/goals` `/memory <q>` `/digest` `/audit [n]` `/approvals` | estado, metas, memória, digest, log e aprovações pendentes |
+| Guardião & Segurança | `/guard [ns]` `/security [ns]` `/threats` | auditoria do Guardião contra invasões, pods privilegiados, mineradores e RBAC |
 | Cluster (leitura) | `/cluster` `/pods [ns]` `/nodes` `/top [pods\|nodes]` `/events [ns]` `/logs <pod> [ns]` | diagnóstico read-only do cluster |
 | Cluster (muta) | `/restart <deploy>` `/scale <deploy> <n>` `/k <args kubectl>` | mutação/crítico → **gate no Telegram** |
-| app-charts | `/optimize [path]` `/optimizepr <arquivo>` | audita manifests; abre PR de hardening (merge no gate) |
+| app-charts & GitOps | `/optimize [path]` `/optimizepr <arquivo>` `/correlate <pod>` `/fixchart <pod> [push\|pr]` `/pushchart <arq> <msg>` | audita manifests; correlaciona falhas do cluster com o repo; repara e faz commit/push ou PR |
 | Pull Requests | `/prs [owner/repo]` `/review <n> [repo]` | lista PRs abertos; revisa o diff e mostra sugestões (não publica) |
 | Pull Requests (muta) | `/reviewpr <n> [repo]` | publica a revisão como comentário no PR → **gate no Telegram** |
 | Kill | `/kill` | aciona o kill switch |

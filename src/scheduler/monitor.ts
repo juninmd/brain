@@ -4,6 +4,7 @@ import { listFailedRuns } from "../tools/github.ts";
 import { kubectlRead } from "../tools/kubectl.ts";
 import { parsePodHealth, resourceUsage } from "../tools/cluster.ts";
 import { checkAndHeal, planSelfHealing } from "./self-healing.ts";
+import { auditPodsSecurity } from "../tools/guardian.ts";
 
 const HEAL_CONFIRMATIONS = 2;
 const HEAL_COOLDOWN_MS = 30 * 60 * 1000;
@@ -32,6 +33,8 @@ export class ProactiveMonitor {
   private seenRuns = new Set<number>();
   /** Pods/deployments com problema ja alertados ("ns/nome:motivo") — evita spam a cada tick. */
   private problemPods = new Set<string>();
+  /** Ameaças de segurança já alertadas pelo Guardian ("ns/resource:rule") */
+  private seenThreats = new Set<string>();
   /** Numero de ciclos consecutivos em que o mesmo problema permaneceu presente. */
   private problemObservations = new Map<string, number>();
   /** Evita cards/deletes repetidos enquanto o controller ainda converge. */
@@ -116,6 +119,20 @@ export class ProactiveMonitor {
       const res = await kubectlRead(this.mb, "monitor", ["get", "pods", "-A", "-o", "json"]);
       if (res.code !== 0) return;
       const podsList = JSON.parse(res.stdout);
+
+      // 1. Auditoria de Seguranca do Guardian (Invasoes, Privilegios, Mineradores)
+      const secFindings = auditPodsSecurity(podsList);
+      const criticalOrHigh = secFindings.filter((f) => f.severity === "critical" || f.severity === "high");
+      const freshThreats = criticalOrHigh.filter((f) => !this.seenThreats.has(`${f.namespace}/${f.resource}:${f.rule}`));
+      for (const t of freshThreats) {
+        this.seenThreats.add(`${t.namespace}/${t.resource}:${t.rule}`);
+        await this.alert(
+          "guardian-threat",
+          `🚨 *[GUARDIAN]* Ameaça em \`${t.resource}\` (${t.namespace || "cluster"}):\n${t.message}\n💡 Correção: ${t.remediation}`,
+        );
+      }
+
+      // 2. Monitoramento de Saude dos Pods
       const health = parsePodHealth(podsList);
       const unhealthy = health.filter((h) => !h.healthy);
       const current = new Set(unhealthy.map((h) => `${h.namespace}/${h.name}:${h.reason}`));
@@ -123,7 +140,11 @@ export class ProactiveMonitor {
 
       if (fresh.length > 0) {
         const lines = fresh.map((h) => `🔴 ${h.namespace}/${h.name} — ${h.reason || h.phase} (${h.ready}, ↻${h.restarts})`);
-        await this.alert("app-unhealthy", `Problema detectado em app/deployment:\n${lines.join("\n")}`);
+        let alertMsg = `Problema detectado em app/deployment:\n${lines.join("\n")}`;
+        if (this.mb.cfg.ops.appChartsRepo) {
+          alertMsg += `\n💡 Para correlacionar e reparar no app-charts: \`/correlate <pod> [ns]\` ou \`/fixchart <pod> [ns]\``;
+        }
+        await this.alert("app-unhealthy", alertMsg);
       }
       for (const key of current) {
         this.problemObservations.set(key, (this.problemObservations.get(key) ?? 0) + 1);

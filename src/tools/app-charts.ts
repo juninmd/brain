@@ -1,7 +1,8 @@
 import type { Megabrain } from "../context.ts";
 import { think } from "../llm.ts";
 import { IDENTITY } from "../agents/persona.ts";
-import { listDir, getFileContent, defaultBranch, branchSha, createBranch, putFile, openPr, type RepoEntry } from "./github.ts";
+import { listDir, getFileContent, defaultBranch, branchSha, createBranch, putFile, openPr, commitAndPushFile, type RepoEntry } from "./github.ts";
+import { kubectlRead } from "./kubectl.ts";
 
 /**
  * Otimizador do app-charts: audita manifests k8s (heuristica deterministica),
@@ -162,4 +163,168 @@ export async function proposeManifestFix(mb: Megabrain, actor: string, repo: str
   const prUrl = await openPr(mb, actor, repo, branch, `chore(optimize): hardening de ${filePath}`, body);
   mb.audit.append({ type: "ACTION", actor, payload: { kind: "app-charts-pr", repo, filePath, branch } });
   return `📬 PR aberto p/ ${filePath}:\n${prUrl.trim()}`;
+}
+
+/**
+ * Realiza Commit e Push direto de alterações no repositório app-charts (ex: na branch main).
+ * Passa pelo gate humano (kind: appcharts.push).
+ */
+export async function commitAndPushAppCharts(
+  mb: Megabrain,
+  actor: string,
+  repo: string,
+  filePath: string,
+  content: string,
+  commitMessage: string,
+  branch?: string,
+): Promise<string> {
+  mb.kill.assertAlive();
+  const res = await commitAndPushFile(mb, actor, repo, filePath, content, commitMessage, branch);
+  return `🚀 *Commit & Push efetuado com sucesso no app-charts!*\n• Repositório: \`${repo}\`\n• Branch: \`${res.branch}\`\n• Arquivo: \`${filePath}\`\n🔗 ${res.commitUrl}`;
+}
+
+/** Extrai o nome raiz de um workload a partir do nome do pod (remove hashs de replicaset/statefulset). */
+export function extractWorkloadRootName(podName: string): string {
+  return podName
+    .replace(/-[0-9a-f]{4,10}-[a-z0-9]{4,6}$/i, "") // deployment/replicaset suffix
+    .replace(/-[a-z0-9]{4,6}$/i, "") // pod template hash suffix
+    .replace(/-\d+$/, ""); // statefulset index suffix
+}
+
+export interface ManifestMatch {
+  file: RepoEntry;
+  content: string;
+}
+
+/**
+ * Busca no app-charts o arquivo de manifest correspondente a um workload ou namespace.
+ */
+export async function findManifestForWorkload(
+  mb: Megabrain,
+  actor: string,
+  repo: string,
+  workloadName: string,
+  namespace?: string,
+): Promise<ManifestMatch | null> {
+  mb.kill.assertAlive();
+  const ref = await defaultBranch(mb, actor, repo).catch(() => "main");
+  const files = await collectYaml(mb, actor, repo, ".", ref, 50);
+
+  const cleanName = extractWorkloadRootName(workloadName);
+  const nameRegex = new RegExp(`name:\\s*["']?${cleanName}["']?`, "i");
+
+  // 1. Tenta encontrar por nome exato do recurso
+  for (const f of files) {
+    const content = await getFileContent(mb, actor, repo, f.path, ref).catch(() => "");
+    if (content && nameRegex.test(content)) {
+      return { file: f, content };
+    }
+  }
+
+  // 2. Se houver namespace, tenta por nome de arquivo contendo o workload ou namespace
+  for (const f of files) {
+    const p = f.path.toLowerCase();
+    if (p.includes(cleanName.toLowerCase()) || (namespace && p.includes(namespace.toLowerCase()))) {
+      const content = await getFileContent(mb, actor, repo, f.path, ref).catch(() => "");
+      if (content) return { file: f, content };
+    }
+  }
+
+  return null;
+}
+
+const REPAIR_SYSTEM = `${IDENTITY}
+
+Papel: ESPECIALISTA EM REPARO E CORREÇÃO DE MANIFESTS KUBERNETES GITOPS (APP-CHARTS).
+Você recebe os dados de falha de um pod/workload no cluster (motivo do erro, describe, eventos e logs)
+e o manifest correspondente no repositório app-charts.
+Sua missão é gerar a correção EXATA no YAML do manifest para resolver 100% o problema:
+1. Erro de Imagem (ImagePullBackOff, ErrImagePull): Ajuste a tag da imagem, nome ou imagePullPolicy.
+2. Memória / OOMKilled (Exit 137, OOM): Aumente requests/limits de memória (ex: 256Mi -> 512Mi / 1Gi).
+3. CPU Throttling / Starvation: Aumente requests/limits de CPU.
+4. CrashLoopBackOff por Probes: Ajuste path (ex: /health, /healthz, /ready), initialDelaySeconds e timeoutSeconds.
+5. ConfigMap / Secret ausente: Ajuste env/envFrom ou chaves correspondentes.
+6. Segurança: Garanta securityContext.runAsNonRoot: true quando apropriado.
+
+Preserve rigorosamente o formato YAML original, labels, seletores e intencao do manifest.
+Responda APENAS com o código YAML final do arquivo completo, sem comentários adicionais, sem formatação markdown extra.`;
+
+export interface WorkloadFixOpts {
+  podName: string;
+  namespace: string;
+  workloadName?: string;
+  reason?: string;
+  logs?: string;
+  events?: string;
+  filePath?: string;
+}
+
+/**
+ * Diagnostica o problema de um pod no cluster, localiza seu manifest no app-charts,
+ * gera a correção via LLM e aplica via commit/push direto ou PR no GitHub.
+ */
+export async function diagnoseAndFixWorkload(
+  mb: Megabrain,
+  actor: string,
+  repo: string,
+  opts: WorkloadFixOpts,
+  mode: "push" | "pr" = "push",
+): Promise<string> {
+  mb.kill.assertAlive();
+  const workloadName = opts.workloadName || extractWorkloadRootName(opts.podName);
+
+  let targetPath = opts.filePath;
+  let originalContent = "";
+
+  if (targetPath) {
+    const base = await defaultBranch(mb, actor, repo).catch(() => "main");
+    originalContent = await getFileContent(mb, actor, repo, targetPath, base).catch(() => "");
+  } else {
+    const match = await findManifestForWorkload(mb, actor, repo, workloadName, opts.namespace);
+    if (!match) {
+      return `⚠️ Não foi possível localizar o manifest de \`${workloadName}\` no repositório \`${repo}\`.`;
+    }
+    targetPath = match.file.path;
+    originalContent = match.content;
+  }
+
+  if (!originalContent) {
+    return `⚠️ Arquivo \`${targetPath}\` vazio ou inacessível no repositório \`${repo}\`.`;
+  }
+
+  const promptContext = [
+    `Workload: ${workloadName} (Namespace: ${opts.namespace})`,
+    `Pod: ${opts.podName}`,
+    `Motivo da Falha: ${opts.reason || "Erro de execução"}`,
+    opts.events ? `\nEventos Recentes:\n${opts.events.slice(0, 1500)}` : "",
+    opts.logs ? `\nLogs do Container:\n${opts.logs.slice(0, 1500)}` : "",
+    `\nManifest Atual (${targetPath}):\n${originalContent}`,
+  ].filter(Boolean).join("\n");
+
+  const fixedYaml = await think({
+    actor,
+    model: mb.brain.work,
+    system: REPAIR_SYSTEM,
+    messages: [{ role: "user", content: `Corrija este manifest:\n\n${promptContext}` }],
+    audit: mb.audit,
+  });
+
+  const cleaned = fixedYaml.replace(/^```[a-z]*\n?/i, "").replace(/\n?```\s*$/i, "").trim() + "\n";
+
+  const commitMsg = `fix(app-charts): corrigir falha ${opts.reason || "de execucao"} em ${workloadName}`;
+
+  if (mode === "push") {
+    return commitAndPushAppCharts(mb, actor, repo, targetPath, cleaned, commitMsg);
+  }
+
+  // mode === "pr"
+  const base = await defaultBranch(mb, actor, repo).catch(() => "main");
+  const sha = await branchSha(mb, actor, repo, base);
+  const branch = `megabrain/fix-${workloadName.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 35)}-${Date.now().toString(36)}`;
+  await createBranch(mb, actor, repo, branch, sha);
+  await putFile(mb, actor, repo, branch, targetPath, cleaned, commitMsg);
+  const prBody = `🤖 Correção automática do Megabrain para o workload \`${workloadName}\` (${opts.namespace}).\n\n**Problema detectado:** ${opts.reason || "Falha de pod"}\n**Arquivo modificado:** \`${targetPath}\``;
+  const prUrl = await openPr(mb, actor, repo, branch, commitMsg, prBody);
+  mb.audit.append({ type: "ACTION", actor, payload: { kind: "app-charts-pr", repo, filePath: targetPath, branch } });
+  return `📬 PR de correção aberto para \`${targetPath}\`:\n${prUrl.trim()}`;
 }

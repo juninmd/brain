@@ -94,3 +94,49 @@ describe("formatFindings", () => {
     expect(txt).toMatch(/\d+ achados/);
   });
 });
+
+describe("GitOps & Auto-Reparo do app-charts", () => {
+  it("extractWorkloadRootName remove sufixos de ReplicaSet e StatefulSet", async () => {
+    const { extractWorkloadRootName } = await import("../src/tools/app-charts.ts");
+    expect(extractWorkloadRootName("auth-api-74b88f8df4-95qpl")).toBe("auth-api");
+    expect(extractWorkloadRootName("redis-cluster-0")).toBe("redis-cluster");
+    expect(extractWorkloadRootName("payment-worker-abcde")).toBe("payment-worker");
+  });
+
+  it("findManifestForWorkload localiza manifest correspondente ao workload", async () => {
+    const appChartsTool = await import("../src/tools/app-charts.ts");
+    const githubTool = await import("../src/tools/github.ts");
+    const { vi } = await import("vitest");
+
+    vi.spyOn(githubTool, "defaultBranch").mockResolvedValue("main");
+    vi.spyOn(githubTool, "listDir").mockResolvedValue([
+      { name: "auth-api.yaml", path: "apps/auth-api.yaml", type: "file" },
+      { name: "redis.yaml", path: "apps/redis.yaml", type: "file" },
+    ]);
+    vi.spyOn(githubTool, "getFileContent").mockImplementation(async (_mb, _actor, _repo, path) => {
+      if (path === "apps/auth-api.yaml") return "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: auth-api\nspec:\n  replicas: 2\n";
+      return "";
+    });
+
+    const fakeMb: any = { kill: { assertAlive: () => {} }, cfg: { ops: {} } };
+    const match = await appChartsTool.findManifestForWorkload(fakeMb, "test", "juninmd/app-charts", "auth-api-74b88-1234");
+    expect(match).not.toBeNull();
+    expect(match?.file.path).toBe("apps/auth-api.yaml");
+  });
+
+  it("commitAndPushAppCharts chama commitAndPushFile e formata link", async () => {
+    const appChartsTool = await import("../src/tools/app-charts.ts");
+    const githubTool = await import("../src/tools/github.ts");
+    const { vi } = await import("vitest");
+
+    vi.spyOn(githubTool, "commitAndPushFile").mockResolvedValue({
+      branch: "main",
+      commitUrl: "https://github.com/juninmd/app-charts/blob/main/apps/api.yaml",
+    });
+
+    const fakeMb: any = { kill: { assertAlive: () => {} }, cfg: { ops: {} } };
+    const res = await appChartsTool.commitAndPushAppCharts(fakeMb, "test", "juninmd/app-charts", "apps/api.yaml", "new-content", "fix: increase memory");
+    expect(res).toContain("Commit & Push efetuado com sucesso");
+    expect(res).toContain("https://github.com/juninmd/app-charts/blob/main/apps/api.yaml");
+  });
+});
