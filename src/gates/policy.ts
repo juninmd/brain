@@ -123,8 +123,10 @@ export function classifyKubectl(args: string[]): Risk {
 /** Avalia um comando de shell cru. */
 export function classifyShell(command: string): Risk {
   if (SHELL_FORBIDDEN.some((re) => re.test(command))) return "forbidden";
-  const bin = command.trim().split(/\s+/)[0] ?? "";
+  const [bin = "", ...args] = command.trim().split(/\s+/);
   if (!SHELL_ALLOWLIST.has(bin)) return "forbidden";
+  // kubectl cru nao pode escapar da classificacao tiered (exec/patch/edit/create viravam "reversible")
+  if (bin === "kubectl") return classifyKubectl(args);
   // Mutacoes git/kubectl ja sao roteadas por kind; shell cru livre so p/ leitura.
   if (/\b(push|apply|delete|destroy|scale|drain)\b/.test(command)) return "irreversible";
   return "reversible";
