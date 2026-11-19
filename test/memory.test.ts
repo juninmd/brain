@@ -58,4 +58,24 @@ describe("MemoryStore", () => {
     const body = JSON.parse(String((searchCall?.[1] as RequestInit).body));
     expect(body.filter).toEqual({ must: [{ key: "source", match: { value: "chat" } }] });
   });
+
+  it("remember falha e NAO audita memory.write quando o Qdrant rejeita o upsert", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/embeddings")
+          ? new Response(JSON.stringify({ data: [{ embedding: [0.1, 0.2, 0.3] }] }))
+          : new Response("boom", { status: 500 }),
+      ),
+    );
+    const { store, file } = newStore();
+    await expect(store.remember("lesson", "use cache", "student")).rejects.toThrow(/HTTP 500/);
+    expect(readEntries(file).some((e) => e.payload.tool === "memory.write")).toBe(false);
+  });
+
+  it("embed com HTTP de erro lanca erro claro em vez de TypeError", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 401 })));
+    const { store } = newStore();
+    await expect(store.recall("x")).rejects.toThrow(/embeddings falhou: HTTP 401/);
+  });
 });
