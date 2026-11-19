@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import type { Megabrain } from "../context.ts";
-import { classifyShell } from "../gates/policy.ts";
+import { classifyShell, needsHuman } from "../gates/policy.ts";
 
 export interface ExecResult {
   code: number;
@@ -31,8 +31,8 @@ export async function runShell(mb: Megabrain, actor: string, command: string): P
     mb.audit.append({ type: "TOOL_CALL", actor, payload: { tool: "shell", command, blocked: true } });
     throw new Error(`shell bloqueado por policy: ${command}`);
   }
-  if (risk === "irreversible") {
-    const ok = await mb.gate.authorize(actor, { kind: "git.push", summary: `shell: ${command}`, detail: command });
+  if (needsHuman(risk)) {
+    const ok = await mb.gate.authorize(actor, { kind: `shell.${bin}`, summary: `shell: ${command}`, detail: command, risk });
     if (!ok) throw new Error(`shell negado no gate: ${command}`);
   }
   const res = await exec(bin!, args);

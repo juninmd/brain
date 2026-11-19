@@ -31,6 +31,13 @@ describe("policy.classify", () => {
     expect(classifyShell("kubectl get pods")).toBe("reversible");
     expect(classifyShell("git push origin main")).toBe("irreversible");
   });
+  it("shell: kubectl cru segue a classificacao tiered", () => {
+    expect(classifyShell("kubectl exec -it pod-x -- sh")).toBe("critical");
+    expect(classifyShell("kubectl delete namespace prod")).toBe("critical");
+    expect(classifyShell("kubectl patch deploy web -p {}")).toBe("irreversible");
+    expect(classifyShell("kubectl logs pod-x -n apps")).toBe("reversible");
+    expect(classifyShell("kubectl --kubeconfig x get pods")).toBe("forbidden");
+  });
 });
 
 describe("Gate.authorize", () => {
