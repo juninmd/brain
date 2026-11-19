@@ -39,6 +39,11 @@ describe("runShell guardrails", () => {
     const mb = fakeMb("deny");
     await expect(runShell(mb, "worker", "git push origin main")).rejects.toThrow(/negado/);
   });
+
+  it("kubectl critico via shell passa pelo gate e e negado", async () => {
+    const mb = fakeMb("deny");
+    await expect(runShell(mb, "worker", "kubectl exec pod-x -- sh")).rejects.toThrow(/negado/);
+  });
 });
 
 describe("kubectl guardrails", () => {
