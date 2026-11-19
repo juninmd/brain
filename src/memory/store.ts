@@ -35,8 +35,11 @@ export class MemoryStore {
       headers: { "content-type": "application/json", authorization: `Bearer ${this.cfg.litellmApiKey}` },
       body: JSON.stringify({ model: this.cfg.embedModel, input: text }),
     });
-    const json = (await res.json()) as { data: Array<{ embedding: number[] }> };
-    return json.data[0]!.embedding;
+    if (!res.ok) throw new Error(`embeddings falhou: HTTP ${res.status}`);
+    const json = (await res.json()) as { data?: Array<{ embedding: number[] }> };
+    const embedding = json.data?.[0]?.embedding;
+    if (!embedding) throw new Error("embeddings falhou: resposta sem vetor");
+    return embedding;
   }
 
   /** Grava um fato/licao (reversivel). */
@@ -44,11 +47,13 @@ export class MemoryStore {
     const id = createHash("sha256").update(`${kind}:${text}`).digest("hex").slice(0, 32);
     const vector = await this.embed(text);
     const payload: MemoryRecord = { id, kind, text, source, ts: now };
-    await fetch(`${this.cfg.qdrantUrl}/collections/${this.cfg.collection}/points`, {
+    const res = await fetch(`${this.cfg.qdrantUrl}/collections/${this.cfg.collection}/points`, {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ points: [{ id, vector, payload }] }),
     });
+    // Sem isso, um upsert rejeitado seria auditado como gravado e a licao se perderia em silencio.
+    if (!res.ok) throw new Error(`qdrant upsert falhou: HTTP ${res.status}`);
     this.audit.append({ type: "TOOL_CALL", actor: source, payload: { tool: "memory.write", kind, id } });
     return id;
   }
@@ -62,6 +67,7 @@ export class MemoryStore {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ vector, limit: k, with_payload: true, ...(must.length ? { filter: { must } } : {}) }),
     });
+    if (!res.ok) throw new Error(`qdrant search falhou: HTTP ${res.status}`);
     const json = (await res.json()) as { result: Array<{ score: number; payload: MemoryRecord }> };
     this.audit.append({ type: "TOOL_CALL", actor: "system", payload: { tool: "memory.read", q: query.slice(0, 80), hits: json.result?.length ?? 0 } });
     return (json.result ?? []).map((r) => ({ ...r.payload, score: r.score }));
