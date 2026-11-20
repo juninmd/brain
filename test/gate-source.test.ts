@@ -46,4 +46,11 @@ describe("TelegramDecisionSource", () => {
     expect(d).toBe("timeout");
     expect(src.listPending()).toEqual([]);
   });
+
+  it("card que nao chegou nao fica pendente para sempre", async () => {
+    const tg = { send: async () => { throw new Error("Telegram sendMessage falhou (status 502)"); } } as unknown as Telegram;
+    const src = new TelegramDecisionSource(tg);
+    await expect(src.prompt("g5", { kind: "git.push", summary: "x" }, "irreversible")).rejects.toThrow("502");
+    expect(src.listPending()).toEqual([]);
+  });
 });
