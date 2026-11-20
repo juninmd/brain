@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { GoalStore, MAX_ACTIVE } from "../src/goals/store.ts";
@@ -62,5 +62,17 @@ describe("GoalStore", () => {
     const s2 = new GoalStore(file);
     expect(s2.active()).toHaveLength(1);
     expect(s2.active()[0]!.title).toBe("Reler RFC 7230");
+  });
+
+  it("nao apaga um goals.json ilegivel: guarda uma copia antes de recomecar", () => {
+    const dir = mkdtempSync(join(tmpdir(), "mb-goals-"));
+    const file = join(dir, "goals.json");
+    writeFileSync(file, '[{"id":"a","title":"meta antiga"', "utf8");
+    const s = new GoalStore(file);
+    s.create("work", "nova");
+    const backup = readdirSync(dir).find((f) => f.startsWith("goals.json.corrupt-"));
+    expect(backup).toBeDefined();
+    expect(readFileSync(join(dir, backup!), "utf8")).toContain("meta antiga");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toHaveLength(1);
   });
 });

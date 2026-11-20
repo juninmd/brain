@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from "node:fs";
 import { dirname } from "node:path";
 import { createHash } from "node:crypto";
 import type { Goal, GoalMode, GoalStatus } from "./schema.ts";
@@ -13,14 +13,21 @@ export class GoalStore {
     if (existsSync(file)) {
       try {
         this.goals = JSON.parse(readFileSync(file, "utf8")) as Goal[];
-      } catch {
+      } catch (e) {
+        // The next save would overwrite it: keep the unreadable file for recovery.
+        const backup = `${file}.corrupt-${Date.now()}`;
+        renameSync(file, backup);
+        console.error(`[goals] ${file} ilegivel (${String(e)}); copia em ${backup}`);
         this.goals = [];
       }
     }
   }
 
   private save(): void {
-    writeFileSync(this.file, JSON.stringify(this.goals, null, 2), "utf8");
+    // Write then rename, so a crash mid-write never leaves a truncated goals file.
+    const tmp = `${this.file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(this.goals, null, 2), "utf8");
+    renameSync(tmp, this.file);
   }
 
   create(mode: GoalMode, title: string, description = ""): Goal {
