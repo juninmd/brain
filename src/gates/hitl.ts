@@ -125,10 +125,16 @@ export class TelegramDecisionSource implements DecisionSource {
       risk === "critical"
         ? `⚠️ *AÇÃO CRÍTICA — aprovacao necessaria* (${req.kind})\n🚨 Pode causar perda de estado ou disrupcao ampla. Revise com atencao.`
         : `🔐 *Aprovacao necessaria* (${req.kind})`;
-    await this.tg.send(`${header}\n${req.summary}${detail}`, [
-      { label: risk === "critical" ? "⚠️ Aprovar CRÍTICO" : "✅ Aprovar", data: `approve:${requestId}` },
-      { label: "⛔ Negar", data: `deny:${requestId}` },
-    ]);
+    try {
+      await this.tg.send(`${header}\n${req.summary}${detail}`, [
+        { label: risk === "critical" ? "⚠️ Aprovar CRÍTICO" : "✅ Aprovar", data: `approve:${requestId}` },
+        { label: "⛔ Negar", data: `deny:${requestId}` },
+      ]);
+    } catch (e) {
+      // Sem card ninguem pode decidir: nao deixar um pendente fantasma em /approvals.
+      this.pending.delete(requestId);
+      throw e;
+    }
   }
 
   await(requestId: string, timeoutMs: number): Promise<Decision> {
