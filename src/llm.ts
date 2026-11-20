@@ -13,26 +13,34 @@ export class TokenBudget {
 
   constructor(private readonly cap: number) {}
 
-  accrue(tokens: number): void {
+  /** Zera ao virar o dia. Toda leitura passa por aqui: esgotado, nada mais chamaria accrue(). */
+  private roll(): void {
     const today = todayKey();
     if (today !== this.dayKey) {
       this.used = 0;
       this.dayKey = today;
     }
+  }
+
+  accrue(tokens: number): void {
+    this.roll();
     this.used += tokens;
   }
 
   assertUnder(): void {
+    this.roll();
     if (this.used >= this.cap) {
       throw new Error(`Token budget diario esgotado: ${this.used}/${this.cap}. Aguarde amanha ou aumente DAILY_TOKEN_CAP.`);
     }
   }
 
   get spentToday(): number {
+    this.roll();
     return this.used;
   }
 
   get remaining(): number {
+    this.roll();
     return Math.max(0, this.cap - this.used);
   }
 }
