@@ -28,6 +28,23 @@ export interface TgUpdate {
   callback_query?: TgCallback;
 }
 
+/** Limite do Telegram para o texto de uma mensagem. */
+export const MAX_MESSAGE_CHARS = 4096;
+
+/** Quebra em pedacos de ate `max` caracteres, preferindo fim de linha. */
+export function splitMessage(text: string, max = MAX_MESSAGE_CHARS): string[] {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > max) {
+    const nl = rest.lastIndexOf("\n", max);
+    const cut = nl > max / 2 ? nl : max;
+    parts.push(rest.slice(0, cut));
+    rest = rest.slice(cut).replace(/^\n/, "");
+  }
+  parts.push(rest);
+  return parts;
+}
+
 export class Telegram {
   private offset = 0;
   readonly enabled: boolean;
@@ -48,6 +65,14 @@ export class Telegram {
     if (!this.enabled) return;
     const targetChatId = chatId ?? this.cfg.chatId;
     if (!targetChatId) return;
+    // Acima de 4096 caracteres o Telegram responde 400; os botoes vao no ultimo pedaco.
+    const parts = splitMessage(text);
+    for (const [i, part] of parts.entries()) {
+      await this.sendOne(part, i === parts.length - 1 ? buttons : undefined, targetChatId);
+    }
+  }
+
+  private async sendOne(text: string, buttons: Array<{ label: string; data: string }> | undefined, targetChatId: string | number): Promise<void> {
     const reply_markup = buttons
       ? { inline_keyboard: [buttons.map((b) => ({ text: b.label, callback_data: b.data }))] }
       : undefined;
