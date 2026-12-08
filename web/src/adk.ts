@@ -37,10 +37,16 @@ export type Integration = {
   mode: 'read_only' | 'confirm_writes';
 };
 export type AuditEvent = {ts: string; kind: string; data: Record<string, unknown>};
+export type Role = 'admin' | 'member';
+export type MegabrainUser = {login: string; role: Role; name: string};
+
 export type Overview = {
   app: string;
   version: string;
   login: string | null;
+  user: MegabrainUser | null;
+  /** Só vem preenchido para admins. */
+  users: MegabrainUser[];
   model: string;
   integrations: Integration[];
   budget: {used: number; cap: number};

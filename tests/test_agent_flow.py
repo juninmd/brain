@@ -39,7 +39,8 @@ def user(msg: str) -> types.Content:
 
 
 async def run(runner: InMemoryRunner, sid: str, content: types.Content) -> list[Event]:
-    return [e async for e in runner.run_async(user_id="u", session_id=sid, new_message=content)]
+    events = runner.run_async(user_id="juninmd", session_id=sid, new_message=content)
+    return [e async for e in events]
 
 
 def final_texts(events: list[Event]) -> list[str]:
@@ -62,7 +63,7 @@ async def _setup(tmp_path: Path, settings: Settings, script: list[Any], mode: st
     model = ScriptedLlm(script=script, requests=[])
     app = build_app(s, {}, model=model)
     runner = InMemoryRunner(app=app)
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="u")
+    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
     return s, model, runner, session.id
 
 

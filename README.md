@@ -87,8 +87,8 @@ Regras de segurança:
   próprias memórias; rotas de escrita exigem o cabeçalho anti-CSRF.
 - Toda gravação e remoção vai para a auditoria (`memory_write`, `memory_delete`) só com tamanho
   e hash, nunca o texto.
-- O usuário do Telegram é o mesmo dono (`ALLOWED_GITHUB_LOGINS[0]`): o que você conta lá, ele
-  lembra na web e vice-versa.
+- O Telegram fala como o primeiro admin de `MEGABRAIN_USERS`: o que você conta lá, ele lembra
+  na web e vice-versa. Cada usuário tem a própria memória; ninguém lê a de outro.
 
 ### Base de conhecimento (RAG com pgvector)
 
@@ -133,7 +133,7 @@ megabrain = RemoteA2aAgent(
 ```
 
 Regras de segurança:
-- **Mesma autenticação da API.** Token GitHub de um login em `ALLOWED_GITHUB_LOGINS` (um PAT
+- **Mesma autenticação da API.** Token GitHub de um login em `MEGABRAIN_USERS` (um PAT
   sem permissão de repo basta). Card e RPC exigem o token; sem ele, 401.
 - **Sem aprovações via A2A.** Outro agente não substitui um humano: numa sessão A2A, nenhuma
   ferramenta que pede aprovação roda (bloqueio `a2a_write` na auditoria).
@@ -163,7 +163,14 @@ Regras de segurança:
 - **Kill switch.** Arquivo `data/KILL` ou `/kill` no Telegram param modelo e tools na hora.
 - **Orçamento.** `DAILY_LLM_CALL_CAP` por dia e `MAX_LLM_CALLS_PER_RUN` por pedido.
 - **API autenticada com GitHub.** Toda rota (menos `/healthz`) exige token GitHub de um login em
-  `ALLOWED_GITHUB_LOGINS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
+  `MEGABRAIN_USERS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
+  WebSockets (`/run_live` do ADK) são recusados: a UI não usa e eles ficavam fora da checagem.
+- **Multiusuário com allowlist.** `MEGABRAIN_USERS=login:papel:Nome,...` (hoje só
+  `juninmd:admin:Antonio`). Cada login só acessa as próprias sessões (`/apps/*/users/<login>/…`
+  e o `user_id` de `/run`/`/run_sse` precisam ser o próprio login, para o admin também), a própria
+  memória e os próprios eventos da auditoria. Membros não abrem configurações, não reindexam, não
+  usam as rotas de dev/eval do ADK e não aprovam escrita (bloqueio `member_write`). Para liberar
+  alguém: adicione o login em `MEGABRAIN_USERS` **e** no `--github-user` do oauth2-proxy.
 - **Segredos só no ambiente.** O YAML de MCP recusa `Authorization` literal e recusa mandar token
   por `http://` fora de `*.svc.cluster.local`. O subprocesso stdio não herda o ambiente.
 - Conteúdo de ferramentas (issues, logs, notícias) é tratado como dado, nunca como instrução.

@@ -105,6 +105,9 @@ export default function App() {
   const sendRef = useRef<(c: Content, label?: string) => void>(() => {});
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? 'owner';
+  const isAdmin = overview?.user?.role === 'admin';
+  // Membro que abrir #configuracoes cai na conversa (o servidor também recusa a API).
+  const shown: View = view === 'settings' && overview && !isAdmin ? 'chat' : view;
 
   const onAction = useCallback((a: ActionPayload) => {
     const text = `${ACTION_PREFIX} ${JSON.stringify({name: a.name, surfaceId: a.surfaceId, context: a.context})}`;
@@ -232,16 +235,16 @@ export default function App() {
   return (
     <div className="shell">
       <div className="aurora" aria-hidden />
-      <Sidebar overview={overview} onNew={() => (newChat(), go('chat'))} view={view} onView={go} />
-      {view === 'settings' ? (
+      <Sidebar overview={overview} onNew={() => (newChat(), go('chat'))} view={shown} onView={go} isAdmin={isAdmin} />
+      {shown === 'settings' ? (
         <main className="main settings-main">
-          <SettingsPage onChanged={() => setOverviewTick(t => t + 1)} githubIcon={Github} />
+          <SettingsPage onChanged={() => setOverviewTick(t => t + 1)} githubIcon={Github} users={overview?.users ?? []} />
         </main>
-      ) : view === 'knowledge' ? (
+      ) : shown === 'knowledge' ? (
         <main className="main settings-main">
-          <KnowledgePage onChanged={() => setOverviewTick(t => t + 1)} />
+          <KnowledgePage onChanged={() => setOverviewTick(t => t + 1)} canReindex={isAdmin} />
         </main>
-      ) : view === 'memory' ? (
+      ) : shown === 'memory' ? (
         <main className="main settings-main">
           <MemoryPageView onChanged={() => setOverviewTick(t => t + 1)} />
         </main>
@@ -264,7 +267,7 @@ export default function App() {
 
         <div className="thread" ref={listRef}>
           {turns.length === 0 ? (
-            <Welcome login={overview?.login} integrations={overview?.integrations ?? []} onPick={t => void send(userText(t), t)} />
+            <Welcome login={overview?.user?.name ?? overview?.login} integrations={overview?.integrations ?? []} onPick={t => void send(userText(t), t)} />
           ) : (
             turns.map(t =>
               t.role === 'user' ? (
@@ -308,11 +311,13 @@ function Sidebar({
   onNew,
   view,
   onView,
+  isAdmin,
 }: {
   overview: Overview | null;
   onNew: () => void;
   view: View;
   onView: (v: View) => void;
+  isAdmin: boolean;
 }) {
   const pct = overview ? Math.min(100, (overview.budget.used / Math.max(1, overview.budget.cap)) * 100) : 0;
   return (
@@ -329,7 +334,9 @@ function Sidebar({
         <button className={view === 'chat' ? 'on' : ''} onClick={() => onView('chat')}><MessageSquare size={16} /> Conversa</button>
         <button className={view === 'memory' ? 'on' : ''} onClick={() => onView('memory')}><Brain size={16} /> Memória</button>
         <button className={view === 'knowledge' ? 'on' : ''} onClick={() => onView('knowledge')}><BookOpen size={16} /> Conhecimento</button>
-        <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
+        {isAdmin && (
+          <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
+        )}
       </nav>
 
       <section>
@@ -368,7 +375,9 @@ function Sidebar({
       </section>
 
       <footer className="who">
-        <Github size={14} /> {overview?.login ?? '…'} <span className="muted">· v{overview?.version ?? '?'}</span>
+        <Github size={14} /> {overview?.login ?? '…'}
+        {overview?.user && <span className={`role ${overview.user.role}`}>{overview.user.role === 'admin' ? 'admin' : 'membro'}</span>}
+        <span className="muted">· v{overview?.version ?? '?'}</span>
       </footer>
     </aside>
   );

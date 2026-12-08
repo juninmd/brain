@@ -18,11 +18,15 @@ from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
 from megabrain.audit import AuditLog
+from megabrain.users import UserDirectory
 
 KILL_MESSAGE = "⛔ Kill switch ativo: o megabrain está parado. Remova o arquivo KILL para religar."
 BUDGET_MESSAGE = "⛔ Limite diário de chamadas ao modelo atingido. Volto amanhã (UTC)."
 A2A_WRITE_MESSAGE = (
     "⛔ Ação que exige aprovação humana não roda via A2A. Peça pela UI ou pelo Telegram."
+)
+MEMBER_WRITE_MESSAGE = (
+    "⛔ Só um admin aprova ações de escrita. Peça a um admin do megabrain para fazer isso."
 )
 
 
@@ -60,11 +64,20 @@ class DailyBudget:
 
 
 class GuardrailsPlugin(BasePlugin):
-    def __init__(self, *, audit: AuditLog, kill_file: Path, budget: DailyBudget) -> None:
+    def __init__(
+        self,
+        *,
+        audit: AuditLog,
+        kill_file: Path,
+        budget: DailyBudget,
+        directory: UserDirectory | None = None,
+    ) -> None:
         super().__init__(name="megabrain_guardrails")
         self.audit = audit
         self.kill_file = kill_file
         self.budget = budget
+        # Sem diretório (testes antigos), só a regra do A2A vale.
+        self.directory = directory
 
     def killed(self) -> bool:
         return self.kill_file.exists()
@@ -106,15 +119,20 @@ class GuardrailsPlugin(BasePlugin):
         if self.killed():
             self.audit.append("blocked", reason="kill_switch", tool=tool.name)
             return {"error": KILL_MESSAGE}
-        if str(tool_context.user_id).startswith("a2a:") and getattr(
-            tool, "_require_confirmation", False
-        ):
-            # Outro agente não substitui a aprovação humana: via A2A, escrita não roda.
-            self.audit.append("blocked", reason="a2a_write", tool=tool.name)
-            return {"error": A2A_WRITE_MESSAGE}
+        user_id = str(tool_context.user_id)
+        if getattr(tool, "_require_confirmation", False):
+            if user_id.startswith("a2a:"):
+                # Outro agente não substitui a aprovação humana: via A2A, escrita não roda.
+                self.audit.append("blocked", reason="a2a_write", tool=tool.name, user=user_id)
+                return {"error": A2A_WRITE_MESSAGE}
+            if self.directory is not None and not self.directory.can_approve(user_id):
+                # Membro (ou identidade desconhecida) não aprova escrita, nem a própria.
+                self.audit.append("blocked", reason="member_write", tool=tool.name, user=user_id)
+                return {"error": MEMBER_WRITE_MESSAGE}
         self.audit.append(
             "tool_call",
             tool=tool.name,
+            user=user_id,
             args=tool_args,
             agent=tool_context.agent_name,
             confirmed=bool(
@@ -132,5 +150,7 @@ class GuardrailsPlugin(BasePlugin):
         result: dict[str, Any],
     ) -> dict[str, Any] | None:
         is_error = isinstance(result, dict) and ("error" in result or result.get("isError"))
-        self.audit.append("tool_result", tool=tool.name, ok=not is_error)
+        self.audit.append(
+            "tool_result", tool=tool.name, ok=not is_error, user=str(tool_context.user_id)
+        )
         return None

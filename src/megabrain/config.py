@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     allowed_github_logins: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: ["juninmd"]
     )
+    # Usuários e papéis: "login:papel:Nome,..." (papel = admin | member). Vazio = usa
+    # ALLOWED_GITHUB_LOGINS, com o primeiro login como admin. Ver users.py.
+    megabrain_users: str = "juninmd:admin:Antonio"
 
     # --- MCP ---
     mcp_servers_file: Path = _REPO_ROOT / "config" / "mcp_servers.yaml"

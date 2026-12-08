@@ -15,6 +15,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import {
@@ -30,6 +31,7 @@ import {
   type ProbeResult,
   type ServerDraft,
 } from './mcpApi';
+import type {MegabrainUser} from './adk';
 
 const AUTH_LABEL: Record<string, string> = {
   none: 'Sem autenticação',
@@ -46,7 +48,15 @@ const host = (url: string) => {
   }
 };
 
-export function SettingsPage({onChanged, githubIcon: Github}: {onChanged: () => void; githubIcon: (p: {size?: number}) => React.ReactNode}) {
+export function SettingsPage({
+  onChanged,
+  githubIcon: Github,
+  users = [],
+}: {
+  onChanged: () => void;
+  githubIcon: (p: {size?: number}) => React.ReactNode;
+  users?: MegabrainUser[];
+}) {
   const [servers, setServers] = useState<McpServer[]>([]);
   const [secretsEnabled, setSecretsEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -158,6 +168,28 @@ export function SettingsPage({onChanged, githubIcon: Github}: {onChanged: () => 
             <ServerCard key={s.name} server={s} Github={Github} />
           ))}
         </div>
+      </section>
+
+      <section>
+        <h2 className="section-title">
+          <Users size={16} /> Usuários <span className="count">{users.length}</span>
+        </h2>
+        <p className="muted small section-sub">
+          Só estes logins do GitHub entram. A lista vem de <code>MEGABRAIN_USERS</code> no GitOps e também precisa estar no oauth2-proxy
+          (<code>--github-user</code>). Cada um tem as próprias conversas e memória.
+        </p>
+        <ul className="user-list">
+          {users.map(u => (
+            <li key={u.login} className="glass">
+              <span className="avatar" aria-hidden>{u.name.slice(0, 1).toUpperCase()}</span>
+              <span className="user-text">
+                <strong>{u.name}</strong>
+                <span className="muted small">@{u.login}</span>
+              </span>
+              <span className={`role ${u.role}`}>{u.role === 'admin' ? 'admin' : 'membro'}</span>
+            </li>
+          ))}
+        </ul>
       </section>
 
       {editing && createPortal(
