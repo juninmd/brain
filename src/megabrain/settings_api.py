@@ -12,14 +12,16 @@ import asyncio
 import contextlib
 import time
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import ValidationError
 
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
+from megabrain.marketplace import CatalogError, RegistryClient, load_catalog, mark_installed
 from megabrain.mcp_registry import (
     Mode,
     RegistryError,
@@ -105,9 +107,11 @@ def make_settings_router(
     settings: Settings,
     audit: AuditLog,
     reload: Callable[[], None],
+    registry: RegistryClient | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/mcp", include_in_schema=False)
     store = McpStore(settings)
+    registry = registry or RegistryClient()
 
     def gitops() -> list[ServerSpec]:
         try:
@@ -125,6 +129,44 @@ def make_settings_router(
 
     def record(action: str, request: Request, data: dict[str, Any]) -> None:
         audit.append("mcp_config", action=action, by=_login(request), **data)
+
+    @router.get("/marketplace")
+    async def marketplace(
+        source: Literal["curated", "registry"] = "curated",
+        q: str = Query("", max_length=100),
+    ) -> dict[str, Any]:
+        """Sugestões para instalar. Só leitura: instalar = abrir o formulário preenchido."""
+        error = None
+        if source == "registry":
+            if not settings.mcp_registry_enabled:
+                return {"source": source, "entries": [], "error": "registro desligado"}
+            try:
+                entries = await registry.search(q)
+            except httpx.HTTPError as e:
+                entries, error = [], f"registro indisponível: {type(e).__name__}"
+        else:
+            try:
+                entries = load_catalog(settings.mcp_catalog_file)
+            except CatalogError as e:
+                entries, error = [], str(e)
+            if q.strip():
+                needle = q.strip().lower()
+                entries = [
+                    e
+                    for e in entries
+                    if needle in f"{e.title} {e.description} {e.category} {e.tags}".lower()
+                ]
+        gitops_specs = gitops()
+        urls = {s.url.rstrip("/") for s in gitops_specs if s.url} | {
+            s.url.rstrip("/") for s in store.load()
+        }
+        names = {s.name for s in gitops_specs} | {s.name for s in store.load()}
+        mark_installed(entries, urls, names)
+        return {
+            "source": source,
+            "entries": [e.model_dump() for e in entries],
+            "error": error,
+        }
 
     @router.get("/servers")
     async def list_servers() -> dict[str, Any]:

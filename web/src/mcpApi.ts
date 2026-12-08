@@ -102,3 +102,43 @@ export function urlProblem(url: string): string | null {
   if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'use https://';
   return null;
 }
+
+// ---------------------------------------------------------------- marketplace
+
+export type CatalogEntry = {
+  id: string;
+  name: string;
+  title: string;
+  description: string;
+  category: string;
+  source: 'curated' | 'registry';
+  url: string;
+  auth: Exclude<AuthKind, 'github_token'>;
+  secret_header: string;
+  secret_hint: string;
+  homepage: string;
+  repository: string;
+  deploy: {kind: string; identifier: string; note: string} | null;
+  installable: boolean;
+  reason: string;
+  installed: boolean;
+  tags: string[];
+};
+
+export const getMarketplace = (source: 'curated' | 'registry', q = '') =>
+  call<{source: string; entries: CatalogEntry[]; error: string | null}>(
+    'GET',
+    `/api/mcp/marketplace?source=${source}&q=${encodeURIComponent(q)}`,
+  );
+
+/** Instalar = abrir o formulário já preenchido. Sempre começa em somente leitura. */
+export const draftFromEntry = (e: CatalogEntry): ServerDraft => ({
+  name: e.name,
+  description: (e.description || e.title).slice(0, 300),
+  url: e.url,
+  mode: 'read_only',
+  auth: e.auth,
+  secret_header: e.secret_header || 'Authorization',
+  secret: '',
+  enabled: true,
+});
