@@ -41,6 +41,7 @@ RUN mkdir -p /app/data && chown megabrain:megabrain /app/data
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     MCP_SERVERS_FILE=/app/config/mcp_servers.yaml \
+    MCP_CATALOG_FILE=/app/config/mcp_catalog.yaml \
     KUBERNETES_MCP_CONFIG=/app/config/kubernetes-mcp.toml \
     AUDIT_DIR=/app/data/audit \
     KILL_FILE=/app/data/KILL \

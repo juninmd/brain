@@ -57,6 +57,19 @@ o próximo pedido já tem o especialista novo, sem reiniciar o pod.
 
 ![Testando a conexão com um MCP novo](docs/img/ui-config-teste.png)
 
+**Marketplace.** A aba "Marketplace" das configurações sugere servidores para instalar:
+- *Recomendados*: curados em [`config/mcp_catalog.yaml`](config/mcp_catalog.yaml) (revisados em PR),
+  incluindo os que precisam de deploy no cluster (Grafana, ArgoCD, SearXNG) e os `/mcp` que faltam
+  nos seus projetos;
+- *Registro oficial*: busca ao vivo no [registro oficial de MCP](https://registry.modelcontextprotocol.io).
+  Só servidores remotos Streamable HTTP com URL aceita pelas regras abaixo são instaláveis; pacotes
+  (npm, Docker, PyPI) aparecem como "precisa de deploy no cluster".
+
+"Instalar" só abre o formulário preenchido: o servidor passa pelo teste de conexão e entra em
+somente leitura, como qualquer outro. Só admin acessa.
+
+![Marketplace de MCPs](docs/img/ui-marketplace.png)
+
 Regras de segurança (mais rígidas que o YAML do GitOps):
 - só quem passa na autenticação GitHub (allowlist) altera; rotas de escrita exigem o cabeçalho
   `X-Megabrain-Request` e mesma origem (anti-CSRF, já que o login do browser é por cookie);
