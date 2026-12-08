@@ -62,6 +62,34 @@ Regras de segurança (mais rígidas que o YAML do GitOps):
 - servidores do GitOps aparecem como somente leitura na tela; toda criação, alteração, teste e
   remoção vai para a auditoria (`mcp_config`), sem segredos.
 
+### Memória de longo prazo
+
+O megabrain lembra de conversas anteriores. É um `BaseMemoryService` próprio do ADK
+(`src/megabrain/memory.py`), no Postgres do cluster com **pgvector** (o Qdrant da versão antiga
+não existe mais no cluster):
+
+- **Fatos**: coisas duradouras que você disse ("prefiro deploys depois das 22h"). O agente salva
+  com a ferramenta `remember`, ou você anota na tela **Memória**.
+- **Conversas**: um resumo de cada troca (sua pergunta + resposta final do megabrain).
+- **Recall automático**: a cada pergunta, as memórias mais parecidas entram no contexto, marcadas
+  como dado (nunca instrução). Busca híbrida: vetor (HNSW, cosseno) + texto em português,
+  combinadas por RRF. Embeddings pelo LiteLLM (`local/nomic-embed`, sem cota).
+- Local e testes usam SQLite (mesma interface). Sem embeddings, cai para busca só por texto.
+
+![Tela de memória](docs/img/ui-memoria.png)
+
+Regras de segurança:
+- **Só o que você disse vira fato.** `remember` confere se o fato está na sua mensagem atual;
+  conteúdo de ferramentas (issue, log, página) não consegue plantar memória.
+- Saídas de ferramentas MCP nunca são gravadas direto; tokens, chaves, senhas e URLs com
+  credencial são trocados por `[segredo removido]` antes de gravar.
+- `forget` (apagar pelo agente) pede aprovação humana. Na tela, cada login só vê e apaga as
+  próprias memórias; rotas de escrita exigem o cabeçalho anti-CSRF.
+- Toda gravação e remoção vai para a auditoria (`memory_write`, `memory_delete`) só com tamanho
+  e hash, nunca o texto.
+- O usuário do Telegram é o mesmo dono (`ALLOWED_GITHUB_LOGINS[0]`): o que você conta lá, ele
+  lembra na web e vice-versa.
+
 ## Por que assim
 
 | Decisão | Motivo |

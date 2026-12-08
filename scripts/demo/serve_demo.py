@@ -7,6 +7,7 @@ Escuta só em 127.0.0.1 e aceita qualquer token: nunca exponha.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 import sys
@@ -206,6 +207,8 @@ def prs_ui(data: dict[str, Any]) -> str:
 def _last(req: LlmRequest) -> types.Part | None:
     for content in reversed(req.contents or []):
         for part in reversed(content.parts or []):
+            if part.text and "<MEMORIAS_DO_ANTONIO>" in part.text:
+                continue  # contexto de memória injetado pelo ADK, não é a última fala
             if part.text or part.function_response or part.function_call:
                 return part
     return None
@@ -290,7 +293,15 @@ class DemoLlm(BaseLlm):
                 if action.get("name") == "refresh_cluster":
                     return _call("cluster_agent", request="liste os pods")
                 return _text(f"Recebi a ação `{action.get('name')}`.")
+            if fr and fr.name == "remember":
+                saved = _json_in(fr.response)
+                if saved.get("saved"):
+                    return _text(f"Anotado na memória: _{saved.get('text')}_.")
+                return _text(f"Não guardei: {saved.get('error')}")
             low = text.lower()
+            if "remember" in tools and ("lembr" in low or "prefiro" in low):
+                fact = re.sub(r"^(lembra|lembre|anota)( que)?( eu)?\s*", "", text, flags=re.I)
+                return _call("remember", fact=f"Antonio {fact.rstrip('.')}")
             if "pr" in low.split() or "prs" in low:
                 return _call("github_agent", request="PRs abertos esperando o juninmd")
             if "cluster" in low or "pod" in low:
@@ -311,6 +322,58 @@ class DemoLlm(BaseLlm):
         if "github_list_pull_requests" in tools:
             return _call("github_list_pull_requests", owner="juninmd")
         return _text("{}")
+
+
+async def seed_memory(runtime: AppRuntime) -> None:
+    """Algumas memórias de exemplo para a tela de memória."""
+    from datetime import UTC, datetime, timedelta
+
+    from google.adk.events import Event
+
+    svc = runtime.memory
+    if svc is None:
+        return
+    now = datetime.now(UTC)
+    convo = [
+        ("o deploy do fast-news está saudável?", "Sim: 3/3 pods prontos, último CI verde.", 9),
+        (
+            "quais PRs estão esperando minha revisão?",
+            "4 abertos; 3 com CI verde.",
+            4,
+        ),
+        ("por que o nerd-watch-worker está reiniciando?", "OOMKilled: limite de 256Mi.", 1),
+    ]
+    events = []
+    for i, (q, a, days) in enumerate(convo):
+        ts = (now - timedelta(days=days, hours=2)).timestamp()
+        events.append(
+            Event(
+                author="user",
+                invocation_id=f"seed{i}",
+                timestamp=ts,
+                content=types.Content(role="user", parts=[types.Part(text=q)]),
+            )
+        )
+        events.append(
+            Event(
+                author="megabrain",
+                invocation_id=f"seed{i}",
+                timestamp=ts + 5,
+                content=types.Content(role="model", parts=[types.Part(text=a)]),
+            )
+        )
+    await svc.add_events_to_memory(app_name="megabrain", user_id="juninmd", events=events)
+    await svc.add_facts(
+        app_name="megabrain",
+        user_id="juninmd",
+        texts=[
+            "Antonio prefere deploys depois das 22h, fora do horário de uso",
+            "O cluster K3s roda num único nó em casa; Postgres fica no namespace databases",
+            "Antonio quer respostas curtas, em português, com links para PRs",
+        ],
+        reason="demo",
+    )
+    await svc.close()
 
 
 EVO_HOST = "evo-agent.evo-agent.svc.cluster.local"
@@ -405,8 +468,11 @@ servers:
         webui_dir=ROOT / "web" / "dist",
         custom_mcp_file=data / "mcp_servers.custom.yaml",
         mcp_secrets_key=SecretStr(Fernet.generate_key().decode()),
+        memory_db_url=SecretStr(f"sqlite+aiosqlite:///{data / 'memory.db'}"),
+        memory_embedding_model="",  # demo sem LiteLLM: busca só por texto
     )
     runtime = AppRuntime(settings, {}, model=DemoLlm())
+    asyncio.run(seed_memory(runtime))
     api = create_server(settings, runtime, web=False, verifier=AnyVerifier())
     # loop asyncio (não uvloop): o DNS passa pelo socket.getaddrinfo do start_evo_http.
     uvicorn.run(api, host="127.0.0.1", port=8080, log_level="warning", loop="asyncio")
