@@ -48,6 +48,15 @@ class Settings(BaseSettings):
     # Chave Fernet que cifra os segredos desses servidores. Sem ela, a tela só aceita
     # servidores sem segredo próprio (auth none ou github_identity).
     mcp_secrets_key: SecretStr = SecretStr("")
+    # Credenciais de MCP por usuário (token pessoal ou OAuth do MCP), cifradas com a
+    # mesma MCP_SECRETS_KEY e isoladas por login. Ver docs/user-credentials.md.
+    user_credentials_file: Path = Path("./data/user_credentials.json")
+    # URL pública do megabrain: o redirect do OAuth volta para
+    # <megabrain_public_url>/api/credentials/oauth/callback.
+    megabrain_public_url: str = "https://megabrain.antonio-code.duckdns.org"
+    # Só para testes/desenvolvimento local: aceita servidor de autorização em
+    # http://127.0.0.1. Em produção o OAuth exige https.
+    mcp_oauth_allow_loopback: bool = False
     # Google Cloud (MCP gerenciado): chave JSON de uma service account só leitura.
     # AWS e Azure não passam por aqui: as credenciais vão direto ao subprocesso MCP
     # via env_passthrough (ver config/mcp_servers.yaml).

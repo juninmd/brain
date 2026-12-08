@@ -32,6 +32,9 @@ describe('marketplace', () => {
       secret_header: 'X-API-Key',
       secret: '',
       enabled: true,
+      user_credentials: 'none',
+      user_fallback: true,
+      user_scheme: 'Bearer',
     });
   });
 });
