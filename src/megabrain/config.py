@@ -52,6 +52,16 @@ class Settings(BaseSettings):
     daily_llm_call_cap: int = 2000
     session_db_url: str = "sqlite+aiosqlite:///./data/sessions.db"
 
+    # --- Memória de longo prazo (ver memory.py) ---
+    memory_enabled: bool = True
+    # No cluster: postgresql+asyncpg://...  (Postgres com pgvector). Local: SQLite.
+    memory_db_url: SecretStr = SecretStr("sqlite+aiosqlite:///./data/memory.db")
+    # Modelo de embedding no LiteLLM. Vazio = só busca textual.
+    memory_embedding_model: str = "local/nomic-embed"
+    memory_embedding_dim: int = 768
+    memory_search_limit: int = 6
+    memory_min_similarity: float = 0.5
+
     # --- Telegram (opcional) ---
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_chat_id: int | None = None

@@ -19,6 +19,7 @@ import httpx
 from google.adk.agents import BaseAgent
 from google.adk.apps import App
 from google.adk.events import Event
+from google.adk.memory.base_memory_service import BaseMemoryService
 from google.adk.runners import Runner
 from google.adk.sessions import DatabaseSessionService
 from google.genai import types
@@ -68,8 +69,10 @@ class TelegramBridge:
         *,
         client: httpx.AsyncClient | None = None,
         runner: Runner | None = None,
+        memory_service: BaseMemoryService | None = None,
     ) -> None:
         self.settings = settings
+        self.memory_service = memory_service
         self.app = app
         if not isinstance(app.root_agent, BaseAgent):
             raise TypeError("root_agent do megabrain precisa ser um agente")
@@ -90,6 +93,7 @@ class TelegramBridge:
         return Runner(
             app=app,
             session_service=DatabaseSessionService(db_url=self.settings.session_db_url),
+            memory_service=self.memory_service,
             auto_create_session=True,
         )
 

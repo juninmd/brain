@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Plus,
   Settings2,
+  Brain,
   Radar,
   ShieldAlert,
   ShieldCheck,
@@ -40,6 +41,7 @@ import {applyEvent, closeTurns, replay, resolveApproval, userTurn, type Item, ty
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {SettingsPage} from './Settings';
+import {MemoryPageView} from './Memory';
 
 function Github({size = 16}: {size?: number}) {
   return (
@@ -84,9 +86,13 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
+type View = 'chat' | 'memory' | 'settings';
+const VIEW_OF_HASH: Record<string, View> = {'#configuracoes': 'settings', '#memoria': 'memory'};
+const HASH_OF_VIEW: Record<View, string> = {chat: '#', memory: '#memoria', settings: '#configuracoes'};
+
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [view, setView] = useState<'chat' | 'settings'>(() => (location.hash === '#configuracoes' ? 'settings' : 'chat'));
+  const [view, setView] = useState<View>(() => VIEW_OF_HASH[location.hash] ?? 'chat');
   const [overviewTick, setOverviewTick] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [session, setSession] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
@@ -121,9 +127,9 @@ export default function App() {
     };
   }, [busy, overviewTick]);
 
-  const go = (v: 'chat' | 'settings') => {
+  const go = (v: View) => {
     setView(v);
-    history.replaceState(null, '', v === 'settings' ? '#configuracoes' : '#');
+    history.replaceState(null, '', HASH_OF_VIEW[v]);
   };
 
   // Histórico da sessão salva, só na abertura da página (as superfícies A2UI são
@@ -229,6 +235,10 @@ export default function App() {
         <main className="main settings-main">
           <SettingsPage onChanged={() => setOverviewTick(t => t + 1)} githubIcon={Github} />
         </main>
+      ) : view === 'memory' ? (
+        <main className="main settings-main">
+          <MemoryPageView onChanged={() => setOverviewTick(t => t + 1)} />
+        </main>
       ) : (
       <main className="main">
         <header className="topbar">
@@ -295,8 +305,8 @@ function Sidebar({
 }: {
   overview: Overview | null;
   onNew: () => void;
-  view: 'chat' | 'settings';
-  onView: (v: 'chat' | 'settings') => void;
+  view: View;
+  onView: (v: View) => void;
 }) {
   const pct = overview ? Math.min(100, (overview.budget.used / Math.max(1, overview.budget.cap)) * 100) : 0;
   return (
@@ -311,6 +321,7 @@ function Sidebar({
       <button className="new-chat" onClick={onNew}><Plus size={16} /> Nova conversa</button>
       <nav className="nav">
         <button className={view === 'chat' ? 'on' : ''} onClick={() => onView('chat')}><MessageSquare size={16} /> Conversa</button>
+        <button className={view === 'memory' ? 'on' : ''} onClick={() => onView('memory')}><Brain size={16} /> Memória</button>
         <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
       </nav>
 
@@ -489,7 +500,11 @@ const AUDIT_LABEL: Record<string, string> = {
   tool_result: 'resultado',
   blocked: 'bloqueado',
   mcp_config: 'configuração',
+  memory_write: 'memória',
+  memory_delete: 'esqueceu',
 };
+
+const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada', remember_tool: 'fato anotado pelo agente', ui: 'fato anotado por você', forget_tool: 'apagada pelo agente (aprovado)'};
 
 const CONFIG_ACTION: Record<string, string> = {create: 'conectou', update: 'alterou', delete: 'removeu', test: 'testou'};
 
@@ -513,6 +528,8 @@ function Activity({overview}: {overview: Overview | null}) {
                 {e.kind === 'tool_result' && `${String(e.data.tool ?? '')} ${e.data.ok ? '✓' : '✗'}`}
                 {e.kind === 'user_message' && `${String(e.data.chars ?? '?')} caracteres · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
                 {e.kind === 'blocked' && String(e.data.reason ?? '')}
+                {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
+                  `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? 'apagada' : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${String(e.data.chars)} caracteres` : ''}`}
                 {e.kind === 'mcp_config' &&
                   `${String(e.data.by ?? '')} ${CONFIG_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}${e.data.ok === false ? ' ✗' : ''}`}
               </div>

@@ -12,6 +12,7 @@ from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from google.adk.apps import App
 from google.adk.cli.fast_api import get_fast_api_app
+from google.adk.cli.service_registry import get_service_registry
 from google.adk.cli.utils.base_agent_loader import BaseAgentLoader
 
 from megabrain import __version__
@@ -19,6 +20,8 @@ from megabrain.audit import tail
 from megabrain.config import Settings
 from megabrain.github_auth import GitHubAuthMiddleware, GitHubTokenVerifier
 from megabrain.mcp_registry import enabled_specs
+from megabrain.memory import memory_service_factory
+from megabrain.memory_api import make_memory_router
 from megabrain.runtime import AppRuntime
 from megabrain.settings_api import make_settings_router
 
@@ -83,7 +86,7 @@ def create_server(
         if settings.telegram_bot_token.get_secret_value() and settings.telegram_chat_id:
             from megabrain.telegram import TelegramBridge
 
-            bridge = TelegramBridge(settings, runtime.app)
+            bridge = TelegramBridge(settings, runtime.app, memory_service=runtime.memory)
             runtime.on_reload(bridge.swap_app)
             task = asyncio.create_task(bridge.run_forever(), name="telegram")
             log.info("ponte Telegram ligada")
@@ -94,11 +97,24 @@ def create_server(
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            if runtime.memory_plugin is not None:
+                await runtime.memory_plugin.drain()
+                await runtime.memory_plugin.service.close()
+
+    memory_uri = None
+    if runtime.memory is not None:
+        # O ADK cria o memory service por URI; registramos um esquema próprio que devolve
+        # a instância do runtime (a mesma usada pelo Telegram, pelas ferramentas e pela UI).
+        get_service_registry().register_memory_service(
+            "megabrain", memory_service_factory(runtime.memory)
+        )
+        memory_uri = "megabrain://memory"
 
     api = get_fast_api_app(
         agents_dir=str(data_dir),
         agent_loader=SingleAppLoader(runtime),
         session_service_uri=settings.session_db_url,
+        memory_service_uri=memory_uri,
         web=web,
         allow_origins=None,
         lifespan=lifespan,
@@ -121,6 +137,8 @@ def create_server(
             adk_server.runners_to_clean.add(runtime.app.name)
 
     api.include_router(make_settings_router(settings, guard.audit, reload))
+    if runtime.memory is not None:
+        api.include_router(make_memory_router(runtime.memory, runtime.app.name))
 
     @api.get("/api/overview", include_in_schema=False)
     async def overview(request: Request) -> dict[str, Any]:
@@ -144,6 +162,16 @@ def create_server(
             ],
             "budget": {"used": guard.budget.used, "cap": settings.daily_llm_call_cap},
             "killed": guard.killed(),
+            "memory": (
+                {
+                    "backend": runtime.memory.backend,
+                    "embeddings": runtime.memory.embedder.model
+                    if runtime.memory.embedder
+                    else None,
+                }
+                if runtime.memory is not None
+                else None
+            ),
             "audit": tail(settings.audit_dir / "audit.jsonl", 40),
         }
 

@@ -14,8 +14,10 @@ from google.adk.apps import App
 from google.adk.models.base_llm import BaseLlm
 
 from megabrain.config import Settings
-from megabrain.factory import build_app, make_guardrails
+from megabrain.factory import build_app, make_guardrails, make_memory
 from megabrain.guardrails import GuardrailsPlugin
+from megabrain.memory import MegabrainMemoryService
+from megabrain.memory_tools import MemoryPlugin
 
 log = logging.getLogger("megabrain.runtime")
 Listener = Callable[[App], None]
@@ -39,13 +41,25 @@ class AppRuntime:
             self._app = app
             found = next((p for p in app.plugins if isinstance(p, GuardrailsPlugin)), None)
             self.guardrails = found or make_guardrails(settings)
+            self.memory_plugin = next((p for p in app.plugins if isinstance(p, MemoryPlugin)), None)
         else:
             self.guardrails = make_guardrails(settings)
+            self.memory_plugin = make_memory(settings, self.guardrails)
             self._app = self._build()
         self.version = 0
 
     def _build(self) -> App:
-        return build_app(self.settings, self._env, model=self._model, guardrails=self.guardrails)
+        return build_app(
+            self.settings,
+            self._env,
+            model=self._model,
+            guardrails=self.guardrails,
+            memory=self.memory_plugin,
+        )
+
+    @property
+    def memory(self) -> MegabrainMemoryService | None:
+        return self.memory_plugin.service if self.memory_plugin else None
 
     @property
     def app(self) -> App:
