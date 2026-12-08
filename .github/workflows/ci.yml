@@ -21,8 +21,9 @@ jobs:
         image: pgvector/pgvector:pg18
         env:
           POSTGRES_USER: megabrain
-          POSTGRES_PASSWORD: megabrain-ci
           POSTGRES_DB: megabrain
+          # banco efêmero do job, só em localhost: sem senha
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U megabrain" --health-interval 5s
@@ -43,11 +44,11 @@ jobs:
         run: uv run mypy
       - name: pgvector
         run: >-
-          PGPASSWORD=megabrain-ci psql -h localhost -U megabrain -d megabrain
+          psql -h localhost -U megabrain -d megabrain
           -c "CREATE EXTENSION IF NOT EXISTS vector"
       - name: Tests
         env:
-          MEGABRAIN_TEST_PG_URL: postgresql+asyncpg://megabrain:megabrain-ci@localhost:5432/megabrain
+          MEGABRAIN_TEST_PG_URL: postgresql+asyncpg://megabrain@localhost:5432/megabrain
         run: uv run pytest -q -rs
       - name: Dependency audit
         run: uv run pip-audit --skip-editable

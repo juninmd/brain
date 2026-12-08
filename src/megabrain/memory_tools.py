@@ -204,7 +204,8 @@ class MemoryPlugin(BasePlugin):
 
     async def after_run_callback(self, *, invocation_context: InvocationContext) -> None:
         session = invocation_context.session
-        events = [e for e in session.events if e.invocation_id == invocation_context.invocation_id]
+        current = invocation_context.invocation_id
+        events = [e for e in session.events if e.invocation_id == current]
         if not events:
             return
         task = asyncio.create_task(
