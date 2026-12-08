@@ -28,6 +28,7 @@ from google.adk.tools.mcp_tool import (
     StreamableHTTPConnectionParams,
 )
 from mcp import StdioServerParameters
+from pydantic import SecretStr
 
 from megabrain.config import Settings
 
@@ -44,6 +45,8 @@ class Auth(StrEnum):
     NONE = "none"
     GITHUB_TOKEN = "github_token"  # noqa: S105 - nome do modo, não é segredo
     GITHUB_IDENTITY = "github_identity"
+    # Segredo próprio do servidor, cadastrado pela tela e guardado cifrado (mcp_store).
+    SECRET = "secret"  # noqa: S105 - nome do modo, não é segredo
 
 
 class Kind(StrEnum):
@@ -82,6 +85,11 @@ class ServerSpec:
     env_passthrough: tuple[str, ...] = ()
     headers: Mapping[str, str] = field(default_factory=dict)
     enabled: bool = True
+    # "gitops" (config/mcp_servers.yaml) ou "ui" (tela de configurações).
+    source: str = "gitops"
+    # Só para auth=secret: cabeçalho e valor já decifrado (nunca persistido em claro).
+    secret_header: str = "Authorization"  # noqa: S105 - nome do cabeçalho
+    secret: SecretStr | None = field(default=None, repr=False)
 
 
 def _parse_server(raw: Mapping[str, Any], env: Mapping[str, str]) -> ServerSpec:
@@ -174,6 +182,13 @@ def _auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str]:
         token = settings.github_token.get_secret_value()
     elif spec.auth is Auth.GITHUB_IDENTITY:
         token = settings.mcp_github_identity_token.get_secret_value()
+    elif spec.auth is Auth.SECRET:
+        value = spec.secret.get_secret_value() if spec.secret else ""
+        if not value:
+            raise RegistryError(f"{spec.name}: segredo não configurado")
+        if spec.secret_header.lower() == "authorization":
+            return {"Authorization": f"Bearer {value}"}
+        return {spec.secret_header: value}
     else:
         return {}
     if not token:
@@ -223,4 +238,10 @@ class _ConfirmWritesToolset(McpToolset):
 
 
 def enabled_specs(settings: Settings, env: Mapping[str, str] | None = None) -> list[ServerSpec]:
-    return [s for s in load_registry(settings.mcp_servers_file, env) if s.enabled]
+    """Servidores ativos: os do GitOps + os cadastrados pela tela de configurações."""
+    from megabrain.mcp_store import McpStore  # import tardio: mcp_store usa este módulo
+
+    static = [s for s in load_registry(settings.mcp_servers_file, env) if s.enabled]
+    taken = {s.name for s in load_registry(settings.mcp_servers_file, env)}
+    custom = [s for s in McpStore(settings).runtime_specs() if s.name not in taken]
+    return static + custom

@@ -1,0 +1,104 @@
+// API da tela de configurações (servidores MCP). Mutação exige X-Megabrain-Request (CSRF).
+
+export type Mode = 'read_only' | 'confirm_writes';
+export type AuthKind = 'none' | 'github_identity' | 'secret' | 'github_token';
+
+export type McpServer = {
+  name: string;
+  description: string;
+  kind: 'github' | 'cluster' | 'project';
+  transport: string;
+  url: string;
+  mode: Mode;
+  auth: AuthKind;
+  enabled: boolean;
+  has_secret: boolean;
+  source: 'gitops' | 'ui';
+  secret_header?: string;
+  updated_by?: string;
+  updated_at?: string;
+};
+
+export type ServerDraft = {
+  name: string;
+  description: string;
+  url: string;
+  mode: Mode;
+  auth: Exclude<AuthKind, 'github_token'>;
+  secret_header: string;
+  secret: string;
+  enabled: boolean;
+};
+
+export type ProbeTool = {name: string; description: string; read_only: boolean; exposed: boolean; needs_approval: boolean};
+export type ProbeResult = {ok: true; elapsed_ms: number; tools: ProbeTool[]} | {ok: false; error: string};
+
+export class ApiError extends Error {}
+
+const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    credentials: 'same-origin',
+    headers: method === 'GET' ? undefined : headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    let detail = `${res.status} ${res.statusText}`;
+    try {
+      const data = (await res.json()) as {detail?: unknown};
+      if (typeof data.detail === 'string') detail = data.detail;
+    } catch {
+      /* corpo não-JSON */
+    }
+    throw new ApiError(detail);
+  }
+  return (await res.json()) as T;
+}
+
+/** O segredo só vai quando foi digitado: vazio significa "manter o salvo". */
+const payload = (d: ServerDraft) => ({...d, secret: d.secret.trim() || null});
+
+export const listServers = () => call<{secrets_enabled: boolean; servers: McpServer[]}>('GET', '/api/mcp/servers');
+export const createServer = (d: ServerDraft) => call<McpServer>('POST', '/api/mcp/servers', payload(d));
+export const updateServer = (d: ServerDraft) =>
+  call<McpServer>('PUT', `/api/mcp/servers/${encodeURIComponent(d.name)}`, payload(d));
+export const deleteServer = (name: string) => call<{deleted: string}>('DELETE', `/api/mcp/servers/${encodeURIComponent(name)}`);
+export const testServer = (d: ServerDraft) => call<ProbeResult>('POST', '/api/mcp/test', payload(d));
+
+export const emptyDraft = (): ServerDraft => ({
+  name: '',
+  description: '',
+  url: 'https://',
+  mode: 'read_only',
+  auth: 'github_identity',
+  secret_header: 'Authorization',
+  secret: '',
+  enabled: true,
+});
+
+export const draftFrom = (s: McpServer): ServerDraft => ({
+  name: s.name,
+  description: s.description,
+  url: s.url,
+  mode: s.mode,
+  auth: s.auth === 'github_token' ? 'none' : s.auth,
+  secret_header: s.secret_header ?? 'Authorization',
+  secret: '',
+  enabled: s.enabled,
+});
+
+/** Mesmas regras do servidor, só para avisar antes de enviar. */
+export function urlProblem(url: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'URL inválida';
+  }
+  if (u.username || u.password) return 'não coloque credenciais na URL';
+  if (u.protocol === 'http:' && !u.hostname.endsWith('.svc.cluster.local')) return 'http:// só para *.svc.cluster.local';
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'use https://';
+  return null;
+}

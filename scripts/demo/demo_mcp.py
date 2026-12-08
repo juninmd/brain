@@ -74,6 +74,23 @@ elif KIND == "github":
             ]
         }
 
+elif KIND == "evo":
+
+    @server.tool(annotations=RO)
+    def list_experiments() -> dict:
+        """Lista os experimentos de evolução e o melhor fitness de cada um."""
+        return {"experiments": [{"id": "exp-42", "best_fitness": 0.91, "generation": 118}]}
+
+    @server.tool(annotations=RO)
+    def get_generation(experiment_id: str, generation: int) -> dict:
+        """Detalhes de uma geração: população, fitness médio e mutações."""
+        return {"experiment": experiment_id, "generation": generation, "avg_fitness": 0.77}
+
+    @server.tool(annotations=ToolAnnotations(read_only_hint=False))
+    def start_run(experiment_id: str) -> str:
+        """Dispara uma nova rodada de evolução."""
+        return f"rodada iniciada em {experiment_id}"
+
 else:
 
     @server.tool(annotations=RO)

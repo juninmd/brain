@@ -1,0 +1,69 @@
+"""App ADK "vivo": remontado quando a tela de configurações muda os servidores MCP.
+
+O plugin de guardrails (orçamento do dia, auditoria, kill switch) é o mesmo em todas as
+versões do App, então uma recarga não zera o orçamento nem quebra a cadeia de auditoria.
+"""
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+
+from google.adk.apps import App
+from google.adk.models.base_llm import BaseLlm
+
+from megabrain.config import Settings
+from megabrain.factory import build_app, make_guardrails
+from megabrain.guardrails import GuardrailsPlugin
+
+log = logging.getLogger("megabrain.runtime")
+Listener = Callable[[App], None]
+
+
+class AppRuntime:
+    def __init__(
+        self,
+        settings: Settings,
+        env: dict[str, str] | None = None,
+        *,
+        model: BaseLlm | None = None,
+        app: App | None = None,
+    ) -> None:
+        self.settings = settings
+        self._env = env
+        self._model = model
+        self._lock = threading.Lock()
+        self._listeners: list[Listener] = []
+        if app is not None:
+            self._app = app
+            found = next((p for p in app.plugins if isinstance(p, GuardrailsPlugin)), None)
+            self.guardrails = found or make_guardrails(settings)
+        else:
+            self.guardrails = make_guardrails(settings)
+            self._app = self._build()
+        self.version = 0
+
+    def _build(self) -> App:
+        return build_app(self.settings, self._env, model=self._model, guardrails=self.guardrails)
+
+    @property
+    def app(self) -> App:
+        return self._app
+
+    def on_reload(self, listener: Listener) -> None:
+        self._listeners.append(listener)
+
+    def reload(self) -> App:
+        """Remonta o App. Se a montagem falhar, o App anterior continua valendo."""
+        with self._lock:
+            new = self._build()
+            self._app = new
+            self.version += 1
+        for listener in list(self._listeners):
+            try:
+                listener(new)
+            except Exception:
+                log.exception("falha ao avisar recarga do App")
+        log.info("App remontado (versão %d)", self.version)
+        return new
