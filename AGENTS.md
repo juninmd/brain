@@ -19,6 +19,9 @@ megabrain: the owner's central agent. Google ADK (Python) app whose models go th
 - `mcp_registry.py`: YAML -> `McpToolset`, read-only filter, confirm-writes, auth headers
 - `guardrails.py`: plugin (kill switch, daily LLM budget, audit). `audit.py`: hash-chained JSONL
 - `github_auth.py`: GitHub token verifier + middleware. `server.py`: FastAPI from `get_fast_api_app`
+- `a2ui_support.py`: A2UI toolset on the root agent, enabled only for web sessions (`state.a2ui_client`)
+- `web/`: React + Vite UI (A2UI renderer, chat over `/run_sse`). `npm run typecheck && npm test && npm run build`
+- `scripts/demo/serve_demo.py`: local demo server (scripted model + fake MCPs) for UI work and screenshots
 - `telegram.py`: long-polling bridge with approve/deny buttons. `homologation.py`: `megabrain check`
 - `tests/fixtures/fake_mcp_server.py`: real stdio MCP server used by end-to-end tests
 

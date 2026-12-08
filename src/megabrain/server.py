@@ -8,13 +8,18 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.staticfiles import StaticFiles
 from google.adk.apps import App
 from google.adk.cli.fast_api import get_fast_api_app
 from google.adk.cli.utils.base_agent_loader import BaseAgentLoader
 
+from megabrain import __version__
+from megabrain.audit import tail
 from megabrain.config import Settings
 from megabrain.github_auth import GitHubAuthMiddleware, GitHubTokenVerifier
+from megabrain.guardrails import GuardrailsPlugin
+from megabrain.mcp_registry import enabled_specs
 
 log = logging.getLogger("megabrain.server")
 PUBLIC_PATHS = ("/healthz",)
@@ -76,6 +81,42 @@ def create_server(
     @api.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    guard = next((p for p in app.plugins if isinstance(p, GuardrailsPlugin)), None)
+    specs = enabled_specs(settings)
+
+    @api.get("/api/overview", include_in_schema=False)
+    async def overview(request: Request) -> dict[str, Any]:
+        """Painel da UI web: integrações, orçamento, kill switch e auditoria recente."""
+        return {
+            "app": app.name,
+            "version": __version__,
+            "login": getattr(request.state, "github_login", None),
+            "model": settings.megabrain_model,
+            "integrations": [
+                {
+                    "name": s.name,
+                    "agent": f"{s.name}_agent",
+                    "kind": s.kind.value,
+                    "description": s.description,
+                    "transport": s.transport,
+                    "mode": s.mode.value,
+                }
+                for s in specs
+            ],
+            "budget": {
+                "used": guard.budget.used if guard else 0,
+                "cap": settings.daily_llm_call_cap,
+            },
+            "killed": guard.killed() if guard else False,
+            "audit": tail(settings.audit_dir / "audit.jsonl", 40),
+        }
+
+    if settings.webui_dir.is_dir():
+        # Registrado por último: as rotas da API do ADK têm prioridade.
+        api.mount("/", StaticFiles(directory=settings.webui_dir, html=True), name="webui")
+    else:
+        log.info("UI web não encontrada em %s (rode o build em web/)", settings.webui_dir)
 
     api.add_middleware(
         GitHubAuthMiddleware,

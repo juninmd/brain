@@ -81,3 +81,27 @@ def verify(path: Path) -> tuple[bool, int, str]:
             prev = rec["hash"]
             count += 1
     return True, count, "ok"
+
+
+def tail(path: Path, limit: int = 50, *, max_bytes: int = 256_000) -> list[dict[str, Any]]:
+    """Últimos `limit` eventos (lê só o fim do arquivo), do mais novo para o mais antigo."""
+    if not path.exists():
+        return []
+    with path.open("rb") as fh:
+        fh.seek(0, 2)
+        size = fh.tell()
+        fh.seek(max(0, size - max_bytes))
+        chunk = fh.read().decode("utf-8", errors="replace")
+    lines = chunk.splitlines()
+    if size > max_bytes and lines:
+        lines = lines[1:]  # primeira linha pode estar cortada
+    events: list[dict[str, Any]] = []
+    for line in reversed(lines):
+        if len(events) >= limit:
+            break
+        try:
+            raw = json.loads(line)
+        except ValueError:
+            continue
+        events.append({"ts": raw.get("ts"), "kind": raw.get("kind"), "data": raw.get("data", {})})
+    return events

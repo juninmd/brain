@@ -12,6 +12,52 @@ resolution-markers = [
 overrides = [{ name = "filelock", specifier = ">=4.3.0" }]
 
 [[package]]
+name = "a2ui-adk"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "a2ui-agent-sdk" },
+    { name = "google-adk" },
+    { name = "google-genai" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c1/4b/6bcae23787e1c7b672a3d514f957b0ab656204d47e0ab94a2b9626f426c2/a2ui_adk-0.4.0.tar.gz", hash = "sha256:803ddd80ccb1f6bf248782cc14afc650a62637a76d8db7d961113a5fc0ef628d", size = 68233, upload-time = "2026-12-01T23:56:42.522Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/79/c6/3a1a3e6c3fe6cc187c873246dfc92982bc914f55a328059216dca6845cb5/a2ui_adk-0.4.0-py3-none-any.whl", hash = "sha256:c9e0f059a871c6249d055e584b83fe1870543a0e61ff787bde946ac934e59243", size = 38958, upload-time = "2026-12-01T23:56:37.199Z" },
+]
+
+[[package]]
+name = "a2ui-agent-sdk"
+version = "0.13.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "a2ui-core" },
+    { name = "antlr4-python3-runtime" },
+    { name = "jsonschema" },
+    { name = "pydantic" },
+    { name = "pyyaml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/d6/bd/d9c355b15f3082baf5092736de690fcd387be1c371830103b5d49531c043/a2ui_agent_sdk-0.13.0.tar.gz", hash = "sha256:2b3249a0015358cc058e3dd431fd1696b9c3909a56a17c98347c8fbdabe7e33c", size = 535056, upload-time = "2026-12-01T23:56:45.174Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/97/99/fa530ef8a5430e93874c3db0091b2c89ddb62e48058b169bcc8b57b3926e/a2ui_agent_sdk-0.13.0-py3-none-any.whl", hash = "sha256:728e7949bc305d0f982504a93c6486cb8aa4fa304a4fca4f733a45074026428c", size = 373483, upload-time = "2026-12-01T23:56:39.554Z" },
+]
+
+[[package]]
+name = "a2ui-core"
+version = "0.8.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "babel" },
+    { name = "jsonschema" },
+    { name = "pydantic" },
+    { name = "referencing" },
+    { name = "regex" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/46/c3/d2b540a7c8acc89b6bac97ab60ac7e8d312da180651373a70bfb4d4c2d16/a2ui_core-0.8.0.tar.gz", hash = "sha256:9346633aa0e185dc2f58d1502c3aef62e1e51324440c796f98b539d6583c2e27", size = 432952, upload-time = "2026-12-01T23:56:46.298Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/25/0d/a397ac1b6425c6e7e6dda5285ea0485c181779acc521e00fd2793a91da67/a2ui_core-0.8.0-py3-none-any.whl", hash = "sha256:c2c93c34b7c45ea9c0e9c017ee0d1ff1a107ee94cad53508ea10cc46df911cd7", size = 328007, upload-time = "2026-12-01T23:56:41.207Z" },
+]
+
+[[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
 source = { registry = "https://pypi.org/simple" }
@@ -183,6 +229,15 @@ wheels = [
 ]
 
 [[package]]
+name = "antlr4-python3-runtime"
+version = "4.13.2"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/33/5f/2cdf6f7aca3b20d3f316e9f505292e1f256a32089bd702034c29ebde6242/antlr4_python3_runtime-4.13.2.tar.gz", hash = "sha256:909b647e1d2fc2b70180ac586df3933e38919c85f98ccc656a96cd3f25ef3916", size = 117467, upload-time = "2024-08-03T19:00:12.757Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/89/03/a851e84fcbb85214dc637b6378121ef9a0dd61b4c65264675d8a5c9b1ae7/antlr4_python3_runtime-4.13.2-py3-none-any.whl", hash = "sha256:fe3835eb8d33daece0e799090eda89719dbccee7aa39ef94eed3818cafa5a7e8", size = 144462, upload-time = "2024-08-03T19:00:11.134Z" },
+]
+
+[[package]]
 name = "anyio"
 version = "4.16.0"
 source = { registry = "https://pypi.org/simple" }
@@ -279,6 +334,15 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/fe/90/66bac4268b50e1c8add4ee9a3173aaf978d211c882db059feaa3cb3d7f3b/authlib-1.9.11.tar.gz", hash = "sha256:be5949a75d1b6c561098f2d4c79bba58ccfd162efdf94848331378c75de99636", size = 184519, upload-time = "2026-12-02T15:18:09.582Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/fc/76/ed78e62e0a85214b7f951c68491125581d6eca945c868e78f7e08e6ef5f8/authlib-1.9.11-py2.py3-none-any.whl", hash = "sha256:d1948a155562ffe4090ff68f3475d1708f141fc3774ae7d45ccfb3fdaa8fa5b0", size = 267900, upload-time = "2026-12-02T15:18:08.333Z" },
+]
+
+[[package]]
+name = "babel"
+version = "2.19.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/32/44/744169ce3677a541439bc9506ef08bd85674e9d6e3895ebe5a87ff65fb7a/babel-2.19.0.tar.gz", hash = "sha256:fddd2cbbbac7c299af3c2880be23609c331bd94f0912baca6cb0abfe054dfc27", size = 10695455, upload-time = "2026-11-24T20:14:32.427Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/71/3b/ddf4b07be846bfa361683729b5948c9c61a87fbdf09e69540d8e586bb7c5/babel-2.19.0-py3-none-any.whl", hash = "sha256:6d49734aed1d595b2c065d012174df8c83964692f26fc461702281634dd7555b", size = 10983582, upload-time = "2026-11-24T20:14:30.163Z" },
 ]
 
 [[package]]
@@ -1563,6 +1627,7 @@ name = "megabrain"
 version = "2.0.0"
 source = { editable = "." }
 dependencies = [
+    { name = "a2ui-adk" },
     { name = "google-adk", extra = ["mcp"] },
     { name = "httpx" },
     { name = "litellm" },
@@ -1584,6 +1649,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "a2ui-adk", specifier = "==0.4.0" },
     { name = "google-adk", extras = ["mcp"], specifier = "==2.16.0" },
     { name = "httpx", specifier = ">=0.28,<1" },
     { name = "litellm", specifier = ">=1.106.2,<1.106.3" },

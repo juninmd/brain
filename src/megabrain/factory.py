@@ -12,6 +12,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.models.lite_llm import LiteLlm
 from google.adk.tools.function_tool import FunctionTool
 
+from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, make_a2ui_toolset
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
@@ -104,12 +105,13 @@ def build_app(
     listing = "\n".join(f"- {a.name}: {a.description}" for a in specialists) or (
         "- (nenhuma integração habilitada: configure os tokens)"
     )
-    tools: list[Any] = [FunctionTool(current_time)]
+    # A ferramenta A2UI só aparece para sessões da UI web (ver a2ui_support).
+    tools: list[Any] = [FunctionTool(current_time), make_a2ui_toolset()]
     root = LlmAgent(
         name=APP_NAME,
         description="Agente central do Antonio, integrado via MCP ao GitHub, cluster e projetos.",
         model=model or make_model(settings),
-        instruction=ROOT_INSTRUCTION.format(specialists=listing),
+        instruction=ROOT_INSTRUCTION.format(specialists=listing) + ROOT_A2UI_INSTRUCTION,
         tools=tools,
         sub_agents=specialists,
     )

@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # --- Segurança / operação ---
     audit_dir: Path = Path("./data/audit")
     kill_file: Path = Path("./data/KILL")
+    # Build da UI web (Vite). Se o diretório não existir, a UI não é servida.
+    webui_dir: Path = Path("./web/dist")
     max_llm_calls_per_run: int = 40
     daily_llm_call_cap: int = 2000
     session_db_url: str = "sqlite+aiosqlite:///./data/sessions.db"

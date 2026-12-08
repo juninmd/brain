@@ -6,14 +6,38 @@ autenticado com **GitHub**, e com o próprio **cluster K3s** em modo somente lei
 
 ```
                        ┌──────────────── megabrain (ADK App) ────────────────┐
- Telegram / Dev UI ──▶ │ coordenador `megabrain` (LiteLlm → cloud/auto)       │
- (auth GitHub)         │   ├─ github_agent ──▶ GitHub MCP oficial (read-only)  │
+ UI web (A2UI) ─────▶ │ coordenador `megabrain` (LiteLlm → cloud/auto)       │
+ Telegram (auth GH)    │   ├─ github_agent ──▶ GitHub MCP oficial (read-only)  │
                        │   ├─ cluster_agent ─▶ kubernetes-mcp-server (stdio)   │
                        │   ├─ fast_news_agent ─▶ fast-news /mcp                │
                        │   └─ radar_ofertas_agent ─▶ radar-ofertas /mcp        │
                        │ plugin: auditoria hash-chain · kill switch · orçamento│
                        └──────────────────────────────────────────────────────┘
 ```
+
+![UI do megabrain com uma superfície A2UI gerada pelo agente](docs/img/ui-cluster.png)
+
+## UI web com A2UI
+
+A UI em `web/` (React 19 + Vite) é servida pelo próprio megabrain em `/`, atrás da mesma
+autenticação GitHub. Ela fala com a API HTTP do ADK (`/run_sse`, streaming) e renderiza
+**A2UI 1.0** (Agent-to-UI, Google) com `@a2ui/react` + o catálogo básico v1:
+
+- o agente raiz ganha a ferramenta `send_a2ui_json_to_client` (`a2ui-adk`) **só em sessões da UI web**
+  (`state.a2ui_client=true`); no Telegram ela não existe e o prompt A2UI não é enviado;
+- o servidor valida cada payload contra o schema do catálogo antes de mandar ao navegador;
+- botões das superfícies voltam ao agente como `[ação na interface] {...}` e são auditados como
+  qualquer mensagem;
+- aprovações (`confirm_writes`) viram cards Aprovar/Negar; o painel lateral mostra integrações,
+  orçamento do dia, kill switch e a trilha de auditoria (`/api/overview`).
+
+```bash
+cd web && npm ci && npm run build      # gera web/dist (a imagem Docker já faz isso)
+uv run python scripts/demo/serve_demo.py   # demo local: modelo roteirizado + MCPs fictícios em :8080
+cd web && npm run dev                  # dev com hot reload (proxy para :8080)
+```
+
+![Aprovação humana de uma ação de escrita](docs/img/ui-aprovacao.png)
 
 ## Por que assim
 
@@ -71,10 +95,11 @@ Definidas em [`config/mcp_servers.yaml`](config/mcp_servers.yaml). Para plugar u
 ## Desenvolvimento
 
 ```bash
-uv run ruff check src tests && uv run ruff format --check src tests
+uv run ruff check src tests scripts && uv run ruff format --check src tests scripts
 uv run mypy
 uv run pytest -q          # inclui fluxo ponta a ponta com servidor MCP real e aprovação humana
 uv run pip-audit --skip-editable
+cd web && npm run typecheck && npm test && npm run build
 ```
 
 A versão anterior (TypeScript/Vercel AI SDK) continua no histórico do git.

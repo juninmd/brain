@@ -1,6 +1,14 @@
 # syntax=docker/dockerfile:1.7
 # megabrain — Google ADK + LiteLLM + MCP
 
+# UI web (React + A2UI), build estático servido pelo próprio megabrain.
+FROM node:24-trixie-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY web ./
+RUN npm run build
+
 FROM python:3.13-slim-trixie AS build
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 RUN pip install --no-cache-dir uv==0.11.32
@@ -27,6 +35,7 @@ WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=kmcp /kubernetes-mcp-server /usr/local/bin/kubernetes-mcp-server
 COPY config ./config
+COPY --from=web /web/dist ./web/dist
 RUN mkdir -p /app/data && chown megabrain:megabrain /app/data
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
@@ -34,7 +43,8 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     KUBERNETES_MCP_CONFIG=/app/config/kubernetes-mcp.toml \
     AUDIT_DIR=/app/data/audit \
     KILL_FILE=/app/data/KILL \
-    SESSION_DB_URL=sqlite+aiosqlite:////app/data/sessions.db
+    SESSION_DB_URL=sqlite+aiosqlite:////app/data/sessions.db \
+    WEBUI_DIR=/app/web/dist
 USER 10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)"

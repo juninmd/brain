@@ -8,7 +8,7 @@ from megabrain.config import Settings
 from megabrain.factory import build_app
 from megabrain.github_auth import GITHUB_USER_URL, GitHubTokenVerifier
 from megabrain.server import create_server
-from tests.conftest import ScriptedLlm
+from tests.conftest import ScriptedLlm, fake_server_yaml
 
 
 class Clock:
@@ -78,3 +78,29 @@ def test_server_requires_github_auth(settings: Settings, tmp_path) -> None:  # t
         # token vindo do oauth2-proxy (--pass-access-token)
         via_proxy = client.get("/list-apps", headers={"X-Forwarded-Access-Token": "good"})
         assert via_proxy.status_code == 200
+
+
+def test_overview_and_web_ui_behind_auth(settings: Settings, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>megabrain</title>")
+    s = settings.model_copy(
+        update={"mcp_servers_file": fake_server_yaml(tmp_path), "webui_dir": web}
+    )
+    app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    app.plugins[0].audit.append("tool_call", tool="fake_list_items", agent="fake_agent")  # type: ignore[attr-defined]
+    api = create_server(s, app, web=False, verifier=StaticVerifier())
+    good = {"Authorization": "Bearer good"}
+    with TestClient(api) as client:
+        assert client.get("/").status_code == 401
+        assert client.get("/api/overview").status_code == 401
+        assert "megabrain" in client.get("/", headers=good).text
+        data = client.get("/api/overview", headers=good).json()
+        assert data["login"] == "juninmd"
+        assert [i["name"] for i in data["integrations"]] == ["fake"]
+        assert data["integrations"][0]["mode"] == "read_only"
+        assert data["budget"] == {"used": 0, "cap": s.daily_llm_call_cap}
+        assert data["killed"] is False
+        assert data["audit"][0]["data"]["tool"] == "fake_list_items"
+        # a API do ADK continua com prioridade sobre a UI estática
+        assert client.get("/list-apps", headers=good).json() == ["megabrain"]
