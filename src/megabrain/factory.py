@@ -16,8 +16,10 @@ from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, make_a2ui_toolset
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
+from megabrain.knowledge import KnowledgeStore
+from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
 from megabrain.mcp_registry import Kind, Mode, ServerSpec, build_toolset, enabled_specs
-from megabrain.memory import MegabrainMemoryService
+from megabrain.memory import Embedder, MegabrainMemoryService
 from megabrain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
 
 APP_NAME = "megabrain"
@@ -112,6 +114,18 @@ def make_memory(settings: Settings, guardrails: GuardrailsPlugin) -> MemoryPlugi
     return MemoryPlugin(service)
 
 
+def make_knowledge(settings: Settings) -> KnowledgeStore | None:
+    if not settings.knowledge_enabled:
+        return None
+    return KnowledgeStore(
+        settings.knowledge_url,
+        embedder=Embedder.from_settings(settings),
+        dim=settings.memory_embedding_dim,
+        min_similarity=settings.knowledge_min_similarity,
+        search_limit=settings.knowledge_search_limit,
+    )
+
+
 def build_app(
     settings: Settings,
     env: dict[str, str] | None = None,
@@ -119,6 +133,7 @@ def build_app(
     model: BaseLlm | None = None,
     guardrails: GuardrailsPlugin | None = None,
     memory: MemoryPlugin | None = None,
+    knowledge: KnowledgeStore | None = None,
 ) -> App:
     """`model` substitui o LiteLLM (usado nos testes com um modelo roteirizado).
 
@@ -137,6 +152,9 @@ def build_app(
     if memory is not None:
         tools += memory_tools(memory.service)
         instruction += MEMORY_INSTRUCTION
+    if knowledge is not None:
+        tools += knowledge_tools(knowledge)
+        instruction += KNOWLEDGE_INSTRUCTION
     root = LlmAgent(
         name=APP_NAME,
         description="Agente central do Antonio, integrado via MCP ao GitHub, cluster e projetos.",

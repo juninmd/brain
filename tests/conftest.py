@@ -30,6 +30,7 @@ def settings(tmp_path: Path) -> Settings:
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{tmp_path / 'memory.db'}"),
         # Sem rede nos testes: a busca usa só texto, a não ser que o teste injete um Embedder.
         memory_embedding_model="",
+        knowledge_refresh_hours=0,
     )
 
 

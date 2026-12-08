@@ -62,6 +62,36 @@ class Settings(BaseSettings):
     memory_search_limit: int = 6
     memory_min_similarity: float = 0.5
 
+    # --- Base de conhecimento / RAG (ver knowledge.py) ---
+    knowledge_enabled: bool = True
+    # Vazio = mesmo banco da memória (MEMORY_DB_URL).
+    knowledge_db_url: SecretStr = SecretStr("")
+    # Repositórios cuja documentação é indexada (README, AGENTS.md, docs/**).
+    knowledge_repos: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            f"juninmd/{r}"
+            for r in (
+                "megabrain",
+                "fast-news",
+                "evo-agent",
+                "manga-lens",
+                "pac-memory",
+                "app-charts",
+                "ai-session-monitor",
+                "atlas",
+                "eleicoes-radar",
+                "imoveis-franca",
+                "nerd-watch",
+                "nando-moura-analyzer",
+                "radar-ofertas",
+            )
+        ]
+    )
+    # Reindexação incremental em segundo plano (horas). 0 = só manual pela tela.
+    knowledge_refresh_hours: float = 12.0
+    knowledge_search_limit: int = 5
+    knowledge_min_similarity: float = 0.55
+
     # --- A2A (Agent2Agent) ---
     # Expõe /a2a/megabrain (JSON-RPC) + Agent Card, atrás da mesma auth GitHub.
     a2a_enabled: bool = False
@@ -80,6 +110,17 @@ class Settings(BaseSettings):
         if isinstance(v, list):
             return [str(s).strip().lower() for s in v if str(s).strip()]
         return v
+
+    @field_validator("knowledge_repos", mode="before")
+    @classmethod
+    def _split_repos(cls, v: object) -> object:
+        if isinstance(v, str):
+            return [s.strip() for s in v.split(",") if s.strip()]
+        return v
+
+    @property
+    def knowledge_url(self) -> str:
+        return self.knowledge_db_url.get_secret_value() or self.memory_db_url.get_secret_value()
 
     @property
     def litellm_api_base(self) -> str:
