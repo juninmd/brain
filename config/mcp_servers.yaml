@@ -1,0 +1,73 @@
+# Registro dos servidores MCP que o megabrain usa.
+#
+# Campos:
+#   name         identificador (vira o nome do sub-agente / prefixo das tools)
+#   kind         github | cluster | project
+#   description  o que o servidor sabe fazer (o agente usa isso para rotear)
+#   transport    http (Streamable HTTP) | stdio
+#   url          endpoint HTTP; aceita ${VAR} e ${VAR:-default}
+#   command/args comando do servidor stdio
+#   auth         none | github_token | github_identity
+#                  github_token    -> Authorization: Bearer $GITHUB_TOKEN (só para o GitHub)
+#                  github_identity -> Authorization: Bearer $MCP_GITHUB_IDENTITY_TOKEN
+#                                     (token SEM permissões de repo; o servidor valida
+#                                     em GET https://api.github.com/user + allowlist de login)
+#   headers      cabeçalhos extras
+#   mode         read_only (padrão: só tools com readOnlyHint=true são expostas)
+#                confirm_writes (tudo exposto, escrita exige aprovação humana)
+#   env_passthrough  (stdio) variáveis de ambiente repassadas ao subprocesso
+#   enabled      true/false; aceita ${VAR} (string vazia = desligado)
+
+servers:
+  - name: github
+    kind: github
+    description: >-
+      Repositórios do juninmd no GitHub: código, issues, pull requests, Actions/CI,
+      alertas de segurança. Use para qualquer pergunta sobre os projetos
+      (nerd-watch, manga-lens, ai-session-monitor, evo-agent, imoveis-franca, atlas, ...).
+    transport: http
+    url: ${GITHUB_MCP_URL:-https://api.githubcopilot.com/mcp/}
+    auth: github_token
+    headers:
+      X-MCP-Toolsets: repos,issues,pull_requests,actions,code_security,dependabot,users
+      X-MCP-Readonly: "true"
+      # Esconde conteúdo de quem não tem push nos repos públicos (anti prompt-injection).
+      X-MCP-Lockdown: "true"
+    mode: read_only
+    enabled: ${GITHUB_TOKEN}
+
+  - name: cluster
+    kind: cluster
+    description: >-
+      Cluster K3s do Antonio (somente leitura): pods, deployments, eventos, logs,
+      namespaces, nós e consumo. Secrets são negados.
+    transport: stdio
+    command: kubernetes-mcp-server
+    args: ["--config", "${KUBERNETES_MCP_CONFIG:-config/kubernetes-mcp.toml}"]
+    # O subprocesso stdio NÃO herda o ambiente (nada de tokens vazando);
+    # repassamos só o necessário para o client-go achar a API in-cluster.
+    env_passthrough: [KUBERNETES_SERVICE_HOST, KUBERNETES_SERVICE_PORT, KUBECONFIG]
+    mode: read_only
+    enabled: ${ENABLE_CLUSTER_MCP:-true}
+
+  - name: fast_news
+    kind: project
+    description: >-
+      fast-news: notícias curadas por IA. Busca de notícias, artigos, tópicos em alta,
+      digests e saúde das fontes RSS.
+    transport: http
+    url: ${FAST_NEWS_MCP_URL:-http://fast-news.fast-news.svc.cluster.local:3001/mcp}
+    auth: github_identity
+    mode: read_only
+    enabled: ${MCP_GITHUB_IDENTITY_TOKEN}
+
+  - name: radar_ofertas
+    kind: project
+    description: >-
+      radar-ofertas: ofertas de e-commerce (Mercado Livre, Amazon, Magalu), top
+      promoções, histórico de preços, buscas monitoradas e status do crawler.
+    transport: http
+    url: ${RADAR_OFERTAS_MCP_URL:-http://radar-ofertas.radar-ofertas.svc.cluster.local:3005/mcp}
+    auth: github_identity
+    mode: read_only
+    enabled: ${MCP_GITHUB_IDENTITY_TOKEN}

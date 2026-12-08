@@ -1,0 +1,72 @@
+"""Configuração validada no boot. Segredos vêm só do ambiente (nunca do git)."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Annotated
+
+from pydantic import Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_parse_none_str="")
+
+    # --- LiteLLM do cluster (único caminho para modelos; regra do app-charts) ---
+    litellm_base_url: str = "http://litellm.ai.svc.cluster.local:4000"
+    litellm_api_key: SecretStr = SecretStr("")
+    # Modelo lógico do LiteLLM. `cloud/auto` deixa provider/fallback com o proxy.
+    megabrain_model: str = "cloud/auto"
+    megabrain_model_long: str = "cloud/auto-long"
+
+    # --- GitHub ---
+    # Token usado no MCP oficial do GitHub (fine-grained, só leitura por padrão).
+    github_token: SecretStr = SecretStr("")
+    # Token só de identidade (sem permissões de repo) apresentado aos servidores
+    # MCP dos projetos. Eles validam em GET /user e checam a allowlist de logins.
+    mcp_github_identity_token: SecretStr = SecretStr("")
+    # Logins GitHub autorizados a falar com a API do megabrain.
+    allowed_github_logins: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: ["juninmd"]
+    )
+
+    # --- MCP ---
+    mcp_servers_file: Path = _REPO_ROOT / "config" / "mcp_servers.yaml"
+    kubernetes_mcp_config: Path = _REPO_ROOT / "config" / "kubernetes-mcp.toml"
+    mcp_timeout_seconds: float = 30.0
+
+    # --- Segurança / operação ---
+    audit_dir: Path = Path("./data/audit")
+    kill_file: Path = Path("./data/KILL")
+    # Build da UI web (Vite). Se o diretório não existir, a UI não é servida.
+    webui_dir: Path = Path("./web/dist")
+    max_llm_calls_per_run: int = 40
+    daily_llm_call_cap: int = 2000
+    session_db_url: str = "sqlite+aiosqlite:///./data/sessions.db"
+
+    # --- Telegram (opcional) ---
+    telegram_bot_token: SecretStr = SecretStr("")
+    telegram_chat_id: int | None = None
+
+    @field_validator("allowed_github_logins", mode="before")
+    @classmethod
+    def _split_logins(cls, v: object) -> object:
+        if isinstance(v, str):
+            return [s.strip().lower() for s in v.split(",") if s.strip()]
+        if isinstance(v, list):
+            return [str(s).strip().lower() for s in v if str(s).strip()]
+        return v
+
+    @property
+    def litellm_api_base(self) -> str:
+        """Base OpenAI-compatible (`.../v1`), aceitando URL com ou sem `/v1`."""
+        base = self.litellm_base_url.rstrip("/")
+        return base if base.endswith("/v1") else f"{base}/v1"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()

@@ -1,0 +1,63 @@
+import {describe, expect, it} from 'vitest';
+import {A2UI_TOOL, CONFIRM_TOOL, parseSseChunk, type AdkEvent, type Part} from './adk';
+import {applyEvent, closeTurns, replay, resolveApproval, userTurn, type Turn} from './conversation';
+
+const ev = (author: string, parts: Part[], partial = false): AdkEvent => ({
+  author,
+  partial,
+  content: {role: 'model', parts},
+});
+
+describe('parseSseChunk', () => {
+  it('lê eventos data: e ignora lixo', () => {
+    expect(parseSseChunk('data: {"author":"megabrain"}')).toEqual([{author: 'megabrain'}]);
+    expect(parseSseChunk(': ping')).toEqual([]);
+    expect(parseSseChunk('data: {quebrado')).toEqual([]);
+    expect(parseSseChunk('data: {"error":"boom"}')).toEqual([{errorMessage: 'boom'}]);
+  });
+});
+
+describe('applyEvent', () => {
+  it('junta streaming parcial e troca pelo texto final', () => {
+    let t: Turn[] = [userTurn('oi')];
+    t = applyEvent(t, ev('megabrain', [{text: 'Ol'}], true));
+    t = applyEvent(t, ev('megabrain', [{text: 'á'}], true));
+    const agent = t[1] as Extract<Turn, {role: 'agent'}>;
+    expect(agent.items[0]).toMatchObject({type: 'text', text: 'Olá', streaming: true});
+    t = applyEvent(t, ev('megabrain', [{text: 'Olá!'}]));
+    expect((t[1] as Extract<Turn, {role: 'agent'}>).items).toHaveLength(1);
+    expect((t[1] as Extract<Turn, {role: 'agent'}>).items[0]).toMatchObject({text: 'Olá!', streaming: false});
+  });
+
+  it('esconde texto de especialista e marca ferramentas', () => {
+    let t: Turn[] = [];
+    t = applyEvent(t, ev('megabrain', [{functionCall: {id: 'c1', name: 'cluster_agent', args: {request: 'x'}}}]));
+    t = applyEvent(t, ev('cluster_agent', [{text: 'dados internos'}]));
+    t = applyEvent(t, {author: 'megabrain', content: {role: 'user', parts: [{functionResponse: {id: 'c1', name: 'cluster_agent', response: {result: 'ok'}}}]}});
+    const agent = t[0] as Extract<Turn, {role: 'agent'}>;
+    expect(agent.items).toEqual([expect.objectContaining({type: 'tool', name: 'cluster_agent', status: 'done'})]);
+  });
+
+  it('transforma a resposta A2UI em superfície e a confirmação em aprovação', () => {
+    const msgs = [{version: '1.0', createSurface: {surfaceId: 's1', catalogId: 'c'}}];
+    let t: Turn[] = [];
+    t = applyEvent(t, ev('megabrain', [{functionCall: {id: 'a', name: A2UI_TOOL, args: {}}}]));
+    t = applyEvent(t, {author: 'megabrain', content: {role: 'user', parts: [{functionResponse: {id: 'a', name: A2UI_TOOL, response: {validated_a2ui_json: msgs}}}]}});
+    t = applyEvent(t, ev('cluster_agent', [{functionCall: {id: 'k', name: CONFIRM_TOOL, args: {originalFunctionCall: {name: 'cluster_restart', args: {name: 'x'}}, toolConfirmation: {hint: ''}}}}]));
+    const items = (t[0] as Extract<Turn, {role: 'agent'}>).items;
+    expect(items[0]).toMatchObject({type: 'surface', messages: msgs});
+    expect(items[1]).toMatchObject({type: 'approval', callId: 'k', tool: 'cluster_restart', state: 'pending'});
+    expect((resolveApproval(t, 'k', false)[0] as Extract<Turn, {role: 'agent'}>).items[1]).toMatchObject({state: 'denied'});
+  });
+
+  it('reconhece ações A2UI e faz replay do histórico', () => {
+    const u = userTurn('[ação na interface] {"name":"open_pr","context":{"n":1}}');
+    expect(u).toMatchObject({role: 'user', action: {name: 'open_pr'}});
+    const t = replay([
+      {author: 'user', content: {role: 'user', parts: [{text: 'oi'}]}},
+      ev('megabrain', [{text: 'olá'}], true),
+    ]);
+    expect(t).toHaveLength(2);
+    expect(closeTurns(t)[1]).toMatchObject({role: 'agent', done: true});
+  });
+});

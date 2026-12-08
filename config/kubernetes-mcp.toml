@@ -1,0 +1,23 @@
+# kubernetes-mcp-server (stdio, dentro do pod do megabrain).
+# Defesa em profundidade: o controle real é o RBAC do ServiceAccount (ClusterRole `view`,
+# que já não lê Secrets). Estas travas são a segunda camada.
+read_only = true
+disable_destructive = true
+toolsets = ["core"]
+list_output = "table"
+log_level = 0
+
+[[denied_resources]]
+group = ""
+version = "v1"
+kind = "Secret"
+
+[[denied_resources]]
+group = "rbac.authorization.k8s.io"
+version = "v1"
+kind = "ClusterRoleBinding"
+
+[[denied_resources]]
+group = "rbac.authorization.k8s.io"
+version = "v1"
+kind = "RoleBinding"

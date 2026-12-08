@@ -1,0 +1,365 @@
+"""Sobe o megabrain local com um modelo roteirizado e MCPs fictícios (sem LiteLLM nem tokens).
+
+Uso: uv run python scripts/demo/serve_demo.py  -> http://127.0.0.1:8080
+Serve para ver/fotografar a UI (web/dist) e homologar o fluxo A2UI ponta a ponta.
+Escuta só em 127.0.0.1 e aceita qualquer token: nunca exponha.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+import tempfile
+from collections.abc import AsyncGenerator
+from pathlib import Path
+from typing import Any
+
+import uvicorn
+from google.adk.models.base_llm import BaseLlm
+from google.adk.models.llm_request import LlmRequest
+from google.adk.models.llm_response import LlmResponse
+from google.genai import types
+from pydantic import SecretStr
+
+from megabrain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
+from megabrain.config import Settings
+from megabrain.factory import build_app
+from megabrain.github_auth import GitHubTokenVerifier
+from megabrain.server import create_server
+
+HERE = Path(__file__).parent
+ROOT = HERE.parents[1]
+CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+
+
+class AnyVerifier(GitHubTokenVerifier):
+    def __init__(self) -> None:
+        super().__init__(["juninmd"])
+
+    async def login_for(self, token: str) -> str | None:
+        return "juninmd"
+
+
+def _call(name: str, text: str | None = None, /, **args: Any) -> LlmResponse:
+    parts = [types.Part(text=text)] if text else []
+    parts.append(types.Part(function_call=types.FunctionCall(name=name, args=args)))
+    return LlmResponse(content=types.Content(role="model", parts=parts))
+
+
+def _text(msg: str) -> LlmResponse:
+    return LlmResponse(content=types.Content(role="model", parts=[types.Part(text=msg)]))
+
+
+def _ui(surface: str, components: list[dict[str, Any]], data: dict[str, Any]) -> str:
+    return json.dumps(
+        [
+            {"version": "1.0", "createSurface": {"surfaceId": surface, "catalogId": CATALOG}},
+            {
+                "version": "1.0",
+                "updateComponents": {"surfaceId": surface, "components": components},
+            },
+            {
+                "version": "1.0",
+                "updateDataModel": {"surfaceId": surface, "path": "/", "value": data},
+            },
+        ],
+        ensure_ascii=False,
+    )
+
+
+def cluster_ui(data: dict[str, Any]) -> str:
+    pods = data["pods"]
+    bad = [p for p in pods if p["status"] != "Running"]
+    comps: list[dict[str, Any]] = [
+        {"id": "root", "component": "Column", "children": ["head", "stats", "div", "list"]},
+        {
+            "id": "head",
+            "component": "Row",
+            "justify": "spaceBetween",
+            "align": "center",
+            "children": ["title", "refresh"],
+        },
+        {"id": "title", "component": "Text", "text": "### Cluster K3s · k3s-main"},
+        {
+            "id": "refresh",
+            "component": "Button",
+            "variant": "borderless",
+            "child": "refresh_l",
+            "action": {"event": {"name": "refresh_cluster", "context": {}}},
+        },
+        {
+            "id": "refresh_l",
+            "component": "Row",
+            "align": "center",
+            "children": ["refresh_i", "refresh_t"],
+        },
+        {"id": "refresh_i", "component": "Icon", "name": "refresh"},
+        {"id": "refresh_t", "component": "Text", "text": "Atualizar"},
+        {
+            "id": "stats",
+            "component": "Row",
+            "justify": "spaceBetween",
+            "children": ["s1", "s2", "s3"],
+        },
+        {"id": "div", "component": "Divider"},
+        {"id": "list", "component": "Column", "children": [f"pod{i}" for i in range(len(pods))]},
+    ]
+    stats = [
+        ("s1", "CPU", f"{data['node']['cpu']:.0%}"),
+        ("s2", "Memória", f"{data['node']['memory']:.0%}"),
+        ("s3", "Pods com problema", str(len(bad))),
+    ]
+    for sid, label, value in stats:
+        comps += [
+            {"id": sid, "component": "Card", "weight": 1, "child": f"{sid}c"},
+            {"id": f"{sid}c", "component": "Column", "children": [f"{sid}v", f"{sid}l"]},
+            {"id": f"{sid}v", "component": "Text", "text": f"## {value}"},
+            {"id": f"{sid}l", "component": "Text", "variant": "caption", "text": label},
+        ]
+    for i, p in enumerate(pods):
+        ok = p["status"] == "Running"
+        kids = [f"pod{i}i", f"pod{i}t", f"pod{i}s"]
+        if not ok:
+            kids.append(f"pod{i}b")
+            comps += [
+                {
+                    "id": f"pod{i}b",
+                    "component": "Button",
+                    "variant": "primary",
+                    "child": f"pod{i}bl",
+                    "action": {
+                        "event": {
+                            "name": "restart_deployment",
+                            "context": {"namespace": p["ns"], "name": p["name"]},
+                        }
+                    },
+                },
+                {"id": f"pod{i}bl", "component": "Text", "text": "Reiniciar"},
+            ]
+        comps += [
+            {"id": f"pod{i}", "component": "Row", "align": "center", "children": kids},
+            {"id": f"pod{i}i", "component": "Icon", "name": "check" if ok else "warning"},
+            {
+                "id": f"pod{i}t",
+                "component": "Text",
+                "weight": 1,
+                "text": f"**{p['name']}**  \n{p['ns']}",
+            },
+            {
+                "id": f"pod{i}s",
+                "component": "Text",
+                "variant": "caption",
+                "text": f"{p['status']} · {p['restarts']} reinícios",
+            },
+        ]
+    return _ui("cluster-saude-1", comps, {})
+
+
+def prs_ui(data: dict[str, Any]) -> str:
+    prs = data["prs"]
+    comps: list[dict[str, Any]] = [
+        {"id": "root", "component": "Column", "children": ["title", "list"]},
+        {"id": "title", "component": "Text", "text": f"### {len(prs)} PRs esperando por você"},
+        {
+            "id": "list",
+            "component": "List",
+            "direction": "vertical",
+            "children": [f"pr{i}" for i in range(len(prs))],
+        },
+    ]
+    for i, pr in enumerate(prs):
+        icon = "check" if pr["checks"] == "success" else "event"
+        comps += [
+            {"id": f"pr{i}", "component": "Card", "child": f"pr{i}r"},
+            {
+                "id": f"pr{i}r",
+                "component": "Row",
+                "align": "center",
+                "children": [f"pr{i}i", f"pr{i}t", f"pr{i}b"],
+            },
+            {"id": f"pr{i}i", "component": "Icon", "name": icon},
+            {
+                "id": f"pr{i}t",
+                "component": "Text",
+                "weight": 1,
+                "text": (
+                    f"**{pr['repo']}#{pr['number']}** — {pr['title']}  \nchecks: {pr['checks']}"
+                ),
+            },
+            {
+                "id": f"pr{i}b",
+                "component": "Button",
+                "child": f"pr{i}bl",
+                "action": {
+                    "event": {
+                        "name": "open_pr",
+                        "context": {"repo": pr["repo"], "number": pr["number"]},
+                    }
+                },
+            },
+            {"id": f"pr{i}bl", "component": "Text", "text": "Abrir"},
+        ]
+    return _ui("prs-abertos-1", comps, {})
+
+
+def _last(req: LlmRequest) -> types.Part | None:
+    for content in reversed(req.contents or []):
+        for part in reversed(content.parts or []):
+            if part.text or part.function_response or part.function_call:
+                return part
+    return None
+
+
+def _mcp_text(response: Any) -> str:
+    """Texto do resultado MCP (content[].text) devolvido pelo especialista."""
+    if isinstance(response, dict):
+        content = response.get("content")
+        if isinstance(content, list):
+            return "".join(c.get("text", "") for c in content if isinstance(c, dict))
+        result = response.get("result")
+        if isinstance(result, str):
+            try:
+                return _mcp_text(json.loads(result))
+            except ValueError:
+                return result
+    return json.dumps(response, ensure_ascii=False, default=str)
+
+
+def _json_in(value: Any) -> dict[str, Any]:
+    text = value if isinstance(value, str) else _mcp_text(value)
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        return {}
+    try:
+        data = json.loads(m.group(0))
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+class DemoLlm(BaseLlm):
+    model: str = "demo"
+
+    async def generate_content_async(
+        self, llm_request: LlmRequest, stream: bool = False
+    ) -> AsyncGenerator[LlmResponse]:
+        tools = {
+            d.name
+            for t in llm_request.config.tools or []
+            for d in t.function_declarations or []
+            if d.name
+        }
+        last = _last(llm_request)
+        yield self._step(tools, last)
+
+    def _step(self, tools: set[str], last: types.Part | None) -> LlmResponse:
+        fr = last.function_response if last else None
+        text = (last.text or "") if last else ""
+        if "cluster_agent" in tools or "github_agent" in tools:  # coordenador
+            if fr and fr.name == "cluster_agent":
+                data = _json_in(fr.response)
+                if "pods" not in data:
+                    result = _mcp_text(fr.response)
+                    if "rejected" in result or "Error" in result:
+                        return _text(f"Não executei nada: `{result[:160]}`")
+                    return _text(
+                        "Feito. Disparei o rollout restart do **nerd-watch-worker** "
+                        "e registrei na auditoria."
+                    )
+                return _call(
+                    A2UI_TOOL_NAME,
+                    "O cluster está saudável no geral, mas o **nerd-watch-worker** está em "
+                    "CrashLoopBackOff (7 reinícios). Montei o painel abaixo:",
+                    a2ui_payload=cluster_ui(data),
+                )
+            if fr and fr.name == "github_agent":
+                return _call(
+                    A2UI_TOOL_NAME,
+                    "Achei 4 PRs abertos. Três estão com CI verde e prontos para revisão:",
+                    a2ui_payload=prs_ui(_json_in(fr.response)),
+                )
+            if text.startswith(ACTION_PREFIX):
+                action = _json_in(text)
+                if action.get("name") == "restart_deployment":
+                    ctx = action.get("context", {})
+                    return _call(
+                        "cluster_agent",
+                        request=f"reinicie o deployment {ctx.get('namespace')}/{ctx.get('name')}",
+                    )
+                if action.get("name") == "refresh_cluster":
+                    return _call("cluster_agent", request="liste os pods")
+                return _text(f"Recebi a ação `{action.get('name')}`.")
+            low = text.lower()
+            if "pr" in low.split() or "prs" in low:
+                return _call("github_agent", request="PRs abertos esperando o juninmd")
+            if "cluster" in low or "pod" in low:
+                return _call("cluster_agent", request="liste os pods e a saúde do nó")
+            return _text(
+                "Posso olhar o **cluster**, os **PRs** dos seus repositórios, as notícias do "
+                "fast-news e as ofertas do radar. O que você quer ver?"
+            )
+        # especialistas
+        if fr:
+            return _text(_mcp_text(fr.response))
+        if "cluster_restart_deployment" in tools and "reinicie" in text:
+            return _call(
+                "cluster_restart_deployment", namespace="nerd-watch", name="nerd-watch-worker"
+            )
+        if "cluster_pods_list" in tools:
+            return _call("cluster_pods_list")
+        if "github_list_pull_requests" in tools:
+            return _call("github_list_pull_requests", owner="juninmd")
+        return _text("{}")
+
+
+def main() -> None:
+    data = Path(tempfile.mkdtemp(prefix="megabrain-demo-"))
+    registry = data / "mcp.yaml"
+    registry.write_text(
+        f"""
+servers:
+  - name: github
+    kind: github
+    description: Repositórios, PRs, issues e Actions do juninmd
+    transport: stdio
+    command: {sys.executable}
+    args: ["{HERE / "demo_mcp.py"}", "github"]
+  - name: cluster
+    kind: cluster
+    description: Cluster K3s (somente leitura, escrita com aprovação)
+    transport: stdio
+    command: {sys.executable}
+    args: ["{HERE / "demo_mcp.py"}", "cluster"]
+    mode: confirm_writes
+  - name: fast_news
+    kind: project
+    description: Notícias e tendências do fast-news
+    transport: stdio
+    command: {sys.executable}
+    args: ["{HERE / "demo_mcp.py"}", "news"]
+  - name: radar_ofertas
+    kind: project
+    description: Ofertas e temporadas do radar-ofertas
+    transport: stdio
+    command: {sys.executable}
+    args: ["{HERE / "demo_mcp.py"}", "deals"]
+""",
+        encoding="utf-8",
+    )
+    settings = Settings(
+        _env_file=None,
+        litellm_api_key=SecretStr("demo"),
+        mcp_servers_file=registry,
+        audit_dir=data / "audit",
+        kill_file=data / "KILL",
+        session_db_url=f"sqlite+aiosqlite:///{data / 'sessions.db'}",
+        webui_dir=ROOT / "web" / "dist",
+    )
+    app = build_app(settings, {}, model=DemoLlm())
+    api = create_server(settings, app, web=False, verifier=AnyVerifier())
+    uvicorn.run(api, host="127.0.0.1", port=8080, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

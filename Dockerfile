@@ -1,33 +1,52 @@
-# megabrain — runtime Bun com kubectl + gh (tools do agente)
-FROM oven/bun:1.3-debian
+# syntax=docker/dockerfile:1.7
+# megabrain — Google ADK + LiteLLM + MCP
 
-# Ferramentas de ops usadas pelos tools (kubectl, gh, git, gitleaks)
-# gh via apt (repo assina OK); kubectl via binario direto (o apt repo do k8s usa
-# assinatura OpenPGP v3 que o Debian trixie rejeita por politica desde 2026-02-01).
-RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl gnupg git \
- && install -m 0755 -d /etc/apt/keyrings \
- && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      -o /etc/apt/keyrings/githubcli.gpg \
- && echo "deb [signed-by=/etc/apt/keyrings/githubcli.gpg] https://cli.github.com/packages stable main" \
-      > /etc/apt/sources.list.d/github-cli.list \
- && apt-get update && apt-get install -y --no-install-recommends gh \
- && KUBECTL_VER=v1.34.0 \
- && curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VER}/bin/linux/amd64/kubectl" -o /usr/local/bin/kubectl \
- && chmod +x /usr/local/bin/kubectl \
- && GITLEAKS_VER=8.30.1 \
- && curl -fsSL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VER}/gitleaks_${GITLEAKS_VER}_linux_x64.tar.gz" -o /tmp/gitleaks.tar.gz \
- && tar -xzf /tmp/gitleaks.tar.gz -C /usr/local/bin/ gitleaks \
- && chmod +x /usr/local/bin/gitleaks \
- && rm -f /tmp/gitleaks.tar.gz \
- && rm -rf /var/lib/apt/lists/*
+# UI web (React + A2UI), build estático servido pelo próprio megabrain.
+FROM node:24-trixie-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY web ./
+RUN npm run build
 
+FROM python:3.13-slim-trixie AS build
+ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
+RUN pip install --no-cache-dir uv==0.11.32
 WORKDIR /app
-COPY package.json bun.lock* ./
-RUN bun install --frozen-lockfile --production || bun install --production
-COPY . .
+COPY pyproject.toml uv.lock README.md ./
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
+COPY src ./src
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
 
-# Roda como nao-root
-USER bun
-ENV NODE_ENV=production
-CMD ["bun", "run", "src/index.ts"]
+# kubernetes-mcp-server (binário Go estático), conferido por sha256.
+FROM debian:trixie-slim AS kmcp
+ARG TARGETARCH
+ARG KMCP_VERSION=v0.2.0
+ARG KMCP_SHA256_amd64=cac9b4475bc94d2ba40041b9c1fc828459ad8bbc77c8b1d3804f4ed6a3ef2e61
+ARG KMCP_SHA256_arm64=72b1c54c4781d291451daac7bde86b1aa3a1a6754563f4e0531e875c593f3705
+ADD --chmod=755 https://github.com/containers/kubernetes-mcp-server/releases/download/${KMCP_VERSION}/kubernetes-mcp-server-linux-${TARGETARCH} /kubernetes-mcp-server
+RUN set -eu; \
+    case "${TARGETARCH}" in amd64) sum="${KMCP_SHA256_amd64}";; arm64) sum="${KMCP_SHA256_arm64}";; *) echo "arch sem checksum"; exit 1;; esac; \
+    echo "${sum}  /kubernetes-mcp-server" | sha256sum -c -
+
+FROM python:3.13-slim-trixie AS runtime
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin megabrain
+WORKDIR /app
+COPY --from=build /app/.venv /app/.venv
+COPY --from=kmcp /kubernetes-mcp-server /usr/local/bin/kubernetes-mcp-server
+COPY config ./config
+COPY --from=web /web/dist ./web/dist
+RUN mkdir -p /app/data && chown megabrain:megabrain /app/data
+ENV PATH="/app/.venv/bin:${PATH}" \
+    PYTHONUNBUFFERED=1 \
+    MCP_SERVERS_FILE=/app/config/mcp_servers.yaml \
+    KUBERNETES_MCP_CONFIG=/app/config/kubernetes-mcp.toml \
+    AUDIT_DIR=/app/data/audit \
+    KILL_FILE=/app/data/KILL \
+    SESSION_DB_URL=sqlite+aiosqlite:////app/data/sessions.db \
+    WEBUI_DIR=/app/web/dist
+USER 10001
+EXPOSE 8080
+HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)"
+ENTRYPOINT ["megabrain"]
+CMD ["serve", "--web"]

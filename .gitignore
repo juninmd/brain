@@ -1,7 +1,13 @@
-node_modules/
 .env
-*.log
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 data/
-audit/*.jsonl
 KILL
-*_results.txt
+*.log
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo

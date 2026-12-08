@@ -1,0 +1,67 @@
+[project]
+name = "megabrain"
+version = "2.0.0"
+description = "Agente central do Antonio: Google ADK + LiteLLM do cluster, integrado via MCP ao GitHub, ao cluster Kubernetes e aos projetos."
+readme = "README.md"
+requires-python = ">=3.13"
+license = "MIT"
+dependencies = [
+  "google-adk[mcp]==2.16.0",
+  # mesma faixa que o extra `extensions` do ADK exige; só precisamos do LiteLLM.
+  "litellm>=1.106.2,<1.106.3",
+  "pydantic-settings>=2.12,<3",
+  "sqlalchemy[asyncio]>=2.0.44,<3",
+  "httpx>=0.28,<1",
+  "pyyaml>=6.0.2,<7",
+  "a2ui-adk==0.4.0",
+]
+
+[project.scripts]
+megabrain = "megabrain.__main__:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=9,<10",
+  "pytest-asyncio>=1.3,<2",
+  "ruff>=0.14",
+  "mypy>=1.19",
+  "types-pyyaml",
+  "pip-audit>=2.9",
+  "respx>=0.22",
+]
+
+[tool.uv]
+# litellm 1.106 fixa filelock<4, mas só usa filelock na CLI do proxy (não usada aqui).
+# Forçamos a versão corrigida (CVEs em filelock<4.3).
+override-dependencies = ["filelock>=4.3.0"]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/megabrain"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "ASYNC", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "RUF012"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+mypy_path = "src"
+packages = ["megabrain"]
+ignore_missing_imports = true
