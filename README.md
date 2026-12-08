@@ -230,6 +230,10 @@ vêm configurados com os servidores MCP oficiais, em somente leitura dupla (serv
 modo read-only + identidade só leitura na nuvem). Ligam quando a credencial existe no
 Secret. Passo a passo em [docs/cloud-mcp.md](docs/cloud-mcp.md).
 
+**Observabilidade e DevOps**: Grafana, Argo CD, Datadog, Sentry, PagerDuty, Azion,
+GitLab e Confluence/Jira também vêm configurados com os servidores oficiais, somente
+leitura, ligando pela credencial. Ver [docs/devops-mcp.md](docs/devops-mcp.md).
+
 ## Desenvolvimento
 
 ```bash

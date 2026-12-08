@@ -2,18 +2,22 @@
 #
 # Campos:
 #   name         identificador (vira o nome do sub-agente / prefixo das tools)
-#   kind         github | cluster | project | cloud
+#   kind         github | cluster | project | cloud | ops | scm | docs
 #   description  o que o servidor sabe fazer (o agente usa isso para rotear)
 #   transport    http (Streamable HTTP) | stdio
 #   url          endpoint HTTP; aceita ${VAR} e ${VAR:-default}
 #   command/args comando do servidor stdio
-#   auth         none | github_token | github_identity | gcp_service_account
+#   auth         none | github_token | github_identity | gcp_service_account | env_headers
 #                  github_token    -> Authorization: Bearer $GITHUB_TOKEN (só para o GitHub)
 #                  github_identity -> Authorization: Bearer $MCP_GITHUB_IDENTITY_TOKEN
 #                                     (token SEM permissões de repo; o servidor valida
 #                                     em GET https://api.github.com/user + allowlist de login)
 #                  gcp_service_account -> access token (1h, renovado) da service account em
 #                                     $GCP_SERVICE_ACCOUNT_JSON; só para https://*.googleapis.com
+#                  env_headers      -> cabeçalhos de `secret_headers`, montados com ${VAR}
+#                                     do Secret só na hora de conectar (chaves de API)
+#   secret_headers  (env_headers) cabeçalho -> template, ex.: "Bearer ${GITLAB_TOKEN}"
+#   read_only_tools tools que o servidor não anota mas são leitura; lista explícita
 #   headers      cabeçalhos extras
 #   mode         read_only (padrão: só tools com readOnlyHint=true são expostas)
 #                confirm_writes (tudo exposto, escrita exige aprovação humana)
@@ -178,3 +182,140 @@ servers:
     auth: gcp_service_account
     mode: read_only
     enabled: ${GCP_SERVICE_ACCOUNT_JSON}
+
+  # ------------------------------------------------------------ observabilidade e incidentes
+  # Servidores oficiais. Cada um liga quando a credencial existe e é somente leitura em
+  # duas camadas (servidor/escopo do token + filtro fail-closed). Ver docs/devops-mcp.md.
+
+  - name: grafana
+    kind: ops
+    description: >-
+      Grafana (oficial, somente leitura): dashboards, consultas PromQL no Prometheus, LogQL
+      no Loki, traces no Tempo, alertas, incidentes e on-call do Grafana.
+    transport: stdio
+    command: mcp-grafana
+    args: ["--disable-write"]
+    env_passthrough: [GRAFANA_URL, GRAFANA_SERVICE_ACCOUNT_TOKEN, GRAFANA_ORG_ID, HTTPS_PROXY, NO_PROXY]
+    mode: read_only
+    enabled: ${GRAFANA_SERVICE_ACCOUNT_TOKEN}
+
+  - name: argocd
+    kind: ops
+    description: >-
+      Argo CD do cluster (somente leitura): Applications, status de sync e saúde, drift,
+      árvore de recursos, eventos e logs dos workloads gerenciados.
+    transport: stdio
+    command: argocd-mcp
+    args: ["stdio"]
+    env:
+      MCP_READ_ONLY: "true"
+      ARGOCD_BASE_URL: http://argocd-server.argocd.svc.cluster.local
+    env_passthrough: [ARGOCD_API_TOKEN]
+    # argocd-mcp não anota as tools; com MCP_READ_ONLY=true ele só registra leitura e,
+    # por garantia, só estas passam (sync, delete e actions ficam de fora).
+    read_only_tools:
+      - list_applications
+      - list_clusters
+      - get_application
+      - get_appproject
+      - get_application_resource_tree
+      - get_application_managed_resources
+      - get_application_workload_logs
+      - get_application_events
+      - get_resource_events
+      - get_resources
+    mode: read_only
+    enabled: ${ARGOCD_API_TOKEN}
+
+  - name: datadog
+    kind: ops
+    description: >-
+      Datadog (oficial, somente leitura): métricas, logs, traces/APM, monitores, incidentes,
+      dashboards, hosts e serviços.
+    transport: http
+    url: ${DATADOG_MCP_URL:-https://mcp.datadoghq.com/v1/mcp}
+    auth: env_headers
+    secret_headers:
+      DD-API-KEY: ${DATADOG_API_KEY}
+      DD-APPLICATION-KEY: ${DATADOG_APP_KEY}
+    mode: read_only
+    enabled: ${DATADOG_APP_KEY}
+
+  - name: sentry
+    kind: ops
+    description: >-
+      Sentry (oficial, somente leitura): issues, erros, stack traces, eventos, traces,
+      releases e alertas dos projetos.
+    transport: stdio
+    command: sentry-mcp
+    env:
+      SENTRY_CLI_NO_TELEMETRY: "1"
+      SENTRY_CLI_NO_UPDATE_CHECK: "1"
+    env_passthrough: [SENTRY_AUTH_TOKEN, SENTRY_HOST, HOME, HTTPS_PROXY, NO_PROXY]
+    mode: read_only
+    enabled: ${SENTRY_AUTH_TOKEN}
+
+  - name: pagerduty
+    kind: ops
+    description: >-
+      PagerDuty (oficial, somente leitura): incidentes, quem está de plantão, escalas,
+      serviços, políticas de escalonamento e métricas de incidentes.
+    transport: stdio
+    # Sem --enable-write-tools: o servidor só registra tools de leitura.
+    command: pagerduty-mcp
+    env_passthrough: [PAGERDUTY_USER_API_KEY, PAGERDUTY_API_HOST, HTTPS_PROXY, NO_PROXY]
+    mode: read_only
+    enabled: ${PAGERDUTY_USER_API_KEY}
+
+  - name: azion_observe
+    kind: ops
+    description: >-
+      Azion Observe (oficial): métricas, eventos e logs da edge da Azion (somente as tools
+      de leitura).
+    transport: http
+    url: https://observe-mcp.azion.com/mcp
+    auth: env_headers
+    secret_headers:
+      Authorization: Token ${AZION_TOKEN}
+    mode: read_only
+    enabled: ${AZION_TOKEN}
+
+  # ------------------------------------------------------------ código e conhecimento
+  - name: gitlab
+    kind: scm
+    description: >-
+      GitLab (oficial, somente leitura): projetos, merge requests, issues, pipelines CI,
+      repositório, wikis e alertas de segurança.
+    transport: http
+    url: ${GITLAB_MCP_URL:-https://gitlab.com/api/v4/mcp}
+    auth: env_headers
+    secret_headers:
+      Authorization: Bearer ${GITLAB_TOKEN}
+    mode: read_only
+    enabled: ${GITLAB_TOKEN}
+
+  - name: atlassian
+    kind: docs
+    description: >-
+      Atlassian (oficial, somente leitura): páginas e espaços do Confluence, issues e
+      projetos do Jira, e busca no Rovo.
+    transport: http
+    url: https://mcp.atlassian.com/v2/mcp
+    auth: env_headers
+    secret_headers:
+      # base64 de "email:api_token" (token com escopos só de leitura)
+      Authorization: Basic ${ATLASSIAN_BASIC_AUTH}
+    mode: read_only
+    enabled: ${ATLASSIAN_BASIC_AUTH}
+
+  - name: azion_docs
+    kind: docs
+    description: >-
+      Documentação oficial da Azion: produtos, API, CLI, Terraform e exemplos de código.
+    transport: http
+    url: https://docs-mcp.azion.com/mcp
+    auth: env_headers
+    secret_headers:
+      Authorization: Token ${AZION_TOKEN}
+    mode: read_only
+    enabled: ${AZION_TOKEN}

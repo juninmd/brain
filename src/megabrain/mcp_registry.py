@@ -49,6 +49,9 @@ class Auth(StrEnum):
     GITHUB_IDENTITY = "github_identity"
     # Segredo próprio do servidor, cadastrado pela tela e guardado cifrado (mcp_store).
     SECRET = "secret"  # noqa: S105 - nome do modo, não é segredo
+    # Cabeçalhos montados com variáveis de ambiente (chaves de API: Datadog, GitLab,
+    # Atlassian, Azion...). Templates em `secret_headers`; valores só no Secret.
+    ENV_HEADERS = "env_headers"
     # Google Cloud: access token OAuth (1h) emitido a partir da service account em
     # GCP_SERVICE_ACCOUNT_JSON e renovado sozinho (ver cloud_auth.py).
     GCP_SERVICE_ACCOUNT = "gcp_service_account"
@@ -59,6 +62,9 @@ class Kind(StrEnum):
     CLUSTER = "cluster"
     PROJECT = "project"
     CLOUD = "cloud"
+    OPS = "ops"  # observabilidade, incidentes, deploy (Grafana, Datadog, Sentry, ArgoCD...)
+    SCM = "scm"  # código fora do GitHub (GitLab)
+    DOCS = "docs"  # conhecimento e tickets (Confluence, Jira, docs de fornecedor)
 
 
 class RegistryError(ValueError):
@@ -91,6 +97,11 @@ class ServerSpec:
     env_passthrough: tuple[str, ...] = ()
     # (stdio) variáveis FIXAS e não secretas para o subprocesso (ex.: READ_OPERATIONS_ONLY).
     env: Mapping[str, str] = field(default_factory=dict)
+    # auth=env_headers: cabeçalho -> template com ${VAR} (expandido só ao conectar).
+    secret_headers: Mapping[str, str] = field(default_factory=dict)
+    # Tools que o servidor NÃO anota mas que são leitura (ex.: argocd-mcp em
+    # MCP_READ_ONLY=true). Lista explícita e versionada: nada de "confia em tudo".
+    read_only_tools: frozenset[str] = frozenset()
     headers: Mapping[str, str] = field(default_factory=dict)
     enabled: bool = True
     # "gitops" (config/mcp_servers.yaml) ou "ui" (tela de configurações).
@@ -133,6 +144,16 @@ def _parse_server(raw: Mapping[str, Any], env: Mapping[str, str]) -> ServerSpec:
     if transport == "stdio" and not s("command"):
         raise RegistryError(f"{name}: stdio exige command")
 
+    secret_headers = {str(k): str(v) for k, v in (raw.get("secret_headers") or {}).items()}
+    if auth is Auth.ENV_HEADERS:
+        if not secret_headers or transport != "http":
+            raise RegistryError(f"{name}: env_headers exige transport http e secret_headers")
+        for key, value in secret_headers.items():
+            if not re.fullmatch(r"[A-Za-z0-9-]+", key) or not _VAR.search(value):
+                raise RegistryError(f"{name}: secret_headers.{key} precisa referenciar ${{VAR}}")
+    elif secret_headers:
+        raise RegistryError(f"{name}: secret_headers só com auth env_headers")
+
     headers = {str(k): expand_env(str(v), env) for k, v in (raw.get("headers") or {}).items()}
     if any(k.lower() == "authorization" for k in headers):
         raise RegistryError(f"{name}: não coloque Authorization no YAML; use `auth`")
@@ -167,6 +188,8 @@ def _parse_server(raw: Mapping[str, Any], env: Mapping[str, str]) -> ServerSpec:
         args=tuple(expand_env(str(a), env) for a in raw.get("args") or []),
         env_passthrough=tuple(str(v) for v in raw.get("env_passthrough") or []),
         env=static_env,
+        secret_headers=secret_headers,
+        read_only_tools=frozenset(str(t) for t in raw.get("read_only_tools") or []),
         headers=headers,
         enabled=enabled,
     )
@@ -202,6 +225,21 @@ def _read_only_filter(tool: BaseTool, readonly_context: ReadonlyContext | None =
     return is_read_only_tool(tool)
 
 
+def _raw_name(tool: BaseTool) -> str:
+    raw = getattr(tool, "raw_mcp_tool", None)
+    return str(getattr(raw, "name", "") or tool.name)
+
+
+def _make_filter(spec: ServerSpec) -> Any:
+    if not spec.read_only_tools:
+        return _read_only_filter
+
+    def _filter(tool: BaseTool, readonly_context: ReadonlyContext | None = None) -> bool:
+        return is_read_only_tool(tool) or _raw_name(tool) in spec.read_only_tools
+
+    return _filter
+
+
 def _auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str]:
     if spec.auth is Auth.GITHUB_TOKEN:
         token = settings.github_token.get_secret_value()
@@ -214,6 +252,18 @@ def _auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str]:
             return {"Authorization": f"Bearer {gcp_token_provider(settings).token()}"}
         except CloudAuthError as e:
             raise RegistryError(f"{spec.name}: {e}") from e
+    elif spec.auth is Auth.ENV_HEADERS:
+        out: dict[str, str] = {}
+        for key, template in spec.secret_headers.items():
+            names = [m.group(1) for m in _VAR.finditer(template)]
+            missing = [n for n in names if not os.environ.get(n)]
+            if missing:
+                raise RegistryError(f"{spec.name}: variável não configurada: {', '.join(missing)}")
+            value = expand_env(template, os.environ).strip()
+            if "\n" in value or "\r" in value:
+                raise RegistryError(f"{spec.name}: valor inválido no cabeçalho {key}")
+            out[key] = value
+        return out
     elif spec.auth is Auth.SECRET:
         value = spec.secret.get_secret_value() if spec.secret else ""
         if not value:
@@ -276,23 +326,31 @@ def build_toolset(spec: ServerSpec, settings: Settings) -> McpToolset:
     if spec.mode is Mode.READ_ONLY:
         return McpToolset(
             connection_params=connection,
-            tool_filter=_read_only_filter,
+            tool_filter=_make_filter(spec),
             tool_name_prefix=spec.name,
             header_provider=header_provider,
         )
 
-    return _ConfirmWritesToolset(
+    toolset = _ConfirmWritesToolset(
         connection_params=connection, tool_name_prefix=spec.name, header_provider=header_provider
     )
+    toolset.trusted_reads = spec.read_only_tools
+    return toolset
 
 
 class _ConfirmWritesToolset(McpToolset):
     """Expõe todas as tools; as que não são read-only pedem confirmação humana."""
 
+    trusted_reads: frozenset[str] = frozenset()
+
     async def get_tools(self, readonly_context: ReadonlyContext | None = None) -> list[BaseTool]:
         tools: list[BaseTool] = await super().get_tools(readonly_context)
         for tool in tools:
-            if isinstance(tool, McpTool) and not is_read_only_tool(tool):
+            if (
+                isinstance(tool, McpTool)
+                and not is_read_only_tool(tool)
+                and _raw_name(tool) not in self.trusted_reads
+            ):
                 # O McpToolset só aceita um require_confirmation para todas as tools;
                 # aqui ligamos a confirmação apenas nas que não são read-only.
                 tool._require_confirmation = True

@@ -5,6 +5,10 @@ import {
   Boxes,
   Check,
   ChevronRight,
+  Cloud,
+  Activity as ActivityIcon,
+  GitBranch,
+  Library,
   CircleStop,
   Cpu,
   GitPullRequest,
@@ -65,6 +69,10 @@ const SUGGESTIONS = [
 function kindIcon(kind: Integration['kind'], name: string) {
   if (kind === 'github') return Github;
   if (kind === 'cluster') return Boxes;
+  if (kind === 'cloud') return Cloud;
+  if (kind === 'ops') return ActivityIcon;
+  if (kind === 'scm') return GitBranch;
+  if (kind === 'docs') return Library;
   if (name.includes('news')) return Newspaper;
   if (name.includes('radar') || name.includes('oferta')) return Radar;
   return Cpu;
