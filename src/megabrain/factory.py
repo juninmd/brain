@@ -22,6 +22,7 @@ from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
 from megabrain.mcp_registry import Kind, Mode, ServerSpec, build_toolset, enabled_specs
 from megabrain.memory import Embedder, MegabrainMemoryService
 from megabrain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
+from megabrain.skills import SKILLS_INSTRUCTION, make_skill_toolset
 from megabrain.users import UserDirectory
 
 APP_NAME = "megabrain"
@@ -173,6 +174,10 @@ def build_app(
     if knowledge is not None:
         tools += knowledge_tools(knowledge)
         instruction += KNOWLEDGE_INSTRUCTION
+    skill_toolset = make_skill_toolset(settings)
+    if skill_toolset is not None:
+        tools.append(skill_toolset)
+        instruction += SKILLS_INSTRUCTION
     directory = UserDirectory.from_settings(settings)
     full = instruction + ROOT_A2UI_INSTRUCTION
 
