@@ -18,35 +18,62 @@ from megabrain import __version__
 from megabrain.audit import tail
 from megabrain.config import Settings
 from megabrain.github_auth import GitHubAuthMiddleware, GitHubTokenVerifier
-from megabrain.guardrails import GuardrailsPlugin
 from megabrain.mcp_registry import enabled_specs
+from megabrain.runtime import AppRuntime
+from megabrain.settings_api import make_settings_router
 
 log = logging.getLogger("megabrain.server")
 PUBLIC_PATHS = ("/healthz",)
 
 
 class SingleAppLoader(BaseAgentLoader):
-    """Expõe só o megabrain (não varre diretórios atrás de agentes)."""
+    """Expõe só o megabrain (não varre diretórios atrás de agentes).
 
-    def __init__(self, app: App) -> None:
-        self._app = app
+    Devolve sempre o App atual do runtime: depois de uma recarga, o próximo Runner que o
+    ADK criar já usa os servidores MCP novos.
+    """
+
+    def __init__(self, runtime: AppRuntime) -> None:
+        self._runtime = runtime
 
     def load_agent(self, agent_name: str) -> App:
-        if agent_name != self._app.name:
+        app = self._runtime.app
+        if agent_name != app.name:
             raise ValueError(f"agente desconhecido: {agent_name}")
-        return self._app
+        return app
 
     def list_agents(self) -> list[str]:
-        return [self._app.name]
+        return [self._runtime.app.name]
+
+
+def _adk_server(api: FastAPI) -> Any | None:
+    """Acha o ApiServer do ADK (dono do cache de Runners) pelas closures das rotas.
+
+    O ADK 2.16 não expõe o servidor, mas guarda `runners_to_clean`: um nome posto ali faz
+    o próximo pedido fechar o Runner antigo (e seus MCPs) e criar um novo.
+    """
+    for route in api.routes:
+        endpoint = getattr(route, "endpoint", None)
+        for cell in getattr(endpoint, "__closure__", None) or ():
+            try:
+                obj = cell.cell_contents
+            except ValueError:
+                continue
+            if isinstance(getattr(obj, "runners_to_clean", None), set) and hasattr(
+                obj, "runner_dict"
+            ):
+                return obj
+    return None
 
 
 def create_server(
     settings: Settings,
-    app: App,
+    app: App | AppRuntime,
     *,
     web: bool,
     verifier: GitHubTokenVerifier | None = None,
 ) -> FastAPI:
+    runtime = app if isinstance(app, AppRuntime) else AppRuntime(settings, app=app)
     data_dir = settings.audit_dir.parent
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -56,7 +83,8 @@ def create_server(
         if settings.telegram_bot_token.get_secret_value() and settings.telegram_chat_id:
             from megabrain.telegram import TelegramBridge
 
-            bridge = TelegramBridge(settings, app)
+            bridge = TelegramBridge(settings, runtime.app)
+            runtime.on_reload(bridge.swap_app)
             task = asyncio.create_task(bridge.run_forever(), name="telegram")
             log.info("ponte Telegram ligada")
         try:
@@ -69,7 +97,7 @@ def create_server(
 
     api = get_fast_api_app(
         agents_dir=str(data_dir),
-        agent_loader=SingleAppLoader(app),
+        agent_loader=SingleAppLoader(runtime),
         session_service_uri=settings.session_db_url,
         web=web,
         allow_origins=None,
@@ -82,14 +110,24 @@ def create_server(
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    guard = next((p for p in app.plugins if isinstance(p, GuardrailsPlugin)), None)
-    specs = enabled_specs(settings)
+    guard = runtime.guardrails
+    adk_server = _adk_server(api)
+    if adk_server is None:
+        log.warning("cache de Runners do ADK não encontrado: mudanças de MCP pedem restart")
+
+    def reload() -> None:
+        runtime.reload()
+        if adk_server is not None:
+            adk_server.runners_to_clean.add(runtime.app.name)
+
+    api.include_router(make_settings_router(settings, guard.audit, reload))
 
     @api.get("/api/overview", include_in_schema=False)
     async def overview(request: Request) -> dict[str, Any]:
         """Painel da UI web: integrações, orçamento, kill switch e auditoria recente."""
+        specs = enabled_specs(settings)
         return {
-            "app": app.name,
+            "app": runtime.app.name,
             "version": __version__,
             "login": getattr(request.state, "github_login", None),
             "model": settings.megabrain_model,
@@ -104,11 +142,8 @@ def create_server(
                 }
                 for s in specs
             ],
-            "budget": {
-                "used": guard.budget.used if guard else 0,
-                "cap": settings.daily_llm_call_cap,
-            },
-            "killed": guard.killed() if guard else False,
+            "budget": {"used": guard.budget.used, "cap": settings.daily_llm_call_cap},
+            "killed": guard.killed(),
             "audit": tail(settings.audit_dir / "audit.jsonl", 40),
         }
 

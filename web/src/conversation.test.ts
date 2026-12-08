@@ -61,3 +61,22 @@ describe('applyEvent', () => {
     expect(closeTurns(t)[1]).toMatchObject({role: 'agent', done: true});
   });
 });
+
+import {draftFrom, urlProblem} from './mcpApi';
+
+describe('mcpApi', () => {
+  it('avisa sobre URLs que o servidor vai recusar', () => {
+    expect(urlProblem('https://mcp.exemplo.com/mcp')).toBeNull();
+    expect(urlProblem('http://app.ns.svc.cluster.local:3000/mcp')).toBeNull();
+    expect(urlProblem('http://mcp.exemplo.com/mcp')).toMatch(/svc.cluster.local/);
+    expect(urlProblem('https://u:p@mcp.exemplo.com')).toMatch(/credenciais/);
+    expect(urlProblem('nada')).toBe('URL inválida');
+  });
+  it('nunca pré-preenche o segredo ao editar', () => {
+    const d = draftFrom({
+      name: 'evo', description: 'x', kind: 'project', transport: 'http', url: 'https://a/b',
+      mode: 'read_only', auth: 'secret', enabled: true, has_secret: true, source: 'ui',
+    });
+    expect(d.secret).toBe('');
+  });
+});

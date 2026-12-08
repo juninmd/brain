@@ -39,6 +39,29 @@ cd web && npm run dev                  # dev com hot reload (proxy para :8080)
 
 ![Aprovação humana de uma ação de escrita](docs/img/ui-aprovacao.png)
 
+### Tela de configurações: novos MCPs sem redeploy
+
+Em **Configurações** dá para conectar um servidor MCP novo (Streamable HTTP), testar a conexão
+(lista as ferramentas e mostra quais o modelo vai ver) e salvar. O agente é remontado na hora:
+o próximo pedido já tem o especialista novo, sem reiniciar o pod.
+
+![Testando a conexão com um MCP novo](docs/img/ui-config-teste.png)
+
+Regras de segurança (mais rígidas que o YAML do GitOps):
+- só quem passa na autenticação GitHub (allowlist) altera; rotas de escrita exigem o cabeçalho
+  `X-Megabrain-Request` e mesma origem (anti-CSRF, já que o login do browser é por cookie);
+- só HTTP: **stdio nunca** pela tela (seria execução de comando). URL `https://`, ou `http://` só
+  para `*.svc.cluster.local`; loopback, link-local (metadata), IP privado literal e credenciais
+  na URL são recusados;
+- auth `github_identity` (token sem acesso a repositórios), `secret` (token próprio) ou nenhuma.
+  O `GITHUB_TOKEN` nunca vai para servidores cadastrados aqui;
+- segredos cifrados com Fernet (`MCP_SECRETS_KEY`, vinda do ExternalSecret), arquivo `0600` no
+  volume; a API nunca devolve o segredo, nem cifrado. Se a chave mudar, o servidor sai do agente
+  (fail-closed) até você informar o token de novo;
+- padrão **somente leitura**; escrita só no modo com aprovação humana;
+- servidores do GitOps aparecem como somente leitura na tela; toda criação, alteração, teste e
+  remoção vai para a auditoria (`mcp_config`), sem segredos.
+
 ## Por que assim
 
 | Decisão | Motivo |

@@ -9,7 +9,9 @@ import {
   Cpu,
   GitPullRequest,
   Newspaper,
+  MessageSquare,
   Plus,
+  Settings2,
   Radar,
   ShieldAlert,
   ShieldCheck,
@@ -37,6 +39,7 @@ import {
 import {applyEvent, closeTurns, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
+import {SettingsPage} from './Settings';
 
 function Github({size = 16}: {size?: number}) {
   return (
@@ -83,6 +86,8 @@ const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '
 
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
+  const [view, setView] = useState<'chat' | 'settings'>(() => (location.hash === '#configuracoes' ? 'settings' : 'chat'));
+  const [overviewTick, setOverviewTick] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [session, setSession] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -114,7 +119,12 @@ export default function App() {
       alive = false;
       clearInterval(t);
     };
-  }, [busy]);
+  }, [busy, overviewTick]);
+
+  const go = (v: 'chat' | 'settings') => {
+    setView(v);
+    history.replaceState(null, '', v === 'settings' ? '#configuracoes' : '#');
+  };
 
   // Histórico da sessão salva, só na abertura da página (as superfícies A2UI são
   // reconstruídas a partir dos eventos).
@@ -214,7 +224,12 @@ export default function App() {
   return (
     <div className="shell">
       <div className="aurora" aria-hidden />
-      <Sidebar overview={overview} onNew={newChat} />
+      <Sidebar overview={overview} onNew={() => (newChat(), go('chat'))} view={view} onView={go} />
+      {view === 'settings' ? (
+        <main className="main settings-main">
+          <SettingsPage onChanged={() => setOverviewTick(t => t + 1)} githubIcon={Github} />
+        </main>
+      ) : (
       <main className="main">
         <header className="topbar">
           <div className={`orb small ${busy ? 'thinking' : ''}`} aria-hidden />
@@ -266,12 +281,23 @@ export default function App() {
         </form>
         <p className="fineprint">Somente leitura por padrão · escritas pedem sua aprovação · tudo auditado</p>
       </main>
+      )}
       <Activity overview={overview} />
     </div>
   );
 }
 
-function Sidebar({overview, onNew}: {overview: Overview | null; onNew: () => void}) {
+function Sidebar({
+  overview,
+  onNew,
+  view,
+  onView,
+}: {
+  overview: Overview | null;
+  onNew: () => void;
+  view: 'chat' | 'settings';
+  onView: (v: 'chat' | 'settings') => void;
+}) {
   const pct = overview ? Math.min(100, (overview.budget.used / Math.max(1, overview.budget.cap)) * 100) : 0;
   return (
     <aside className="sidebar glass">
@@ -283,6 +309,10 @@ function Sidebar({overview, onNew}: {overview: Overview | null; onNew: () => voi
         </div>
       </div>
       <button className="new-chat" onClick={onNew}><Plus size={16} /> Nova conversa</button>
+      <nav className="nav">
+        <button className={view === 'chat' ? 'on' : ''} onClick={() => onView('chat')}><MessageSquare size={16} /> Conversa</button>
+        <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
+      </nav>
 
       <section>
         <h3>Integrações MCP</h3>
@@ -458,7 +488,10 @@ const AUDIT_LABEL: Record<string, string> = {
   tool_call: 'ferramenta',
   tool_result: 'resultado',
   blocked: 'bloqueado',
+  mcp_config: 'configuração',
 };
+
+const CONFIG_ACTION: Record<string, string> = {create: 'conectou', update: 'alterou', delete: 'removeu', test: 'testou'};
 
 function Activity({overview}: {overview: Overview | null}) {
   const events = useMemo(() => (overview?.audit ?? []).slice(0, 28), [overview]);
@@ -480,6 +513,8 @@ function Activity({overview}: {overview: Overview | null}) {
                 {e.kind === 'tool_result' && `${String(e.data.tool ?? '')} ${e.data.ok ? '✓' : '✗'}`}
                 {e.kind === 'user_message' && `${String(e.data.chars ?? '?')} caracteres · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
                 {e.kind === 'blocked' && String(e.data.reason ?? '')}
+                {e.kind === 'mcp_config' &&
+                  `${String(e.data.by ?? '')} ${CONFIG_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}${e.data.ok === false ? ' ✗' : ''}`}
               </div>
             </div>
           </li>

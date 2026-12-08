@@ -37,6 +37,11 @@ class Settings(BaseSettings):
     mcp_servers_file: Path = _REPO_ROOT / "config" / "mcp_servers.yaml"
     kubernetes_mcp_config: Path = _REPO_ROOT / "config" / "kubernetes-mcp.toml"
     mcp_timeout_seconds: float = 30.0
+    # Servidores MCP cadastrados pela tela de configurações (fora do GitOps).
+    custom_mcp_file: Path = Path("./data/mcp_servers.custom.yaml")
+    # Chave Fernet que cifra os segredos desses servidores. Sem ela, a tela só aceita
+    # servidores sem segredo próprio (auth none ou github_identity).
+    mcp_secrets_key: SecretStr = SecretStr("")
 
     # --- Segurança / operação ---
     audit_dir: Path = Path("./data/audit")

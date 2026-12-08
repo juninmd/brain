@@ -24,8 +24,8 @@ from pydantic import SecretStr
 
 from megabrain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
 from megabrain.config import Settings
-from megabrain.factory import build_app
 from megabrain.github_auth import GitHubTokenVerifier
+from megabrain.runtime import AppRuntime
 from megabrain.server import create_server
 
 HERE = Path(__file__).parent
@@ -313,7 +313,55 @@ class DemoLlm(BaseLlm):
         return _text("{}")
 
 
+EVO_HOST = "evo-agent.evo-agent.svc.cluster.local"
+EVO_PORT = 8765
+
+
+def start_evo_http() -> None:
+    """MCP HTTP fictício do "evo-agent", para demonstrar a tela de configurações.
+
+    O nome DNS de cluster aponta para 127.0.0.1 só dentro deste processo de demo, assim a
+    URL passa pela mesma validação de produção (que bloqueia loopback).
+    """
+    import importlib.util
+    import socket
+    import threading
+
+    real = socket.getaddrinfo
+
+    def fake_getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
+        # anyio passa o host já codificado (bytes, idna).
+        name = host.decode() if isinstance(host, bytes) else host
+        return real("127.0.0.1" if name == EVO_HOST else host, *args, **kwargs)
+
+    socket.getaddrinfo = fake_getaddrinfo  # type: ignore[assignment]
+    # Se houver proxy de saída no ambiente, o nome "de cluster" não pode passar por ele.
+    import os
+
+    for var in ("NO_PROXY", "no_proxy"):
+        os.environ[var] = ",".join(filter(None, [os.environ.get(var, ""), EVO_HOST]))
+    sys.argv = [sys.argv[0], "evo"]
+    spec = importlib.util.spec_from_file_location("demo_evo", HERE / "demo_mcp.py")
+    if spec is None or spec.loader is None:
+        raise RuntimeError("demo_mcp.py não encontrado")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    from mcp.server.transport_security import TransportSecuritySettings
+
+    security = TransportSecuritySettings(
+        allowed_hosts=[f"{EVO_HOST}:{EVO_PORT}"], allowed_origins=[]
+    )
+    app = module.server.streamable_http_app(
+        stateless_http=True, json_response=True, transport_security=security
+    )
+    config = uvicorn.Config(app, host="127.0.0.1", port=EVO_PORT, log_level="warning")
+    threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
+
+
 def main() -> None:
+    from cryptography.fernet import Fernet
+
+    start_evo_http()
     data = Path(tempfile.mkdtemp(prefix="megabrain-demo-"))
     registry = data / "mcp.yaml"
     registry.write_text(
@@ -355,10 +403,13 @@ servers:
         kill_file=data / "KILL",
         session_db_url=f"sqlite+aiosqlite:///{data / 'sessions.db'}",
         webui_dir=ROOT / "web" / "dist",
+        custom_mcp_file=data / "mcp_servers.custom.yaml",
+        mcp_secrets_key=SecretStr(Fernet.generate_key().decode()),
     )
-    app = build_app(settings, {}, model=DemoLlm())
-    api = create_server(settings, app, web=False, verifier=AnyVerifier())
-    uvicorn.run(api, host="127.0.0.1", port=8080, log_level="warning")
+    runtime = AppRuntime(settings, {}, model=DemoLlm())
+    api = create_server(settings, runtime, web=False, verifier=AnyVerifier())
+    # loop asyncio (não uvloop): o DNS passa pelo socket.getaddrinfo do start_evo_http.
+    uvicorn.run(api, host="127.0.0.1", port=8080, log_level="warning", loop="asyncio")
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import secrets
@@ -77,15 +78,32 @@ class TelegramBridge:
         token = settings.telegram_bot_token.get_secret_value()
         self._api = f"https://api.telegram.org/bot{token}"
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10))
-        self.runner = runner or Runner(
-            app=app,
-            session_service=DatabaseSessionService(db_url=settings.session_db_url),
-            auto_create_session=True,
-        )
+        self._own_runner = runner is None
+        self._closing: set[asyncio.Task[None]] = set()
+        self.runner = runner or self._make_runner(app)
         self.user_id = f"telegram-{self.chat_id}"
         self.session_id = "telegram-main"
         self.pending: dict[str, PendingConfirmation] = {}
         self._offset = 0
+
+    def _make_runner(self, app: App) -> Runner:
+        return Runner(
+            app=app,
+            session_service=DatabaseSessionService(db_url=self.settings.session_db_url),
+            auto_create_session=True,
+        )
+
+    def swap_app(self, app: App) -> None:
+        """Chamado quando a tela de configurações remonta o App (novos MCPs)."""
+        if not isinstance(app.root_agent, BaseAgent):
+            return
+        self.app, self.root = app, app.root_agent
+        if self._own_runner:
+            old, self.runner = self.runner, self._make_runner(app)
+            with contextlib.suppress(RuntimeError):  # sem loop rodando: nada a fechar
+                task = asyncio.get_running_loop().create_task(old.close())
+                self._closing.add(task)
+                task.add_done_callback(self._closing.discard)
 
     @property
     def guardrails(self) -> GuardrailsPlugin | None:

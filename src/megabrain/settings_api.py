@@ -1,0 +1,213 @@
+"""API da tela de configurações: cadastrar, testar e remover servidores MCP.
+
+Tudo aqui já passa pela autenticação GitHub (allowlist de logins). Além disso, rotas que
+mudam estado exigem o cabeçalho `X-Megabrain-Request: 1` e, se houver `Origin`, que ele
+seja a própria origem: o login no browser é por cookie (oauth2-proxy), então isso fecha
+CSRF. Toda mudança vai para a auditoria (sem segredos).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import time
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import urlsplit
+
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import ValidationError
+
+from megabrain.audit import AuditLog
+from megabrain.config import Settings
+from megabrain.mcp_registry import (
+    Mode,
+    RegistryError,
+    ServerSpec,
+    build_toolset,
+    is_read_only_tool,
+    load_registry,
+)
+from megabrain.mcp_store import McpStore, ServerInput, StoredServer, StoreError
+
+CSRF_HEADER = "x-megabrain-request"
+TEST_TIMEOUT_SECONDS = 20.0
+
+
+def require_same_origin(request: Request) -> None:
+    if request.headers.get(CSRF_HEADER) != "1":
+        raise HTTPException(403, "cabeçalho X-Megabrain-Request ausente")
+    origin = request.headers.get("origin")
+    if origin:
+        host = request.headers.get("x-forwarded-host") or request.headers.get("host", "")
+        if urlsplit(origin).netloc != host:
+            raise HTTPException(403, "origem não permitida")
+
+
+def _login(request: Request) -> str:
+    return str(getattr(request.state, "github_login", None) or "?")
+
+
+def _gitops_public(spec: ServerSpec) -> dict[str, Any]:
+    return {
+        "name": spec.name,
+        "description": spec.description,
+        "kind": spec.kind.value,
+        "transport": spec.transport,
+        "url": spec.url if spec.transport == "http" else "",
+        "mode": spec.mode.value,
+        "auth": spec.auth.value,
+        "enabled": spec.enabled,
+        "has_secret": False,
+        "source": "gitops",
+    }
+
+
+async def probe(spec: ServerSpec, settings: Settings) -> dict[str, Any]:
+    """Conecta no servidor e lista as tools, dizendo quais o modelo veria."""
+    # confirm_writes lista todas as tools; o filtro read-only é recalculado aqui.
+    listing = ServerSpec(**{**spec.__dict__, "mode": Mode.CONFIRM_WRITES})
+    started = time.monotonic()
+    toolset = build_toolset(listing, settings.model_copy(update={"mcp_timeout_seconds": 15.0}))
+    try:
+        tools = await asyncio.wait_for(toolset.get_tools(), TEST_TIMEOUT_SECONDS)
+        out = []
+        for tool in tools:
+            ro = is_read_only_tool(tool)
+            out.append(
+                {
+                    "name": tool.name,
+                    "description": (tool.description or "")[:240],
+                    "read_only": ro,
+                    "exposed": ro or spec.mode is Mode.CONFIRM_WRITES,
+                    "needs_approval": not ro and spec.mode is Mode.CONFIRM_WRITES,
+                }
+            )
+        return {
+            "ok": True,
+            "elapsed_ms": int((time.monotonic() - started) * 1000),
+            "tools": sorted(out, key=lambda t: (not t["exposed"], t["name"])),
+        }
+    except Exception as e:  # erro de rede/protocolo vira mensagem para a UI
+        msg = str(e) or type(e).__name__
+        # O ADK repete o prefixo ao reembrulhar a exceção.
+        while msg.count("Failed to create MCP session: ") > 1:
+            msg = msg.replace("Failed to create MCP session: ", "", 1)
+        if isinstance(e, TimeoutError):
+            msg = f"sem resposta em {TEST_TIMEOUT_SECONDS:.0f}s"
+        return {"ok": False, "error": msg[:400]}
+    finally:
+        with contextlib.suppress(Exception):  # fechamento best-effort
+            await asyncio.wait_for(toolset.close(), 5)
+
+
+def make_settings_router(
+    settings: Settings,
+    audit: AuditLog,
+    reload: Callable[[], None],
+) -> APIRouter:
+    router = APIRouter(prefix="/api/mcp", include_in_schema=False)
+    store = McpStore(settings)
+
+    def gitops() -> list[ServerSpec]:
+        try:
+            return load_registry(settings.mcp_servers_file)
+        except RegistryError:
+            return []
+
+    def parse(body: dict[str, Any]) -> ServerInput:
+        try:
+            return ServerInput.model_validate(body)
+        except ValidationError as e:
+            first = e.errors()[0]
+            field = ".".join(str(p) for p in first.get("loc", ()))
+            raise HTTPException(422, f"{field}: {first.get('msg', 'inválido')}") from e
+
+    def record(action: str, request: Request, data: dict[str, Any]) -> None:
+        audit.append("mcp_config", action=action, by=_login(request), **data)
+
+    @router.get("/servers")
+    async def list_servers() -> dict[str, Any]:
+        return {
+            "secrets_enabled": store.secrets_enabled,
+            "servers": [_gitops_public(s) for s in gitops()] + [s.public() for s in store.load()],
+        }
+
+    async def save(request: Request, body: dict[str, Any], *, create: bool) -> dict[str, Any]:
+        data = parse(body)
+        try:
+            item = store.upsert(data, login=_login(request), create=create)
+        except StoreError as e:
+            raise HTTPException(409 if create else 400, str(e)) from e
+        record(
+            "create" if create else "update",
+            request,
+            {
+                "name": item.name,
+                "host": urlsplit(item.url).hostname,
+                "mode": item.mode.value,
+                "auth": item.auth,
+                "enabled": item.enabled,
+                "secret_changed": bool(data.secret and data.secret.get_secret_value()),
+            },
+        )
+        reload()
+        return item.public()
+
+    @router.post("/servers", status_code=201, dependencies=[Depends(require_same_origin)])
+    async def create(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+        return await save(request, body, create=True)
+
+    @router.put("/servers/{name}", dependencies=[Depends(require_same_origin)])
+    async def update(name: str, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+        if any(s.name == name for s in gitops()):
+            raise HTTPException(403, "servidor gerenciado pelo GitOps (config/mcp_servers.yaml)")
+        if body.get("name") != name:
+            raise HTTPException(400, "não dá para renomear; remova e cadastre de novo")
+        return await save(request, body, create=False)
+
+    @router.delete("/servers/{name}", dependencies=[Depends(require_same_origin)])
+    async def delete(name: str, request: Request) -> dict[str, Any]:
+        if any(s.name == name for s in gitops()):
+            raise HTTPException(403, "servidor gerenciado pelo GitOps (config/mcp_servers.yaml)")
+        if not store.delete(name):
+            raise HTTPException(404, "servidor não encontrado")
+        record("delete", request, {"name": name})
+        reload()
+        return {"deleted": name}
+
+    @router.post("/test", dependencies=[Depends(require_same_origin)])
+    async def test(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+        data = parse(body)
+        secret = data.secret.get_secret_value().strip() if data.secret else ""
+        current = store.get(data.name)
+        if data.auth == "secret" and not secret:
+            if not current or not current.secret_enc:
+                raise HTTPException(400, "informe o segredo para testar")
+            stored = store.to_spec(current)
+            if stored.secret is None:
+                raise HTTPException(400, "segredo salvo não decifra: informe de novo")
+            secret = stored.secret.get_secret_value()
+        base = current or StoredServer(name=data.name, description=data.description, url=data.url)
+        base = base.model_copy(
+            update={
+                "description": data.description,
+                "url": data.url,
+                "mode": data.mode,
+                "auth": data.auth,
+                "secret_header": data.secret_header,
+            }
+        )
+        try:
+            spec = store.to_spec(base, secret=secret or None)
+            result = await probe(spec, settings)
+        except RegistryError as e:
+            result = {"ok": False, "error": str(e)}
+        record(
+            "test",
+            request,
+            {"name": data.name, "host": urlsplit(data.url).hostname, "ok": result["ok"]},
+        )
+        return result
+
+    return router

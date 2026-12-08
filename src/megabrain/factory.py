@@ -93,13 +93,26 @@ def make_specialist(spec: ServerSpec, settings: Settings, model: BaseLlm | None 
     )
 
 
+def make_guardrails(settings: Settings) -> GuardrailsPlugin:
+    return GuardrailsPlugin(
+        audit=AuditLog(settings.audit_dir),
+        kill_file=settings.kill_file,
+        budget=DailyBudget(settings.daily_llm_call_cap),
+    )
+
+
 def build_app(
     settings: Settings,
     env: dict[str, str] | None = None,
     *,
     model: BaseLlm | None = None,
+    guardrails: GuardrailsPlugin | None = None,
 ) -> App:
-    """`model` substitui o LiteLLM (usado nos testes com um modelo roteirizado)."""
+    """`model` substitui o LiteLLM (usado nos testes com um modelo roteirizado).
+
+    `guardrails` permite reaproveitar o plugin (orçamento e auditoria) quando o App é
+    remontado depois de uma mudança na tela de configurações.
+    """
     specs = enabled_specs(settings, env)
     specialists: list[BaseAgent] = [make_specialist(s, settings, model) for s in specs]
     listing = "\n".join(f"- {a.name}: {a.description}" for a in specialists) or (
@@ -115,9 +128,5 @@ def build_app(
         tools=tools,
         sub_agents=specialists,
     )
-    plugin = GuardrailsPlugin(
-        audit=AuditLog(settings.audit_dir),
-        kill_file=settings.kill_file,
-        budget=DailyBudget(settings.daily_llm_call_cap),
-    )
+    plugin = guardrails or make_guardrails(settings)
     return App(name=APP_NAME, root_agent=root, plugins=[plugin])
