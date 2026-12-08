@@ -234,6 +234,16 @@ Secret. Passo a passo em [docs/cloud-mcp.md](docs/cloud-mcp.md).
 GitLab e Confluence/Jira também vêm configurados com os servidores oficiais, somente
 leitura, ligando pela credencial. Ver [docs/devops-mcp.md](docs/devops-mcp.md).
 
+**Credencial de cada usuário**: em GitHub, GitLab, Datadog, Atlassian e Azion cada
+login pode usar a própria conta, com token pessoal (cifrado) ou OAuth do MCP
+(registro dinâmico + PKCE, renovação automática). O agente passa a responder com as
+permissões de quem pergunta. O token do servidor vira um fallback opcional, decidido
+pelo admin. Ver [docs/user-credentials.md](docs/user-credentials.md).
+
+| | |
+|---|---|
+| ![OAuth](docs/img/credenciais-oauth.png) **OAuth**: conecta pelo login do provedor. | ![Token](docs/img/credenciais-token.png) **Token pessoal**: cifrado, nunca volta ao navegador. |
+
 ## Desenvolvimento
 
 ```bash

@@ -107,7 +107,8 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     KILL_FILE=/app/data/KILL \
     SESSION_DB_URL=sqlite+aiosqlite:////app/data/sessions.db \
     WEBUI_DIR=/app/web/dist \
-    CUSTOM_MCP_FILE=/app/data/mcp_servers.custom.yaml
+    CUSTOM_MCP_FILE=/app/data/mcp_servers.custom.yaml \
+    USER_CREDENTIALS_FILE=/app/data/user_credentials.json
 USER 10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)"

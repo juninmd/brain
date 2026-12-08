@@ -23,9 +23,11 @@ from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.marketplace import CatalogError, RegistryClient, load_catalog, mark_installed
 from megabrain.mcp_registry import (
+    Auth,
     Mode,
     RegistryError,
     ServerSpec,
+    _auth_headers,
     build_toolset,
     is_read_only_tool,
     load_registry,
@@ -62,15 +64,32 @@ def _gitops_public(spec: ServerSpec) -> dict[str, Any]:
         "enabled": spec.enabled,
         "has_secret": False,
         "source": "gitops",
+        "user_credentials": spec.user_creds.modes if spec.user_creds else [],
+        "user_fallback": bool(spec.user_creds and spec.user_creds.fallback),
     }
 
 
-async def probe(spec: ServerSpec, settings: Settings) -> dict[str, Any]:
-    """Conecta no servidor e lista as tools, dizendo quais o modelo veria."""
+async def probe(
+    spec: ServerSpec, settings: Settings, *, auth_headers: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """Conecta no servidor e lista as tools, dizendo quais o modelo veria.
+
+    `auth_headers` testa com uma credencial específica (a do usuário). Sem ele, servidores
+    com credencial por usuário são testados com a credencial do próprio servidor (fallback).
+    """
     # confirm_writes lista todas as tools; o filtro read-only é recalculado aqui.
     listing = ServerSpec(**{**spec.__dict__, "mode": Mode.CONFIRM_WRITES})
+    if auth_headers is None and spec.user_creds is not None:
+        try:
+            auth_headers = _auth_headers(spec, settings) if spec.auth is not Auth.NONE else {}
+        except RegistryError:
+            auth_headers = {}
     started = time.monotonic()
-    toolset = build_toolset(listing, settings.model_copy(update={"mcp_timeout_seconds": 15.0}))
+    toolset = build_toolset(
+        listing,
+        settings.model_copy(update={"mcp_timeout_seconds": 15.0}),
+        static_headers=auth_headers,
+    )
     try:
         tools = await asyncio.wait_for(toolset.get_tools(), TEST_TIMEOUT_SECONDS)
         out = []
@@ -239,6 +258,9 @@ def make_settings_router(
                 "mode": data.mode,
                 "auth": data.auth,
                 "secret_header": data.secret_header,
+                "user_credentials": data.user_credentials,
+                "user_fallback": data.user_fallback,
+                "user_scheme": data.user_scheme,
             }
         )
         try:
