@@ -1,0 +1,216 @@
+"""Ponte Telegram (long polling) para conversar com o megabrain.
+
+* Só o chat do dono (`TELEGRAM_CHAT_ID`) é atendido; o resto é ignorado e auditado.
+* `/kill` liga o kill switch, `/status` mostra integrações e orçamento, `/new` abre sessão nova.
+* Pedidos de confirmação do ADK (`adk_request_confirmation`) viram botões Aprovar/Negar.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+from dataclasses import dataclass
+from typing import Any
+
+import httpx
+from google.adk.agents import BaseAgent
+from google.adk.apps import App
+from google.adk.events import Event
+from google.adk.runners import Runner
+from google.adk.sessions import DatabaseSessionService
+from google.genai import types
+
+from megabrain.config import Settings
+from megabrain.guardrails import GuardrailsPlugin
+
+log = logging.getLogger("megabrain.telegram")
+CONFIRM = "adk_request_confirmation"
+TG_LIMIT = 4000
+
+
+def split_message(text: str, limit: int = TG_LIMIT) -> list[str]:
+    chunks: list[str] = []
+    while len(text) > limit:
+        cut = text.rfind("\n", 0, limit)
+        cut = cut if cut > limit // 2 else limit
+        chunks.append(text[:cut])
+        text = text[cut:].lstrip("\n")
+    if text:
+        chunks.append(text)
+    return chunks or ["(sem resposta)"]
+
+
+@dataclass
+class PendingConfirmation:
+    session_id: str
+    call_id: str
+    tool: str
+
+
+def confirmation_requests(event: Event) -> list[tuple[str, str, dict[str, Any]]]:
+    """(call_id, nome da tool original, args) de cada pedido de confirmação do evento."""
+    out = []
+    for fc in event.get_function_calls():
+        if fc.name == CONFIRM and fc.id:
+            original = (fc.args or {}).get("originalFunctionCall") or {}
+            out.append((fc.id, str(original.get("name", "?")), dict(original.get("args") or {})))
+    return out
+
+
+class TelegramBridge:
+    def __init__(
+        self,
+        settings: Settings,
+        app: App,
+        *,
+        client: httpx.AsyncClient | None = None,
+        runner: Runner | None = None,
+    ) -> None:
+        self.settings = settings
+        self.app = app
+        if not isinstance(app.root_agent, BaseAgent):
+            raise TypeError("root_agent do megabrain precisa ser um agente")
+        self.root: BaseAgent = app.root_agent
+        self.chat_id = settings.telegram_chat_id
+        token = settings.telegram_bot_token.get_secret_value()
+        self._api = f"https://api.telegram.org/bot{token}"
+        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10))
+        self.runner = runner or Runner(
+            app=app,
+            session_service=DatabaseSessionService(db_url=settings.session_db_url),
+            auto_create_session=True,
+        )
+        self.user_id = f"telegram-{self.chat_id}"
+        self.session_id = "telegram-main"
+        self.pending: dict[str, PendingConfirmation] = {}
+        self._offset = 0
+
+    @property
+    def guardrails(self) -> GuardrailsPlugin | None:
+        return next((p for p in self.app.plugins if isinstance(p, GuardrailsPlugin)), None)
+
+    async def _call(self, method: str, **payload: Any) -> Any:
+        resp = await self._client.post(f"{self._api}/{method}", json=payload)
+        data = resp.json()
+        if not data.get("ok"):
+            # Nunca logar a URL (contém o token do bot).
+            log.warning("telegram %s falhou: %s", method, data.get("description"))
+        return data.get("result")
+
+    async def send(self, text: str, **extra: Any) -> None:
+        for chunk in split_message(text):
+            await self._call("sendMessage", chat_id=self.chat_id, text=chunk, **extra)
+
+    async def run_forever(self) -> None:
+        while True:
+            try:
+                updates = await self._call(
+                    "getUpdates",
+                    offset=self._offset,
+                    timeout=50,
+                    allowed_updates=["message", "callback_query"],
+                )
+                for upd in updates or []:
+                    self._offset = max(self._offset, int(upd["update_id"]) + 1)
+                    await self.handle_update(upd)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("erro no loop do Telegram")
+                await asyncio.sleep(5)
+
+    async def handle_update(self, upd: dict[str, Any]) -> None:
+        if cb := upd.get("callback_query"):
+            await self._handle_callback(cb)
+            return
+        msg = upd.get("message") or {}
+        if (msg.get("chat") or {}).get("id") != self.chat_id:
+            if g := self.guardrails:
+                g.audit.append("telegram_ignored", chat=(msg.get("chat") or {}).get("id"))
+            return
+        text = (msg.get("text") or "").strip()
+        if not text:
+            return
+        if text == "/kill":
+            self.settings.kill_file.parent.mkdir(parents=True, exist_ok=True)
+            self.settings.kill_file.touch()
+            if g := self.guardrails:
+                g.audit.append("kill_switch", source="telegram")
+            await self.send("⛔ Kill switch ligado. Apague o arquivo KILL no volume para religar.")
+            return
+        if text == "/new":
+            self.session_id = f"telegram-{secrets.token_hex(4)}"
+            await self.send("🆕 Nova conversa iniciada.")
+            return
+        if text == "/status":
+            await self.send(self._status())
+            return
+        await self._run(types.Content(role="user", parts=[types.Part(text=text)]))
+
+    def _status(self) -> str:
+        names = [a.name for a in self.root.sub_agents]
+        g = self.guardrails
+        used = f"{g.budget.used}/{g.budget.cap}" if g else "?"
+        killed = "LIGADO ⛔" if g and g.killed() else "desligado"
+        return (
+            f"🧠 megabrain\nIntegrações: {', '.join(names) or 'nenhuma'}\n"
+            f"Chamadas LLM hoje: {used}\nKill switch: {killed}"
+        )
+
+    async def _handle_callback(self, cb: dict[str, Any]) -> None:
+        chat = ((cb.get("message") or {}).get("chat") or {}).get("id")
+        await self._call("answerCallbackQuery", callback_query_id=cb.get("id"))
+        if chat != self.chat_id:
+            return
+        try:
+            action, key = str(cb.get("data", "")).split(":", 1)
+        except ValueError:
+            return
+        pending = self.pending.pop(key, None)
+        if pending is None:
+            await self.send("Esse pedido de aprovação já expirou ou foi respondido.")
+            return
+        approved = action == "ok"
+        if g := self.guardrails:
+            g.audit.append("confirmation", tool=pending.tool, approved=approved, source="telegram")
+        await self.send(("✅ Aprovado: " if approved else "🚫 Negado: ") + pending.tool)
+        reply = types.Content(
+            role="user",
+            parts=[
+                types.Part(
+                    function_response=types.FunctionResponse(
+                        id=pending.call_id, name=CONFIRM, response={"confirmed": approved}
+                    )
+                )
+            ],
+        )
+        await self._run(reply, session_id=pending.session_id)
+
+    async def _run(self, content: types.Content, session_id: str | None = None) -> None:
+        sid = session_id or self.session_id
+        await self._call("sendChatAction", chat_id=self.chat_id, action="typing")
+        final: list[str] = []
+        async for event in self.runner.run_async(
+            user_id=self.user_id, session_id=sid, new_message=content
+        ):
+            for call_id, tool, args in confirmation_requests(event):
+                key = secrets.token_urlsafe(8)
+                self.pending[key] = PendingConfirmation(sid, call_id, tool)
+                preview = json.dumps(args, ensure_ascii=False)[:1500]
+                await self.send(
+                    f"⚠️ Aprovação necessária\nTool: {tool}\nArgs: {preview}",
+                    reply_markup={
+                        "inline_keyboard": [
+                            [
+                                {"text": "✅ Aprovar", "callback_data": f"ok:{key}"},
+                                {"text": "🚫 Negar", "callback_data": f"no:{key}"},
+                            ]
+                        ]
+                    },
+                )
+            if event.author == self.root.name and event.is_final_response() and event.content:
+                final.extend(p.text for p in event.content.parts or [] if p.text and not p.thought)
+        if final:
+            await self.send("\n".join(final))

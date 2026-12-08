@@ -1,8 +1,12 @@
-node_modules
 .git
+.github
+.venv
 .env
-audit
+.env.*
+!.env.example
 data
-KILL
-*.log
-test
+tests
+**/__pycache__
+.pytest_cache
+.mypy_cache
+.ruff_cache
