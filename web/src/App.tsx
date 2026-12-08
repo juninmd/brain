@@ -13,6 +13,7 @@ import {
   Plus,
   Settings2,
   Brain,
+  BookOpen,
   Radar,
   ShieldAlert,
   ShieldCheck,
@@ -42,6 +43,7 @@ import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from '.
 import {renderMd} from './markdown';
 import {SettingsPage} from './Settings';
 import {MemoryPageView} from './Memory';
+import {KnowledgePage} from './Knowledge';
 
 function Github({size = 16}: {size?: number}) {
   return (
@@ -86,9 +88,9 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'settings';
-const VIEW_OF_HASH: Record<string, View> = {'#configuracoes': 'settings', '#memoria': 'memory'};
-const HASH_OF_VIEW: Record<View, string> = {chat: '#', memory: '#memoria', settings: '#configuracoes'};
+type View = 'chat' | 'memory' | 'knowledge' | 'settings';
+const VIEW_OF_HASH: Record<string, View> = {'#configuracoes': 'settings', '#memoria': 'memory', '#conhecimento': 'knowledge'};
+const HASH_OF_VIEW: Record<View, string> = {chat: '#', memory: '#memoria', knowledge: '#conhecimento', settings: '#configuracoes'};
 
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -235,6 +237,10 @@ export default function App() {
         <main className="main settings-main">
           <SettingsPage onChanged={() => setOverviewTick(t => t + 1)} githubIcon={Github} />
         </main>
+      ) : view === 'knowledge' ? (
+        <main className="main settings-main">
+          <KnowledgePage onChanged={() => setOverviewTick(t => t + 1)} />
+        </main>
       ) : view === 'memory' ? (
         <main className="main settings-main">
           <MemoryPageView onChanged={() => setOverviewTick(t => t + 1)} />
@@ -322,6 +328,7 @@ function Sidebar({
       <nav className="nav">
         <button className={view === 'chat' ? 'on' : ''} onClick={() => onView('chat')}><MessageSquare size={16} /> Conversa</button>
         <button className={view === 'memory' ? 'on' : ''} onClick={() => onView('memory')}><Brain size={16} /> Memória</button>
+        <button className={view === 'knowledge' ? 'on' : ''} onClick={() => onView('knowledge')}><BookOpen size={16} /> Conhecimento</button>
         <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
       </nav>
 
@@ -502,6 +509,7 @@ const AUDIT_LABEL: Record<string, string> = {
   mcp_config: 'configuração',
   memory_write: 'memória',
   memory_delete: 'esqueceu',
+  knowledge_index: 'conhecimento',
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada', remember_tool: 'fato anotado pelo agente', ui: 'fato anotado por você', forget_tool: 'apagada pelo agente (aprovado)'};
@@ -530,6 +538,7 @@ function Activity({overview}: {overview: Overview | null}) {
                 {e.kind === 'blocked' && String(e.data.reason ?? '')}
                 {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
                   `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? 'apagada' : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${String(e.data.chars)} caracteres` : ''}`}
+                {e.kind === 'knowledge_index' && `reindexado por ${String(e.data.by ?? '?')} · ${String(e.data.seconds ?? '?')}s`}
                 {e.kind === 'mcp_config' &&
                   `${String(e.data.by ?? '')} ${CONFIG_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}${e.data.ok === false ? ' ✗' : ''}`}
               </div>

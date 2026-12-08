@@ -19,6 +19,7 @@ from megabrain import __version__
 from megabrain.audit import tail
 from megabrain.config import Settings
 from megabrain.github_auth import GitHubAuthMiddleware, GitHubTokenVerifier
+from megabrain.knowledge_api import make_knowledge_router
 from megabrain.mcp_registry import enabled_specs
 from megabrain.memory import memory_service_factory
 from megabrain.memory_api import make_memory_router
@@ -83,6 +84,12 @@ def create_server(
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task: asyncio.Task[Any] | None = None
+        refresh: asyncio.Task[Any] | None = None
+        indexer = runtime.indexer
+        if indexer is not None and indexer.configured and settings.knowledge_refresh_hours > 0:
+            refresh = asyncio.create_task(
+                indexer.schedule(settings.knowledge_refresh_hours), name="knowledge-refresh"
+            )
         if settings.telegram_bot_token.get_secret_value() and settings.telegram_chat_id:
             from megabrain.telegram import TelegramBridge
 
@@ -97,6 +104,12 @@ def create_server(
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
+            if refresh:
+                refresh.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await refresh
+            if runtime.knowledge is not None:
+                await runtime.knowledge.close()
             if runtime.memory_plugin is not None:
                 await runtime.memory_plugin.drain()
                 await runtime.memory_plugin.service.close()
@@ -139,6 +152,8 @@ def create_server(
     api.include_router(make_settings_router(settings, guard.audit, reload))
     if runtime.memory is not None:
         api.include_router(make_memory_router(runtime.memory, runtime.app.name))
+    if runtime.knowledge is not None and runtime.indexer is not None:
+        api.include_router(make_knowledge_router(runtime.knowledge, runtime.indexer))
 
     @api.get("/api/overview", include_in_schema=False)
     async def overview(request: Request) -> dict[str, Any]:

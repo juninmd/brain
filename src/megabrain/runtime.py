@@ -14,8 +14,9 @@ from google.adk.apps import App
 from google.adk.models.base_llm import BaseLlm
 
 from megabrain.config import Settings
-from megabrain.factory import build_app, make_guardrails, make_memory
+from megabrain.factory import build_app, make_guardrails, make_knowledge, make_memory
 from megabrain.guardrails import GuardrailsPlugin
+from megabrain.knowledge import KnowledgeIndexer, KnowledgeStore
 from megabrain.memory import MegabrainMemoryService
 from megabrain.memory_tools import MemoryPlugin
 
@@ -37,6 +38,7 @@ class AppRuntime:
         self._model = model
         self._lock = threading.Lock()
         self._listeners: list[Listener] = []
+        self.knowledge: KnowledgeStore | None = None
         if app is not None:
             self._app = app
             found = next((p for p in app.plugins if isinstance(p, GuardrailsPlugin)), None)
@@ -45,7 +47,13 @@ class AppRuntime:
         else:
             self.guardrails = make_guardrails(settings)
             self.memory_plugin = make_memory(settings, self.guardrails)
+            self.knowledge = make_knowledge(settings)
             self._app = self._build()
+        self.indexer: KnowledgeIndexer | None = (
+            KnowledgeIndexer.from_settings(settings, self.knowledge, self.guardrails.audit)
+            if self.knowledge is not None
+            else None
+        )
         self.version = 0
 
     def _build(self) -> App:
@@ -55,6 +63,7 @@ class AppRuntime:
             model=self._model,
             guardrails=self.guardrails,
             memory=self.memory_plugin,
+            knowledge=self.knowledge,
         )
 
     @property
