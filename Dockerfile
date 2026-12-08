@@ -29,16 +29,40 @@ RUN set -eu; \
     case "${TARGETARCH}" in amd64) sum="${KMCP_SHA256_amd64}";; arm64) sum="${KMCP_SHA256_arm64}";; *) echo "arch sem checksum"; exit 1;; esac; \
     echo "${sum}  /kubernetes-mcp-server" | sha256sum -c -
 
+# MCPs oficiais de nuvem (ver docs/cloud-mcp.md). Versões fixas; cada um no seu canto.
+# AWS: awslabs.aws-api-mcp-server num venv isolado (tem dependências próprias de mcp/boto).
+FROM python:3.13-slim-trixie AS awsmcp
+ARG AWS_API_MCP_VERSION=1.6.1
+RUN pip install --no-cache-dir uv==0.11.32 \
+    && uv venv /opt/aws-mcp \
+    && uv pip install --no-cache --python /opt/aws-mcp/bin/python "awslabs.aws-api-mcp-server==${AWS_API_MCP_VERSION}"
+
+# Azure: binário autocontido do Azure MCP Server (pacote npm por plataforma; o npm
+# confere o hash de integridade do registro).
+FROM node:24-trixie-slim AS azmcp
+ARG TARGETARCH
+ARG AZURE_MCP_VERSION=3.0.2
+WORKDIR /az
+RUN set -eu; \
+    case "${TARGETARCH}" in amd64) plat=linux-x64;; arm64) plat=linux-arm64;; *) echo "arch sem azmcp"; exit 1;; esac; \
+    npm install --no-save --ignore-scripts --no-audit --no-fund "@azure/mcp-${plat}@${AZURE_MCP_VERSION}"; \
+    cp -r "node_modules/@azure/mcp-${plat}/dist" /azmcp
+
 FROM python:3.13-slim-trixie AS runtime
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin megabrain
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=kmcp /kubernetes-mcp-server /usr/local/bin/kubernetes-mcp-server
+COPY --from=awsmcp /opt/aws-mcp /opt/aws-mcp
+COPY --from=azmcp /azmcp /opt/azmcp
+RUN ln -s /opt/aws-mcp/bin/awslabs.aws-api-mcp-server /usr/local/bin/aws-api-mcp-server \
+    && ln -s /opt/azmcp/azmcp /usr/local/bin/azmcp
 COPY config ./config
 COPY --from=web /web/dist ./web/dist
 RUN mkdir -p /app/data && chown megabrain:megabrain /app/data
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
     MCP_SERVERS_FILE=/app/config/mcp_servers.yaml \
     MCP_CATALOG_FILE=/app/config/mcp_catalog.yaml \
     KUBERNETES_MCP_CONFIG=/app/config/kubernetes-mcp.toml \

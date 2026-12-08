@@ -2,20 +2,23 @@
 #
 # Campos:
 #   name         identificador (vira o nome do sub-agente / prefixo das tools)
-#   kind         github | cluster | project
+#   kind         github | cluster | project | cloud
 #   description  o que o servidor sabe fazer (o agente usa isso para rotear)
 #   transport    http (Streamable HTTP) | stdio
 #   url          endpoint HTTP; aceita ${VAR} e ${VAR:-default}
 #   command/args comando do servidor stdio
-#   auth         none | github_token | github_identity
+#   auth         none | github_token | github_identity | gcp_service_account
 #                  github_token    -> Authorization: Bearer $GITHUB_TOKEN (só para o GitHub)
 #                  github_identity -> Authorization: Bearer $MCP_GITHUB_IDENTITY_TOKEN
 #                                     (token SEM permissões de repo; o servidor valida
 #                                     em GET https://api.github.com/user + allowlist de login)
+#                  gcp_service_account -> access token (1h, renovado) da service account em
+#                                     $GCP_SERVICE_ACCOUNT_JSON; só para https://*.googleapis.com
 #   headers      cabeçalhos extras
 #   mode         read_only (padrão: só tools com readOnlyHint=true são expostas)
 #                confirm_writes (tudo exposto, escrita exige aprovação humana)
-#   env_passthrough  (stdio) variáveis de ambiente repassadas ao subprocesso
+#   env_passthrough  (stdio) variáveis de ambiente repassadas ao subprocesso (credenciais)
+#   env          (stdio) configuração FIXA e não secreta do subprocesso (sem ${VAR})
 #   enabled      true/false; aceita ${VAR} (string vazia = desligado)
 
 servers:
@@ -71,3 +74,107 @@ servers:
     auth: github_identity
     mode: read_only
     enabled: ${MCP_GITHUB_IDENTITY_TOKEN}
+
+  # ------------------------------------------------------------------ nuvens públicas
+  # Servidores MCP OFICIAIS de cada provedor. Todos ligam só quando a credencial existe,
+  # e todos são somente leitura em duas camadas: o próprio servidor (modo read-only,
+  # que é o que marca as tools com readOnlyHint=true) + uma identidade de nuvem com
+  # papel só de leitura (ReadOnlyAccess / Reader / Viewer). Ver docs/cloud-mcp.md.
+
+  - name: aws
+    kind: cloud
+    description: >-
+      AWS (conta do Antonio, somente leitura): EC2, EKS, ECS, Lambda, S3, RDS, IAM,
+      CloudWatch métricas/logs/alarmes, Cost Explorer e qualquer API de leitura da AWS.
+    transport: stdio
+    # awslabs.aws-api-mcp-server (oficial da AWS), instalado num venv isolado na imagem.
+    command: aws-api-mcp-server
+    env:
+      READ_OPERATIONS_ONLY: "true"        # o servidor recusa qualquer operação que não seja leitura
+      AWS_API_MCP_TELEMETRY: "false"
+      AWS_API_MCP_SUPPRESS_DEPRECATION_WARNING: "true"
+      AWS_API_MCP_WORKING_DIR: /tmp
+    env_passthrough:
+      [AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN, AWS_REGION, HTTPS_PROXY, NO_PROXY]
+    mode: read_only
+    enabled: ${AWS_ACCESS_KEY_ID}
+
+  - name: azure
+    kind: cloud
+    description: >-
+      Azure (assinatura do Antonio, somente leitura): assinaturas, resource groups, AKS,
+      Storage, Azure Monitor (métricas, logs, activity log) e Resource Health.
+    transport: stdio
+    # Azure MCP Server (oficial da Microsoft). --read-only expõe só tools de leitura.
+    # appservice fica de fora de propósito: get-appsettings devolve app settings (segredos).
+    command: azmcp
+    args:
+      - server
+      - start
+      - --transport
+      - stdio
+      - --mode
+      - all
+      - --read-only
+      - --namespace
+      - subscription
+      - --namespace
+      - group
+      - --namespace
+      - aks
+      - --namespace
+      - monitor
+      - --namespace
+      - resourcehealth
+      - --namespace
+      - storage
+    env:
+      AZURE_TOKEN_CREDENTIALS: EnvironmentCredential
+      AZURE_MCP_COLLECT_TELEMETRY: "false"
+      DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1"
+    env_passthrough:
+      [AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET, AZURE_SUBSCRIPTION_ID, HTTPS_PROXY, NO_PROXY, HOME]
+    mode: read_only
+    enabled: ${AZURE_CLIENT_ID}
+
+  # Google Cloud: servidores MCP remotos gerenciados pelo Google (um por produto).
+  # Auth: access token da service account em GCP_SERVICE_ACCOUNT_JSON, renovado sozinho.
+  - name: gcp_gke
+    kind: cloud
+    description: >-
+      Google Cloud GKE (somente leitura): clusters, node pools, versões e operações do GKE.
+    transport: http
+    url: https://container.googleapis.com/mcp
+    auth: gcp_service_account
+    mode: read_only
+    enabled: ${GCP_SERVICE_ACCOUNT_JSON}
+
+  - name: gcp_compute
+    kind: cloud
+    description: >-
+      Google Cloud Compute Engine (somente leitura): VMs, discos, redes, firewalls e zonas.
+    transport: http
+    url: https://compute.googleapis.com/mcp
+    auth: gcp_service_account
+    mode: read_only
+    enabled: ${GCP_SERVICE_ACCOUNT_JSON}
+
+  - name: gcp_logging
+    kind: cloud
+    description: >-
+      Google Cloud Logging (somente leitura): consulta de logs de qualquer serviço do projeto.
+    transport: http
+    url: https://logging.googleapis.com/mcp
+    auth: gcp_service_account
+    mode: read_only
+    enabled: ${GCP_SERVICE_ACCOUNT_JSON}
+
+  - name: gcp_monitoring
+    kind: cloud
+    description: >-
+      Google Cloud Monitoring (somente leitura): métricas, alertas, uptime checks e incidentes.
+    transport: http
+    url: https://monitoring.googleapis.com/mcp
+    auth: gcp_service_account
+    mode: read_only
+    enabled: ${GCP_SERVICE_ACCOUNT_JSON}

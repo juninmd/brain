@@ -92,6 +92,9 @@ jobs:
       - name: Smoke test
         run: |
           docker run --rm --entrypoint kubernetes-mcp-server megabrain:ci --version
+          docker run --rm --entrypoint azmcp megabrain:ci --version
+          docker run --rm --entrypoint test megabrain:ci -x /usr/local/bin/aws-api-mcp-server
+          docker run --rm --entrypoint /opt/aws-mcp/bin/python megabrain:ci -c "import awslabs.aws_api_mcp_server"
           docker run -d --name mb -e LITELLM_API_KEY=sk-ci -p 8080:8080 megabrain:ci
           for i in $(seq 1 30); do curl -fsS localhost:8080/healthz && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/list-apps)" = "401"

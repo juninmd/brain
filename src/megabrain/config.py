@@ -48,6 +48,10 @@ class Settings(BaseSettings):
     # Chave Fernet que cifra os segredos desses servidores. Sem ela, a tela só aceita
     # servidores sem segredo próprio (auth none ou github_identity).
     mcp_secrets_key: SecretStr = SecretStr("")
+    # Google Cloud (MCP gerenciado): chave JSON de uma service account só leitura.
+    # AWS e Azure não passam por aqui: as credenciais vão direto ao subprocesso MCP
+    # via env_passthrough (ver config/mcp_servers.yaml).
+    gcp_service_account_json: SecretStr = SecretStr("")
 
     # --- Segurança / operação ---
     audit_dir: Path = Path("./data/audit")
