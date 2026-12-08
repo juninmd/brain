@@ -156,7 +156,8 @@ def make_settings_router(
                     for e in entries
                     if needle in f"{e.title} {e.description} {e.category} {e.tags}".lower()
                 ]
-        gitops_specs = gitops()
+        # Só conta como instalado o que está ligado (nuvens sem credencial aparecem para ativar).
+        gitops_specs = [s for s in gitops() if s.enabled]
         urls = {s.url.rstrip("/") for s in gitops_specs if s.url} | {
             s.url.rstrip("/") for s in store.load()
         }

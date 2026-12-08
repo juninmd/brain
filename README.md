@@ -150,7 +150,9 @@ from google.adk.a2a.agent import RemoteA2aAgent
 megabrain = RemoteA2aAgent(
     name="megabrain",
     agent_card="https://megabrain.antonio-code.duckdns.org/a2a/megabrain/.well-known/agent-card.json",
-    httpx_client=httpx.AsyncClient(headers={"Authorization": f"Bearer {token_github}"}, timeout=120),
+    httpx_client=httpx.AsyncClient(
+        headers={"Authorization": f"Bearer {token_github}"}, timeout=120
+    ),
 )
 ```
 
@@ -222,6 +224,11 @@ Definidas em [`config/mcp_servers.yaml`](config/mcp_servers.yaml). Para plugar u
 1. exponha `/mcp` (Streamable HTTP) no serviço, validando o token como em [docs/mcp-auth.md](docs/mcp-auth.md);
 2. anote as tools de leitura com `readOnlyHint: true`;
 3. adicione uma entrada `kind: project, auth: github_identity` no YAML.
+
+**Nuvens públicas**: AWS, Azure e Google Cloud (GKE, Compute, Logging, Monitoring) já
+vêm configurados com os servidores MCP oficiais, em somente leitura dupla (servidor em
+modo read-only + identidade só leitura na nuvem). Ligam quando a credencial existe no
+Secret. Passo a passo em [docs/cloud-mcp.md](docs/cloud-mcp.md).
 
 ## Desenvolvimento
 

@@ -63,6 +63,63 @@ servers:
         HTTP. Depois cadastre a URL do Service.
     tags: [cluster, busca]
 
+  # ---------------------------------------------------------------- nuvens públicas
+  # Já vêm no megabrain (config/mcp_servers.yaml) e ligam sozinhos quando a credencial
+  # só leitura existe no Secret. Ver docs/cloud-mcp.md.
+  - id: aws
+    name: aws
+    title: AWS (oficial)
+    category: nuvem
+    description: >-
+      Qualquer API de leitura da AWS: EC2, EKS, S3, RDS, Lambda, IAM, CloudWatch, custos.
+    homepage: https://awslabs.github.io/mcp/servers/aws-api-mcp-server
+    repository: https://github.com/awslabs/mcp
+    reason: liga com a credencial AWS no Secret
+    deploy:
+      kind: pypi
+      identifier: awslabs.aws-api-mcp-server
+      note: >-
+        Já incluso na imagem, com READ_OPERATIONS_ONLY=true. Crie um usuário IAM só com a
+        policy ReadOnlyAccess e grave megabrain_aws_access_key_id, megabrain_aws_secret_access_key
+        e megabrain_aws_region no sops-master-secret.
+    tags: [nuvem, oficial, somente leitura]
+
+  - id: azure
+    name: azure
+    title: Microsoft Azure (oficial)
+    category: nuvem
+    description: >-
+      Assinaturas, resource groups, AKS, Storage, Azure Monitor (métricas e logs) e Resource Health.
+    homepage: https://learn.microsoft.com/azure/developer/azure-mcp-server/
+    repository: https://github.com/microsoft/mcp
+    reason: liga com a service principal no Secret
+    deploy:
+      kind: npm
+      identifier: "@azure/mcp"
+      note: >-
+        Já incluso na imagem com --read-only. Crie uma service principal com o papel Reader
+        (az ad sp create-for-rbac --role Reader) e grave tenant, client id, client secret e
+        subscription id no sops-master-secret.
+    tags: [nuvem, oficial, somente leitura]
+
+  - id: gcp
+    name: gcp_monitoring
+    title: Google Cloud (oficial)
+    category: nuvem
+    description: >-
+      Servidores MCP gerenciados do Google: GKE, Compute Engine, Cloud Logging e Cloud Monitoring.
+    homepage: https://docs.cloud.google.com/mcp/overview
+    repository: https://github.com/google/mcp
+    reason: liga com a service account no Secret
+    deploy:
+      kind: remoto
+      identifier: https://monitoring.googleapis.com/mcp
+      note: >-
+        Já configurado no megabrain. Crie uma service account com roles/viewer,
+        roles/logging.viewer, roles/monitoring.viewer e roles/mcp.toolUser, gere a chave JSON
+        e grave megabrain_gcp_service_account_json no sops-master-secret.
+    tags: [nuvem, oficial, somente leitura]
+
   # ---------------------------------------------------------------- projetos do Antonio
   # Contrato: docs/mcp-auth.md (/mcp Streamable HTTP + identidade GitHub). Implementado em
   # fast-news e radar-ofertas; os demais precisam do endpoint no próprio repositório.

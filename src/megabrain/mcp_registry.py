@@ -10,6 +10,7 @@ Política de segurança aplicada aqui:
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from collections.abc import Mapping
@@ -32,6 +33,7 @@ from pydantic import SecretStr
 
 from megabrain.config import Settings
 
+_log = logging.getLogger(__name__)
 _VAR = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\}")
 _FALSY = {"", "0", "false", "no", "off"}
 
@@ -47,12 +49,16 @@ class Auth(StrEnum):
     GITHUB_IDENTITY = "github_identity"
     # Segredo próprio do servidor, cadastrado pela tela e guardado cifrado (mcp_store).
     SECRET = "secret"  # noqa: S105 - nome do modo, não é segredo
+    # Google Cloud: access token OAuth (1h) emitido a partir da service account em
+    # GCP_SERVICE_ACCOUNT_JSON e renovado sozinho (ver cloud_auth.py).
+    GCP_SERVICE_ACCOUNT = "gcp_service_account"
 
 
 class Kind(StrEnum):
     GITHUB = "github"
     CLUSTER = "cluster"
     PROJECT = "project"
+    CLOUD = "cloud"
 
 
 class RegistryError(ValueError):
@@ -83,6 +89,8 @@ class ServerSpec:
     command: str = ""
     args: tuple[str, ...] = ()
     env_passthrough: tuple[str, ...] = ()
+    # (stdio) variáveis FIXAS e não secretas para o subprocesso (ex.: READ_OPERATIONS_ONLY).
+    env: Mapping[str, str] = field(default_factory=dict)
     headers: Mapping[str, str] = field(default_factory=dict)
     enabled: bool = True
     # "gitops" (config/mcp_servers.yaml) ou "ui" (tela de configurações).
@@ -118,12 +126,28 @@ def _parse_server(raw: Mapping[str, Any], env: Mapping[str, str]) -> ServerSpec:
             host = re.sub(r"^http://([^/:]+).*$", r"\1", url)
             if not (host.endswith(".svc.cluster.local") or host in {"localhost", "127.0.0.1"}):
                 raise RegistryError(f"{name}: credencial exige https fora do cluster ({host})")
+    if auth is Auth.GCP_SERVICE_ACCOUNT and not re.fullmatch(
+        r"https://[a-z0-9.-]+\.googleapis\.com/.*", url
+    ):
+        raise RegistryError(f"{name}: token GCP só vai para https://*.googleapis.com")
     if transport == "stdio" and not s("command"):
         raise RegistryError(f"{name}: stdio exige command")
 
     headers = {str(k): expand_env(str(v), env) for k, v in (raw.get("headers") or {}).items()}
     if any(k.lower() == "authorization" for k in headers):
         raise RegistryError(f"{name}: não coloque Authorization no YAML; use `auth`")
+
+    # `env` é configuração literal versionada no Git: sem ${VAR}, para que nenhum segredo
+    # do processo vaze por aqui. Credenciais só via env_passthrough (nomes explícitos).
+    static_env = {str(k): str(v) for k, v in (raw.get("env") or {}).items()}
+    for key, value in static_env.items():
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", key) or "${" in value:
+            raise RegistryError(
+                f"{name}: env aceita só valores literais não secretos ({key}); "
+                "credenciais vão em env_passthrough"
+            )
+    if static_env and transport != "stdio":
+        raise RegistryError(f"{name}: env só vale para transport stdio")
 
     enabled_raw = raw.get("enabled", True)
     enabled = (
@@ -142,6 +166,7 @@ def _parse_server(raw: Mapping[str, Any], env: Mapping[str, str]) -> ServerSpec:
         command=s("command"),
         args=tuple(expand_env(str(a), env) for a in raw.get("args") or []),
         env_passthrough=tuple(str(v) for v in raw.get("env_passthrough") or []),
+        env=static_env,
         headers=headers,
         enabled=enabled,
     )
@@ -182,6 +207,13 @@ def _auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str]:
         token = settings.github_token.get_secret_value()
     elif spec.auth is Auth.GITHUB_IDENTITY:
         token = settings.mcp_github_identity_token.get_secret_value()
+    elif spec.auth is Auth.GCP_SERVICE_ACCOUNT:
+        from megabrain.cloud_auth import CloudAuthError, gcp_token_provider
+
+        try:
+            return {"Authorization": f"Bearer {gcp_token_provider(settings).token()}"}
+        except CloudAuthError as e:
+            raise RegistryError(f"{spec.name}: {e}") from e
     elif spec.auth is Auth.SECRET:
         value = spec.secret.get_secret_value() if spec.secret else ""
         if not value:
@@ -196,16 +228,35 @@ def _auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def _initial_auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str]:
+    if spec.auth is not Auth.GCP_SERVICE_ACCOUNT:
+        return _auth_headers(spec, settings)
+    # GCP: a chave precisa existir (fail-closed), mas uma falha de rede ao emitir o 1º
+    # token não pode derrubar o megabrain inteiro; o header_provider tenta de novo.
+    from megabrain.cloud_auth import CloudAuthError, gcp_token_provider
+
+    try:
+        provider = gcp_token_provider(settings)
+    except CloudAuthError as e:
+        raise RegistryError(f"{spec.name}: {e}") from e
+    try:
+        return provider.header_provider()
+    except CloudAuthError:
+        _log.warning("mcp.gcp_token_deferred", extra={"server": spec.name})
+        return {}
+
+
 def build_toolset(spec: ServerSpec, settings: Settings) -> McpToolset:
     connection: StreamableHTTPConnectionParams | StdioConnectionParams
     if spec.transport == "http":
         connection = StreamableHTTPConnectionParams(
             url=spec.url,
-            headers={**spec.headers, **_auth_headers(spec, settings)},
+            headers={**spec.headers, **_initial_auth_headers(spec, settings)},
             timeout=settings.mcp_timeout_seconds,
         )
     else:
-        child_env = {k: os.environ[k] for k in spec.env_passthrough if os.environ.get(k)}
+        child_env = {**spec.env}
+        child_env.update({k: os.environ[k] for k in spec.env_passthrough if os.environ.get(k)})
         child_env.setdefault("PATH", os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"))
         connection = StdioConnectionParams(
             server_params=StdioServerParameters(
@@ -214,14 +265,25 @@ def build_toolset(spec: ServerSpec, settings: Settings) -> McpToolset:
             timeout=settings.mcp_timeout_seconds,
         )
 
+    # Token de curta duração (GCP): o cabeçalho fixo acima vale para a 1ª conexão e o
+    # header_provider renova a cada requisição com contexto (o ADK mescla por cima).
+    header_provider = None
+    if spec.auth is Auth.GCP_SERVICE_ACCOUNT:
+        from megabrain.cloud_auth import gcp_token_provider
+
+        header_provider = gcp_token_provider(settings).header_provider
+
     if spec.mode is Mode.READ_ONLY:
         return McpToolset(
             connection_params=connection,
             tool_filter=_read_only_filter,
             tool_name_prefix=spec.name,
+            header_provider=header_provider,
         )
 
-    return _ConfirmWritesToolset(connection_params=connection, tool_name_prefix=spec.name)
+    return _ConfirmWritesToolset(
+        connection_params=connection, tool_name_prefix=spec.name, header_provider=header_provider
+    )
 
 
 class _ConfirmWritesToolset(McpToolset):
