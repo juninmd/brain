@@ -45,7 +45,7 @@ PAYLOAD = [
 async def enable_web(runner: InMemoryRunner, sid: str) -> None:
     """Simula a UI web: marca a sessão como cliente A2UI (como o state_delta do /run_sse)."""
     session = await runner.session_service.get_session(
-        app_name="megabrain", user_id="u", session_id=sid
+        app_name="megabrain", user_id="juninmd", session_id=sid
     )
     assert session is not None
     await runner.session_service.append_event(

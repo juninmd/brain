@@ -5,7 +5,7 @@ import {relativeDay} from './memoryApi';
 
 const BACKEND_LABEL: Record<string, string> = {'postgres+pgvector': 'Postgres + pgvector', sqlite: 'SQLite local'};
 
-export function KnowledgePage({onChanged}: {onChanged: () => void}) {
+export function KnowledgePage({onChanged, canReindex = true}: {onChanged: () => void; canReindex?: boolean}) {
   const [data, setData] = useState<KnowledgeOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -84,9 +84,11 @@ export function KnowledgePage({onChanged}: {onChanged: () => void}) {
             cita a fonte.
           </p>
         </div>
-        <button className="btn primary" onClick={() => void reindex()} disabled={running || !data?.configured}>
-          {running ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />} {running ? 'Indexando…' : 'Reindexar'}
-        </button>
+        {canReindex && (
+          <button className="btn primary" onClick={() => void reindex()} disabled={running || !data?.configured}>
+            {running ? <Loader2 size={16} className="spin" /> : <RefreshCw size={16} />} {running ? 'Indexando…' : 'Reindexar'}
+          </button>
+        )}
       </header>
 
       {error && <div className="banner"><CircleAlert size={16} /> {error}</div>}

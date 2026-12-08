@@ -327,22 +327,32 @@ OwnerResolver = Callable[[str], str]
 
 
 def make_owner_resolver(settings: Settings) -> OwnerResolver:
-    """Liga as identidades do Antonio (Telegram, logins GitHub) a um dono só."""
-    allowed = [s.lower() for s in settings.allowed_github_logins]
-    owner = allowed[0] if allowed else "owner"
-    telegram = f"telegram-{settings.telegram_chat_id}" if settings.telegram_chat_id else None
+    """Liga as identidades de cada usuário (web, A2A, Telegram) ao login GitHub dele."""
+    from megabrain.users import UserDirectory
+
+    directory = UserDirectory.from_settings(settings)
 
     def resolve(user_id: str) -> str:
+        login = directory.login_for(user_id)
+        if login:
+            return login
         uid = (user_id or "").strip()
-        if uid.startswith("a2a:"):  # A2A autenticado com o login GitHub do dono
-            uid = uid[4:]
-        if uid.lower() in allowed:
-            return uid.lower()
-        if telegram and uid == telegram:
-            return owner
-        return uid[:128] or owner
+        return (uid[4:] if uid.startswith("a2a:") else uid)[:128] or "owner"
 
     return resolve
+
+
+def make_namer(settings: Settings) -> Callable[[str], str]:
+    """Nome de exibição do dono (vai no texto dos episódios: "<Nome> perguntou: ...")."""
+    from megabrain.users import UserDirectory
+
+    directory = UserDirectory.from_settings(settings)
+
+    def name(owner: str) -> str:
+        user = directory.get(owner)
+        return user.name if user else owner
+
+    return name
 
 
 # --------------------------------------------------------------------------- service
@@ -355,6 +365,7 @@ class MegabrainMemoryService(BaseMemoryService):
         *,
         embedder: Embedder | None = None,
         owner: OwnerResolver | None = None,
+        namer: Callable[[str], str] | None = None,
         audit: AuditLog | None = None,
         root_author: str = "megabrain",
         dim: int = 768,
@@ -364,6 +375,7 @@ class MegabrainMemoryService(BaseMemoryService):
         self.url = url
         self.embedder = embedder
         self._owner = owner or (lambda uid: uid)
+        self._namer = namer or (lambda owner: owner)
         self.audit = audit
         self.root_author = root_author
         self.dim = dim
@@ -383,6 +395,7 @@ class MegabrainMemoryService(BaseMemoryService):
             settings.memory_db_url.get_secret_value(),
             embedder=Embedder.from_settings(settings),
             owner=make_owner_resolver(settings),
+            namer=make_namer(settings),
             audit=audit,
             root_author=root_author,
             dim=settings.memory_embedding_dim,
@@ -534,7 +547,9 @@ class MegabrainMemoryService(BaseMemoryService):
                 )
         return saved
 
-    def episodes(self, events: Iterable[Event]) -> list[tuple[str, str, datetime | None]]:
+    def episodes(
+        self, events: Iterable[Event], who: str = "Antonio"
+    ) -> list[tuple[str, str, datetime | None]]:
         """(source_id, texto, quando) de cada troca pergunta → resposta final do root."""
         out: list[tuple[str, str, datetime | None]] = []
         question: tuple[str, str, float] | None = None
@@ -547,7 +562,7 @@ class MegabrainMemoryService(BaseMemoryService):
                 if not text:
                     continue
                 if question and answer:
-                    out.append(self._episode(question, answer))
+                    out.append(self._episode(question, answer, who))
                 question, answer = (event.id, text, event.timestamp), ""
             elif (
                 question
@@ -559,16 +574,16 @@ class MegabrainMemoryService(BaseMemoryService):
                 if text:
                     answer = text
         if question and answer:
-            out.append(self._episode(question, answer))
+            out.append(self._episode(question, answer, who))
         return [e for e in out if e[1]]
 
     def _episode(
-        self, question: tuple[str, str, float], answer: str
+        self, question: tuple[str, str, float], answer: str, who: str
     ) -> tuple[str, str, datetime | None]:
         source_id, text, ts = question
         if text.startswith(UI_ACTION_PREFIX) or len(text) < MIN_QUESTION:
             return (source_id, "", None)
-        body = f"Antonio perguntou: {_clip(text, 600)}\nmegabrain respondeu: "
+        body = f"{who} perguntou: {_clip(text, 600)}\nmegabrain respondeu: "
         body += _clip(answer, MAX_ANSWER)
         when = datetime.fromtimestamp(ts, UTC) if ts else None
         return (source_id, _clip(redact(body), MAX_TEXT), when)
@@ -602,7 +617,7 @@ class MegabrainMemoryService(BaseMemoryService):
                 source_id=source_id,
                 created_at=when,
             )
-            for source_id, text, when in self.episodes(events)
+            for source_id, text, when in self.episodes(events, self._namer(owner))
         ]
         await self._insert(rows, reason="conversation")
 

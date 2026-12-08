@@ -1,21 +1,17 @@
 """Autenticação via GitHub: valida um token em GET /user e checa a allowlist de logins.
 
-Usado na API do megabrain. Os servidores MCP dos projetos implementam o mesmo contrato
-(veja docs/mcp-auth.md), então um único token "de identidade" do GitHub abre tudo e nada
-mais: ele não precisa de nenhuma permissão de repositório.
+Usado na API do megabrain (via `access.AccessMiddleware`). Os servidores MCP dos projetos
+implementam o mesmo contrato (veja docs/mcp-auth.md), então um único token "de identidade"
+do GitHub abre tudo e nada mais: ele não precisa de nenhuma permissão de repositório.
 """
 
 from __future__ import annotations
 
 import hashlib
 import time
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Callable, Iterable
 
 import httpx
-from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
-from starlette.types import ASGIApp
 
 GITHUB_USER_URL = "https://api.github.com/user"
 _OK_TTL = 300.0
@@ -70,35 +66,3 @@ class GitHubTokenVerifier:
             return None
         login = resp.json().get("login")
         return login if isinstance(login, str) else None
-
-
-def extract_token(request: Request) -> str:
-    auth = request.headers.get("authorization", "")
-    if auth.lower().startswith("bearer "):
-        return auth[7:].strip()
-    # oauth2-proxy com --pass-access-token repassa o token GitHub do login no browser.
-    return request.headers.get("x-forwarded-access-token", "").strip()
-
-
-class GitHubAuthMiddleware(BaseHTTPMiddleware):
-    def __init__(
-        self, app: ASGIApp, *, verifier: GitHubTokenVerifier, public_paths: Iterable[str]
-    ) -> None:
-        super().__init__(app)
-        self.verifier = verifier
-        self.public_paths = frozenset(public_paths)
-
-    async def dispatch(
-        self, request: Request, call_next: Callable[[Request], Awaitable[Response]]
-    ) -> Response:
-        if request.url.path in self.public_paths or request.method == "OPTIONS":
-            return await call_next(request)
-        login = await self.verifier.login_for(extract_token(request))
-        if login is None:
-            return JSONResponse(
-                {"error": "autenticação GitHub necessária"},
-                status_code=401,
-                headers={"WWW-Authenticate": 'Bearer realm="megabrain"'},
-            )
-        request.state.github_login = login
-        return await call_next(request)

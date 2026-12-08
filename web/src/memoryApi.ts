@@ -52,9 +52,9 @@ export function listMemories(opts: {q?: string; kind?: MemoryKind | ''; limit?: 
 export const addMemory = (text: string) => call<Memory>('POST', '/api/memory', {text});
 export const deleteMemory = (id: string) => call<{deleted: string}>('DELETE', `/api/memory/${encodeURIComponent(id)}`);
 
-/** Episódios chegam como "Antonio perguntou: ...\nmegabrain respondeu: ...". */
+/** Episódios chegam como "<Nome> perguntou: ...\nmegabrain respondeu: ...". */
 export function splitEpisode(text: string): {question: string; answer: string} | null {
-  const m = /^Antonio perguntou: ([\s\S]*?)\nmegabrain respondeu: ([\s\S]*)$/.exec(text);
+  const m = /^[^\n]{1,60}? perguntou: ([\s\S]*?)\nmegabrain respondeu: ([\s\S]*)$/.exec(text);
   return m ? {question: m[1], answer: m[2]} : null;
 }
 

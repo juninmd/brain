@@ -16,15 +16,17 @@ from google.adk.cli.service_registry import get_service_registry
 from google.adk.cli.utils.base_agent_loader import BaseAgentLoader
 
 from megabrain import __version__
+from megabrain.access import AccessMiddleware
 from megabrain.audit import tail
 from megabrain.config import Settings
-from megabrain.github_auth import GitHubAuthMiddleware, GitHubTokenVerifier
+from megabrain.github_auth import GitHubTokenVerifier
 from megabrain.knowledge_api import make_knowledge_router
 from megabrain.mcp_registry import enabled_specs
 from megabrain.memory import memory_service_factory
 from megabrain.memory_api import make_memory_router
 from megabrain.runtime import AppRuntime
 from megabrain.settings_api import make_settings_router
+from megabrain.users import User, UserDirectory
 
 log = logging.getLogger("megabrain.server")
 PUBLIC_PATHS = ("/healthz",)
@@ -78,6 +80,7 @@ def create_server(
     verifier: GitHubTokenVerifier | None = None,
 ) -> FastAPI:
     runtime = app if isinstance(app, AppRuntime) else AppRuntime(settings, app=app)
+    directory = UserDirectory.from_settings(settings)
     data_dir = settings.audit_dir.parent
     data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -155,14 +158,30 @@ def create_server(
     if runtime.knowledge is not None and runtime.indexer is not None:
         api.include_router(make_knowledge_router(runtime.knowledge, runtime.indexer))
 
+    def visible_audit(user: User | None) -> list[dict[str, Any]]:
+        events = tail(settings.audit_dir / "audit.jsonl", 200 if user and not user.is_admin else 40)
+        if user is None or user.is_admin:
+            return events[:40]
+        # Membro vê só o que ele mesmo causou (conversas, ferramentas, memória).
+        mine = []
+        for event in events:
+            data = event.get("data") or {}
+            who = data.get("user") or data.get("owner") or data.get("by")
+            if isinstance(who, str) and directory.login_for(who) == user.login:
+                mine.append(event)
+        return mine[:40]
+
     @api.get("/api/overview", include_in_schema=False)
     async def overview(request: Request) -> dict[str, Any]:
         """Painel da UI web: integrações, orçamento, kill switch e auditoria recente."""
         specs = enabled_specs(settings)
+        user: User | None = getattr(request.state, "user", None)
         return {
             "app": runtime.app.name,
             "version": __version__,
             "login": getattr(request.state, "github_login", None),
+            "user": user.public() if user else None,
+            "users": [u.public() for u in directory.users] if user and user.is_admin else [],
             "model": settings.megabrain_model,
             "integrations": [
                 {
@@ -187,7 +206,7 @@ def create_server(
                 if runtime.memory is not None
                 else None
             ),
-            "audit": tail(settings.audit_dir / "audit.jsonl", 40),
+            "audit": visible_audit(user),
         }
 
     if settings.a2a_enabled:
@@ -205,9 +224,11 @@ def create_server(
     else:
         log.info("UI web não encontrada em %s (rode o build em web/)", settings.webui_dir)
 
+    # ASGI puro: cobre HTTP e WebSocket (o antigo BaseHTTPMiddleware deixava /run_live aberto).
     api.add_middleware(
-        GitHubAuthMiddleware,
-        verifier=verifier or GitHubTokenVerifier(settings.allowed_github_logins),
+        AccessMiddleware,
+        verifier=verifier or GitHubTokenVerifier(directory.logins),
+        directory=directory,
         public_paths=PUBLIC_PATHS,
     )
     return api
