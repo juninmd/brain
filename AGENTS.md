@@ -24,6 +24,7 @@ megabrain: the owner's central agent. Google ADK (Python) app whose models go th
 - `scripts/demo/serve_demo.py`: local demo server (scripted model + fake MCPs) for UI work and screenshots
 - `mcp_store.py`: MCP servers added from the web settings screen (HTTP only, URL allow-rules, Fernet-encrypted secrets). `settings_api.py`: `/api/mcp/*` (CSRF header, audit). `runtime.py`: rebuilds the App and evicts ADK's cached Runner
 - `memory.py`: long-term memory (`BaseMemoryService`): Postgres+pgvector in the cluster, SQLite locally, embeddings via LiteLLM. `memory_tools.py`: recall (transient context), `remember`/`recall_memory`/`forget` tools and the plugin that stores each turn. `memory_api.py`: `/api/memory/*` for the web UI
+- `knowledge.py`: RAG over the repos' docs (GitHub tree/blob API, incremental by blob SHA, Markdown chunking, hybrid pgvector + FTS search). `knowledge_tools.py`: automatic retrieval + `search_knowledge`. `knowledge_api.py`: `/api/knowledge/*`
 - `a2a_support.py`: A2A 1.0 server at `/a2a/megabrain` (+ Agent Card), user `a2a:<login>` from the GitHub middleware, Runner fetched per request (survives reloads). Off unless `A2A_ENABLED=true`
 - `telegram.py`: long-polling bridge with approve/deny buttons. `homologation.py`: `megabrain check`
 - `tests/fixtures/fake_mcp_server.py`: real stdio MCP server used by end-to-end tests

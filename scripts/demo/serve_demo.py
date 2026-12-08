@@ -8,6 +8,7 @@ Escuta só em 127.0.0.1 e aceita qualquer token: nunca exponha.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import re
 import sys
@@ -214,6 +215,16 @@ def _last(req: LlmRequest) -> types.Part | None:
     return None
 
 
+def _knowledge_link(req: LlmRequest) -> tuple[str, str] | None:
+    for content in req.contents or []:
+        for part in content.parts or []:
+            if part.text and "<BASE_DE_CONHECIMENTO>" in part.text:
+                m = re.search(r"\[([^\]]+)\]\((https://[^)]+)\)", part.text)
+                if m:
+                    return m.group(1), m.group(2)
+    return None
+
+
 def _mcp_text(response: Any) -> str:
     """Texto do resultado MCP (content[].text) devolvido pelo especialista."""
     if isinstance(response, dict):
@@ -254,6 +265,16 @@ class DemoLlm(BaseLlm):
             if d.name
         }
         last = _last(llm_request)
+        docs = _knowledge_link(llm_request)
+        text = (last.text or "") if last else ""
+        if docs and "como" in text.lower() and not (last and last.function_response):
+            title, url = docs
+            yield _text(
+                "Pela documentação: o deploy é GitOps. O ArgoCD sincroniza os manifests do "
+                "**app-charts**, os segredos vêm do SOPS via ExternalSecret e toda IA passa "
+                f"pelo LiteLLM.\n\nFonte: [{title}]({url})"
+            )
+            return
         yield self._step(tools, last)
 
     def _step(self, tools: set[str], last: types.Part | None) -> LlmResponse:
@@ -375,6 +396,33 @@ async def seed_memory(runtime: AppRuntime) -> None:
     )
     await svc.close()
 
+    store, indexer = runtime.knowledge, runtime.indexer
+    if store is None or indexer is None:
+        return
+    sources = {
+        "juninmd/megabrain": ROOT,
+        "juninmd/app-charts": ROOT.parent / "app-charts",
+    }
+    for repo, base in sources.items():
+        files = [base / "README.md", base / "AGENTS.md", *sorted((base / "docs").glob("*.md"))]
+        for f in files:
+            if not f.is_file():
+                continue
+            path = f.relative_to(base).as_posix()
+            await store.upsert_document(
+                repo=repo,
+                path=path,
+                sha=hashlib.sha1(f.read_bytes()).hexdigest(),  # noqa: S324 - id de versão
+                url=f"https://github.com/{repo}/blob/main/{path}",
+                markdown=f.read_text(encoding="utf-8"),
+            )
+    indexer.status.finished_at = datetime.now(UTC).isoformat(timespec="seconds")
+    indexer.status.repos = {
+        "juninmd/megabrain": {"ok": True, "documents": 4, "updated": 4, "removed": 0},
+        "juninmd/app-charts": {"ok": True, "documents": 2, "updated": 0, "removed": 0},
+    }
+    await store.close()
+
 
 EVO_HOST = "evo-agent.evo-agent.svc.cluster.local"
 EVO_PORT = 8765
@@ -470,6 +518,14 @@ servers:
         mcp_secrets_key=SecretStr(Fernet.generate_key().decode()),
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{data / 'memory.db'}"),
         memory_embedding_model="",  # demo sem LiteLLM: busca só por texto
+        knowledge_refresh_hours=0,
+        github_token=SecretStr("demo-sem-rede"),  # só para a tela mostrar o indexador ativo
+        knowledge_repos=[
+            "juninmd/megabrain",
+            "juninmd/app-charts",
+            "juninmd/fast-news",
+            "juninmd/radar-ofertas",
+        ],
     )
     runtime = AppRuntime(settings, {}, model=DemoLlm())
     asyncio.run(seed_memory(runtime))
