@@ -175,6 +175,15 @@ def create_server(
             "audit": tail(settings.audit_dir / "audit.jsonl", 40),
         }
 
+    if settings.a2a_enabled:
+        if adk_server is None:
+            log.error("A2A pedido, mas o servidor do ADK não foi encontrado: A2A desligado")
+        else:
+            from megabrain.a2a_support import mount_a2a
+
+            # Antes da UI estática: o mount em "/" engoliria /a2a/*.
+            mount_a2a(api, settings, runtime, adk_server.get_runner_async)
+
     if settings.webui_dir.is_dir():
         # Registrado por último: as rotas da API do ADK têm prioridade.
         api.mount("/", StaticFiles(directory=settings.webui_dir, html=True), name="webui")

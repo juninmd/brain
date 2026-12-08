@@ -90,6 +90,37 @@ Regras de segurança:
 - O usuário do Telegram é o mesmo dono (`ALLOWED_GITHUB_LOGINS[0]`): o que você conta lá, ele
   lembra na web e vice-versa.
 
+### A2A: o megabrain como agente de outros agentes
+
+Com `A2A_ENABLED=true`, o megabrain fala [A2A](https://a2a-protocol.org) 1.0 (e aceita clientes
+0.3):
+
+- `POST /a2a/megabrain`: JSON-RPC (SendMessage, streaming, tarefas).
+- `GET /a2a/megabrain/.well-known/agent-card.json`: Agent Card com o esquema `github` (bearer) e
+  uma skill por especialista. O card se atualiza quando um MCP novo é cadastrado.
+
+Exemplo com ADK em outro projeto:
+
+```python
+import httpx
+from google.adk.a2a.agent import RemoteA2aAgent
+
+megabrain = RemoteA2aAgent(
+    name="megabrain",
+    agent_card="https://megabrain.antonio-code.duckdns.org/a2a/megabrain/.well-known/agent-card.json",
+    httpx_client=httpx.AsyncClient(headers={"Authorization": f"Bearer {token_github}"}, timeout=120),
+)
+```
+
+Regras de segurança:
+- **Mesma autenticação da API.** Token GitHub de um login em `ALLOWED_GITHUB_LOGINS` (um PAT
+  sem permissão de repo basta). Card e RPC exigem o token; sem ele, 401.
+- **Sem aprovações via A2A.** Outro agente não substitui um humano: numa sessão A2A, nenhuma
+  ferramenta que pede aprovação roda (bloqueio `a2a_write` na auditoria).
+- **Memória só leitura.** Via A2A o megabrain usa o que lembra, mas não grava fatos nem conversas.
+- Sessões A2A rodam como `a2a:<login>`, separadas da UI e do Telegram. Orçamento diário, kill
+  switch e auditoria valem igual. O token e o cookie nunca chegam ao agente.
+
 ## Por que assim
 
 | Decisão | Motivo |

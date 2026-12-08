@@ -21,6 +21,9 @@ from megabrain.audit import AuditLog
 
 KILL_MESSAGE = "⛔ Kill switch ativo: o megabrain está parado. Remova o arquivo KILL para religar."
 BUDGET_MESSAGE = "⛔ Limite diário de chamadas ao modelo atingido. Volto amanhã (UTC)."
+A2A_WRITE_MESSAGE = (
+    "⛔ Ação que exige aprovação humana não roda via A2A. Peça pela UI ou pelo Telegram."
+)
 
 
 def _text(msg: str) -> types.Content:
@@ -103,6 +106,12 @@ class GuardrailsPlugin(BasePlugin):
         if self.killed():
             self.audit.append("blocked", reason="kill_switch", tool=tool.name)
             return {"error": KILL_MESSAGE}
+        if str(tool_context.user_id).startswith("a2a:") and getattr(
+            tool, "_require_confirmation", False
+        ):
+            # Outro agente não substitui a aprovação humana: via A2A, escrita não roda.
+            self.audit.append("blocked", reason="a2a_write", tool=tool.name)
+            return {"error": A2A_WRITE_MESSAGE}
         self.audit.append(
             "tool_call",
             tool=tool.name,
