@@ -15,6 +15,18 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
+    # Postgres com pgvector (mesma imagem do cluster) para os testes da memória.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg18
+        env:
+          POSTGRES_USER: megabrain
+          POSTGRES_PASSWORD: megabrain-ci
+          POSTGRES_DB: megabrain
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U megabrain" --health-interval 5s
+          --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -29,8 +41,14 @@ jobs:
         run: uv run ruff check src tests scripts && uv run ruff format --check src tests scripts
       - name: Typecheck
         run: uv run mypy
+      - name: pgvector
+        run: >-
+          PGPASSWORD=megabrain-ci psql -h localhost -U megabrain -d megabrain
+          -c "CREATE EXTENSION IF NOT EXISTS vector"
       - name: Tests
-        run: uv run pytest -q
+        env:
+          MEGABRAIN_TEST_PG_URL: postgresql+asyncpg://megabrain:megabrain-ci@localhost:5432/megabrain
+        run: uv run pytest -q -rs
       - name: Dependency audit
         run: uv run pip-audit --skip-editable
 

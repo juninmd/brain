@@ -17,6 +17,8 @@ from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
 from megabrain.mcp_registry import Kind, Mode, ServerSpec, build_toolset, enabled_specs
+from megabrain.memory import MegabrainMemoryService
+from megabrain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
 
 APP_NAME = "megabrain"
 
@@ -101,17 +103,28 @@ def make_guardrails(settings: Settings) -> GuardrailsPlugin:
     )
 
 
+def make_memory(settings: Settings, guardrails: GuardrailsPlugin) -> MemoryPlugin | None:
+    if not settings.memory_enabled:
+        return None
+    service = MegabrainMemoryService.from_settings(
+        settings, audit=guardrails.audit, root_author=APP_NAME
+    )
+    return MemoryPlugin(service)
+
+
 def build_app(
     settings: Settings,
     env: dict[str, str] | None = None,
     *,
     model: BaseLlm | None = None,
     guardrails: GuardrailsPlugin | None = None,
+    memory: MemoryPlugin | None = None,
 ) -> App:
     """`model` substitui o LiteLLM (usado nos testes com um modelo roteirizado).
 
-    `guardrails` permite reaproveitar o plugin (orçamento e auditoria) quando o App é
-    remontado depois de uma mudança na tela de configurações.
+    `guardrails` e `memory` permitem reaproveitar os plugins (orçamento, auditoria e o
+    serviço de memória) quando o App é remontado pela tela de configurações. Sem
+    `memory`, o agente não tem memória de longo prazo.
     """
     specs = enabled_specs(settings, env)
     specialists: list[BaseAgent] = [make_specialist(s, settings, model) for s in specs]
@@ -120,13 +133,19 @@ def build_app(
     )
     # A ferramenta A2UI só aparece para sessões da UI web (ver a2ui_support).
     tools: list[Any] = [FunctionTool(current_time), make_a2ui_toolset()]
+    instruction = ROOT_INSTRUCTION.format(specialists=listing)
+    if memory is not None:
+        tools += memory_tools(memory.service)
+        instruction += MEMORY_INSTRUCTION
     root = LlmAgent(
         name=APP_NAME,
         description="Agente central do Antonio, integrado via MCP ao GitHub, cluster e projetos.",
         model=model or make_model(settings),
-        instruction=ROOT_INSTRUCTION.format(specialists=listing) + ROOT_A2UI_INSTRUCTION,
+        instruction=instruction + ROOT_A2UI_INSTRUCTION,
         tools=tools,
         sub_agents=specialists,
     )
-    plugin = guardrails or make_guardrails(settings)
-    return App(name=APP_NAME, root_agent=root, plugins=[plugin])
+    plugins: list[Any] = [guardrails or make_guardrails(settings)]
+    if memory is not None:
+        plugins.append(memory)
+    return App(name=APP_NAME, root_agent=root, plugins=plugins)
