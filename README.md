@@ -17,6 +17,15 @@ autenticado com **GitHub**, e com o próprio **cluster K3s** em modo somente lei
 
 ![UI do megabrain com uma superfície A2UI gerada pelo agente](docs/img/ui-cluster.png)
 
+## Telas
+
+| | |
+|---|---|
+| ![Início](docs/img/ui-inicio.png) **Início**: sugestões, integrações MCP, orçamento do dia e auditoria ao vivo. | ![PRs](docs/img/ui-prs.png) **PRs esperando por você**: o agente responde com uma superfície A2UI interativa. |
+| ![Aprovação](docs/img/ui-aprovacao.png) **Aprovação humana**: ação de escrita pausa até você aprovar ou negar. | ![Memória](docs/img/ui-memoria.png) **Memória**: fatos e conversas lembradas, busca por significado. |
+| ![Conhecimento](docs/img/ui-conhecimento.png) **Conhecimento**: docs dos repositórios indexadas no pgvector. | ![Resposta com fonte](docs/img/ui-conhecimento-chat.png) **RAG na conversa**: a resposta cita o arquivo e a seção de origem. |
+| ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: conecte MCPs novos sem redeploy. | ![Usuários](docs/img/ui-usuarios.png) **Usuários**: allowlist do GitOps (hoje só `juninmd`, admin). |
+
 ## UI web com A2UI
 
 A UI em `web/` (React 19 + Vite) é servida pelo próprio megabrain em `/`, atrás da mesma
