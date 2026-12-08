@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     memory_search_limit: int = 6
     memory_min_similarity: float = 0.5
 
+    # --- A2A (Agent2Agent) ---
+    # Expõe /a2a/megabrain (JSON-RPC) + Agent Card, atrás da mesma auth GitHub.
+    a2a_enabled: bool = False
+    # URL que vai no Agent Card (por onde outros agentes chegam).
+    a2a_public_url: str = "https://megabrain.antonio-code.duckdns.org/a2a/megabrain"
+
     # --- Telegram (opcional) ---
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_chat_id: int | None = None

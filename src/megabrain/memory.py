@@ -334,6 +334,8 @@ def make_owner_resolver(settings: Settings) -> OwnerResolver:
 
     def resolve(user_id: str) -> str:
         uid = (user_id or "").strip()
+        if uid.startswith("a2a:"):  # A2A autenticado com o login GitHub do dono
+            uid = uid[4:]
         if uid.lower() in allowed:
             return uid.lower()
         if telegram and uid == telegram:

@@ -53,6 +53,10 @@ Memória de longo prazo:
 """
 
 
+def is_a2a(user_id: str | None) -> bool:
+    return bool(user_id) and str(user_id).startswith("a2a:")
+
+
 def _owner_text(tool_context: ToolContext) -> str:
     return content_text(tool_context.user_content)
 
@@ -91,6 +95,8 @@ def make_remember(service: MegabrainMemoryService) -> FunctionTool:
           {"saved": true, "id": ...} ou {"error": motivo}.
         """
         fact = " ".join(fact.split())
+        if is_a2a(tool_context.user_id):
+            return {"error": "recusado: via A2A a memória é somente leitura"}
         if not fact or len(fact) > 500:
             return {"error": "o fato precisa ter entre 1 e 500 caracteres"}
         if not grounded_in(fact, _owner_text(tool_context)):
@@ -204,6 +210,8 @@ class MemoryPlugin(BasePlugin):
 
     async def after_run_callback(self, *, invocation_context: InvocationContext) -> None:
         session = invocation_context.session
+        if is_a2a(session.user_id):
+            return  # via A2A a memória é só leitura: outro agente não grava lembranças
         current = invocation_context.invocation_id
         events = [e for e in session.events if e.invocation_id == current]
         if not events:
