@@ -1,0 +1,127 @@
+# Marketplace: servidores MCP recomendados (curados). A tela mostra estes primeiro.
+# Com `url`, "Instalar" abre o formulário já preenchido (passa pelo teste e entra read-only).
+# Sem `url`, a entrada explica o que falta (deploy no cluster ou /mcp no projeto).
+servers:
+  # ---------------------------------------------------------------- públicos
+  - id: context7
+    name: context7
+    title: Context7
+    category: documentação
+    description: Documentação e exemplos atualizados de bibliotecas e frameworks, por versão.
+    url: https://mcp.context7.com/mcp
+    auth: none
+    secret_header: Authorization
+    secret_hint: "opcional: chave da Context7 para limites maiores"
+    homepage: https://context7.com
+    repository: https://github.com/upstash/context7
+    tags: [docs, público]
+
+  # ---------------------------------------------------------------- infraestrutura do cluster
+  - id: grafana
+    name: grafana
+    title: Grafana (Prometheus + Loki)
+    category: observabilidade
+    description: Métricas (PromQL), logs (LogQL), alertas e dashboards do Grafana do cluster.
+    homepage: https://github.com/grafana/mcp-grafana
+    repository: https://github.com/grafana/mcp-grafana
+    deploy:
+      kind: docker
+      identifier: docker.io/grafana/mcp-grafana
+      note: >-
+        Deploy no app-charts com -t streamable-http e --disable-write, token de service account
+        Viewer via ExternalSecret e --allowed-hosts com o nome do Service. Depois cadastre
+        http://mcp-grafana.monitoring.svc.cluster.local:8000/mcp.
+    tags: [cluster, oficial]
+
+  - id: argocd
+    name: argocd
+    title: Argo CD
+    category: observabilidade
+    description: Status de sync, saúde, drift e histórico de deploy das Applications do ArgoCD.
+    homepage: https://github.com/argoproj-labs/mcp-for-argocd
+    repository: https://github.com/argoproj-labs/mcp-for-argocd
+    deploy:
+      kind: npm
+      identifier: argocd-mcp
+      note: >-
+        Rode no cluster em modo HTTP com MCP_READ_ONLY=true e um token de conta só leitura do
+        ArgoCD. Depois cadastre a URL do Service (*.svc.cluster.local).
+    tags: [cluster, gitops]
+
+  - id: searxng
+    name: searxng
+    title: SearXNG (busca na web)
+    category: busca
+    description: Busca na web pela sua instância SearXNG do cluster, sem API paga.
+    homepage: https://github.com/ihor-sokoliuk/mcp-searxng
+    repository: https://github.com/ihor-sokoliuk/mcp-searxng
+    deploy:
+      kind: docker
+      identifier: docker.io/isokoliuk/mcp-searxng
+      note: >-
+        Deploy ao lado do searxng com SEARXNG_URL apontando para o Service dele e transporte
+        HTTP. Depois cadastre a URL do Service.
+    tags: [cluster, busca]
+
+  # ---------------------------------------------------------------- projetos do Antonio
+  # Contrato: docs/mcp-auth.md (/mcp Streamable HTTP + identidade GitHub). Implementado em
+  # fast-news e radar-ofertas; os demais precisam do endpoint no próprio repositório.
+  - id: evo-agent
+    name: evo_agent
+    title: evo-agent
+    category: seus projetos
+    description: Artigos publicados, fila de fontes e status do crawler do evo-agent.
+    auth: github_identity
+    repository: https://github.com/juninmd/evo-agent
+    deploy:
+      kind: project
+      note: Falta o /mcp no evo-agent (mesmo padrão do fast-news). Já roda no cluster.
+    tags: [projeto, cluster]
+
+  - id: eleicoes-radar
+    name: eleicoes_radar
+    title: Radar do Voto
+    category: seus projetos
+    description: Consulta e comparação de candidaturas 2026 (TSE, Câmara, Senado, Receita).
+    auth: github_identity
+    repository: https://github.com/juninmd/eleicoes-radar
+    deploy:
+      kind: project
+      note: Falta o /mcp no eleicoes-radar. Já roda no cluster.
+    tags: [projeto, cluster]
+
+  - id: nando-moura-analyzer
+    name: nando_moura
+    title: nando-moura-analyzer
+    category: seus projetos
+    description: Busca semântica nas transcrições, resumos e tags dos vídeos analisados.
+    auth: github_identity
+    repository: https://github.com/juninmd/nando-moura-analyzer
+    deploy:
+      kind: project
+      note: Falta o /mcp (Python, FastMCP). Já roda no cluster.
+    tags: [projeto, cluster]
+
+  - id: imoveis-franca
+    name: imoveis_franca
+    title: Imóveis Franca
+    category: seus projetos
+    description: Anúncios de imóveis em Franca-SP com filtros de preço, bairro e tipo.
+    auth: github_identity
+    repository: https://github.com/juninmd/imoveis-franca
+    deploy:
+      kind: project
+      note: A API REST já existe; o /mcp é uma camada fina sobre ela.
+    tags: [projeto]
+
+  - id: nerd-watch
+    name: nerd_watch
+    title: nerd-watch
+    category: seus projetos
+    description: Filmes, séries e novelas que você assistiu, está vendo ou quer ver.
+    auth: github_identity
+    repository: https://github.com/juninmd/nerd-watch
+    deploy:
+      kind: project
+      note: Precisa de backend acessível pela rede com /mcp.
+    tags: [projeto]

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     mcp_timeout_seconds: float = 30.0
     # Servidores MCP cadastrados pela tela de configurações (fora do GitOps).
     custom_mcp_file: Path = Path("./data/mcp_servers.custom.yaml")
+    # Marketplace: catálogo curado (GitOps) + busca no registro oficial de MCP.
+    mcp_catalog_file: Path = _REPO_ROOT / "config" / "mcp_catalog.yaml"
+    mcp_registry_enabled: bool = True
     # Chave Fernet que cifra os segredos desses servidores. Sem ela, a tela só aceita
     # servidores sem segredo próprio (auth none ou github_identity).
     mcp_secrets_key: SecretStr = SecretStr("")

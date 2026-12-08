@@ -14,6 +14,7 @@ import {
   Plus,
   ShieldAlert,
   ShieldCheck,
+  Store,
   Trash2,
   Users,
   X,
@@ -32,6 +33,7 @@ import {
   type ServerDraft,
 } from './mcpApi';
 import type {MegabrainUser} from './adk';
+import {Marketplace} from './Marketplace';
 
 const AUTH_LABEL: Record<string, string> = {
   none: 'Sem autenticação',
@@ -64,6 +66,7 @@ export function SettingsPage({
   const [editing, setEditing] = useState<{draft: ServerDraft; isNew: boolean; hasSecret: boolean} | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [tab, setTab] = useState<'installed' | 'market'>('installed');
 
   const load = useCallback(() => {
     setLoading(true);
@@ -86,6 +89,7 @@ export function SettingsPage({
 
   const saved = (msg: string) => {
     setEditing(null);
+    setTab('installed');
     setToast(msg);
     load();
     onChanged();
@@ -128,6 +132,19 @@ export function SettingsPage({
         </div>
       )}
 
+      <div className="tabs" role="tablist">
+        <button role="tab" aria-selected={tab === 'installed'} className={tab === 'installed' ? 'on' : ''} onClick={() => setTab('installed')}>
+          <Plug size={15} /> Instalados <span className="count">{servers.length}</span>
+        </button>
+        <button role="tab" aria-selected={tab === 'market'} className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>
+          <Store size={15} /> Marketplace
+        </button>
+      </div>
+
+      {tab === 'market' ? (
+        <Marketplace onInstall={draft => setEditing({draft, isNew: true, hasSecret: false})} />
+      ) : (
+      <>
       <section>
         <h2 className="section-title">Cadastrados por você <span className="count">{custom.length}</span></h2>
         {loading ? (
@@ -191,6 +208,9 @@ export function SettingsPage({
           ))}
         </ul>
       </section>
+
+      </>
+      )}
 
       {editing && createPortal(
         <ServerForm

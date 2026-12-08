@@ -24,7 +24,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 |---|---|
 | Config (every env var, also in `.env.example`) | `config.py` |
 | App assembly: root agent + one `LlmAgent(mode="single_turn")` specialist per MCP server | `factory.py`, `runtime.py` (hot reload, evicts ADK's cached Runner), `agent.py` |
-| MCP | `mcp_registry.py` (YAML -> toolsets, read-only filter, confirm-writes, auth headers), `config/mcp_servers.yaml`, `mcp_store.py` + `settings_api.py` (servers added from the UI) |
+| MCP | `mcp_registry.py` (YAML -> toolsets, read-only filter, confirm-writes, auth headers), `config/mcp_servers.yaml`, `mcp_store.py` + `settings_api.py` (servers added from the UI), `marketplace.py` + `config/mcp_catalog.yaml` (curated catalog + official MCP registry search; installing only prefills the form) |
 | Safety | `guardrails.py` (kill switch, daily budget, audit, write blocking), `audit.py` (hash-chained JSONL) |
 | Auth and users | `github_auth.py` (token -> login), `users.py` (`MEGABRAIN_USERS`), `access.py` (pure-ASGI authn/authz, HTTP and WebSocket) |
 | HTTP server | `server.py` (`get_fast_api_app` + our routers, `/api/overview`) |
@@ -50,6 +50,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
   - `forget` keeps `require_confirmation=True`.
   - The audit gets metadata only, never memory text.
   - A2A sessions are memory read-only.
+- **Marketplace data is untrusted** (anyone publishes to the registry): only remote streamable-http entries whose URL passes `validate_url` are installable, text is clipped, and nothing is saved without an admin submitting the normal form (test + read-only)
 - **UI-added MCP servers:** HTTP only (never stdio), never `GITHUB_TOKEN`, secrets Fernet-encrypted and never returned by the API, `mode` defaults to `read_only`. Mutating `/api/*` requires the `X-Megabrain-Request: 1` header.
 
 ## Gotchas
