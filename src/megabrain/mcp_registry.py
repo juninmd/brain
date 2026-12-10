@@ -84,6 +84,65 @@ def expand_env(value: str, env: Mapping[str, str]) -> str:
 
 
 @dataclass(frozen=True)
+class UserCredsPolicy:
+    """Cada usuário pode usar a própria credencial neste servidor (só transporte http).
+
+    * `token`: token pessoal colado na tela (vai em `header` como `scheme <token>`);
+    * `oauth`: OAuth do MCP (descoberta + registro dinâmico + PKCE), token renovado sozinho;
+    * `fallback`: sem credencial do usuário, usa a credencial do servidor (`auth`), se
+      houver; com `fallback: false`, quem não conectou a conta não usa o servidor.
+    """
+
+    token: bool = True
+    oauth: bool = False
+    header: str = "Authorization"
+    scheme: str = "Bearer"
+    fallback: bool = True
+    # OAuth sem registro dinâmico (ex.: GitHub): client da OAuth App, vindo do ambiente.
+    oauth_client_id_env: str = ""
+    oauth_client_secret_env: str = ""
+    oauth_scopes: tuple[str, ...] = ()
+
+    @property
+    def modes(self) -> list[str]:
+        return [m for m, on in (("token", self.token), ("oauth", self.oauth)) if on]
+
+
+def parse_user_creds(raw: Any, name: str) -> UserCredsPolicy | None:
+    if not raw:
+        return None
+    if not isinstance(raw, Mapping):
+        raise RegistryError(f"{name}: user_credentials precisa ser um mapa")
+    modes = raw.get("modes") or ["token"]
+    if not isinstance(modes, list) or not modes or set(modes) - {"token", "oauth"}:
+        raise RegistryError(f"{name}: user_credentials.modes aceita token e/ou oauth")
+    header = str(raw.get("header") or "Authorization")
+    scheme = str(raw.get("scheme", "Bearer") or "")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{1,63}", header):
+        raise RegistryError(f"{name}: user_credentials.header inválido")
+    if scheme and not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,20}", scheme):
+        raise RegistryError(f"{name}: user_credentials.scheme inválido")
+    oauth = raw.get("oauth") or {}
+    env_name = re.compile(r"[A-Z_][A-Z0-9_]*")
+    cid, csec = str(oauth.get("client_id_env") or ""), str(oauth.get("client_secret_env") or "")
+    for v in (cid, csec):
+        if v and not env_name.fullmatch(v):
+            raise RegistryError(
+                f"{name}: user_credentials.oauth.*_env precisa ser nome de variável"
+            )
+    return UserCredsPolicy(
+        token="token" in modes,
+        oauth="oauth" in modes,
+        header=header,
+        scheme=scheme,
+        fallback=bool(raw.get("fallback", True)),
+        oauth_client_id_env=cid,
+        oauth_client_secret_env=csec,
+        oauth_scopes=tuple(str(x) for x in oauth.get("scopes") or []),
+    )
+
+
+@dataclass(frozen=True)
 class ServerSpec:
     name: str
     kind: Kind
@@ -102,6 +161,8 @@ class ServerSpec:
     # Tools que o servidor NÃO anota mas que são leitura (ex.: argocd-mcp em
     # MCP_READ_ONLY=true). Lista explícita e versionada: nada de "confia em tudo".
     read_only_tools: frozenset[str] = frozenset()
+    # Credencial por usuário (token pessoal e/ou OAuth). None = só a do servidor.
+    user_creds: UserCredsPolicy | None = None
     headers: Mapping[str, str] = field(default_factory=dict)
     enabled: bool = True
     # "gitops" (config/mcp_servers.yaml) ou "ui" (tela de configurações).
@@ -170,6 +231,10 @@ def _parse_server(raw: Mapping[str, Any], env: Mapping[str, str]) -> ServerSpec:
     if static_env and transport != "stdio":
         raise RegistryError(f"{name}: env só vale para transport stdio")
 
+    user_creds = parse_user_creds(raw.get("user_credentials"), name)
+    if user_creds and transport != "http":
+        raise RegistryError(f"{name}: credencial por usuário só para transport http")
+
     enabled_raw = raw.get("enabled", True)
     enabled = (
         expand_env(str(enabled_raw), env).strip().lower() not in _FALSY
@@ -190,6 +255,7 @@ def _parse_server(raw: Mapping[str, Any], env: Mapping[str, str]) -> ServerSpec:
         env=static_env,
         secret_headers=secret_headers,
         read_only_tools=frozenset(str(t) for t in raw.get("read_only_tools") or []),
+        user_creds=user_creds,
         headers=headers,
         enabled=enabled,
     )
@@ -296,12 +362,30 @@ def _initial_auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str
         return {}
 
 
-def build_toolset(spec: ServerSpec, settings: Settings) -> McpToolset:
+def build_toolset(
+    spec: ServerSpec,
+    settings: Settings,
+    *,
+    static_headers: Mapping[str, str] | None = None,
+) -> McpToolset:
+    """Monta o toolset do servidor.
+
+    Com `user_creds`, a credencial vem de quem está falando (header_provider por chamada,
+    sessão MCP separada por credencial) e a do servidor só entra como fallback.
+    `static_headers` força cabeçalhos de auth fixos (teste de conexão de um usuário).
+    """
+    per_user = spec.user_creds is not None and spec.transport == "http" and static_headers is None
     connection: StreamableHTTPConnectionParams | StdioConnectionParams
     if spec.transport == "http":
+        if static_headers is not None:
+            auth_headers = dict(static_headers)
+        elif per_user:
+            auth_headers = {}  # vem do header_provider, por usuário
+        else:
+            auth_headers = _initial_auth_headers(spec, settings)
         connection = StreamableHTTPConnectionParams(
             url=spec.url,
-            headers={**spec.headers, **_initial_auth_headers(spec, settings)},
+            headers={**spec.headers, **auth_headers},
             timeout=settings.mcp_timeout_seconds,
         )
     else:
@@ -315,30 +399,81 @@ def build_toolset(spec: ServerSpec, settings: Settings) -> McpToolset:
             timeout=settings.mcp_timeout_seconds,
         )
 
-    # Token de curta duração (GCP): o cabeçalho fixo acima vale para a 1ª conexão e o
-    # header_provider renova a cada requisição com contexto (o ADK mescla por cima).
-    header_provider = None
-    if spec.auth is Auth.GCP_SERVICE_ACCOUNT:
+    header_provider: Any = None
+    resolver: Any = None
+    if per_user:
+        from megabrain.user_credentials import CredentialResolver
+
+        resolver = CredentialResolver.for_settings(settings)
+        header_provider = resolver.header_provider(spec)
+    elif spec.auth is Auth.GCP_SERVICE_ACCOUNT and static_headers is None:
+        # Token de curta duração (GCP): o cabeçalho fixo acima vale para a 1ª conexão e o
+        # header_provider renova a cada requisição com contexto (o ADK mescla por cima).
         from megabrain.cloud_auth import gcp_token_provider
 
         header_provider = gcp_token_provider(settings).header_provider
 
+    toolset: McpToolset
     if spec.mode is Mode.READ_ONLY:
-        return McpToolset(
+        toolset = _Toolset(
             connection_params=connection,
             tool_filter=_make_filter(spec),
             tool_name_prefix=spec.name,
             header_provider=header_provider,
         )
-
-    toolset = _ConfirmWritesToolset(
-        connection_params=connection, tool_name_prefix=spec.name, header_provider=header_provider
-    )
-    toolset.trusted_reads = spec.read_only_tools
+    else:
+        toolset = _ConfirmWritesToolset(
+            connection_params=connection,
+            tool_name_prefix=spec.name,
+            header_provider=header_provider,
+        )
+        toolset.trusted_reads = spec.read_only_tools
+    if per_user:
+        toolset.user_scope = (spec, resolver)
     return toolset
 
 
-class _ConfirmWritesToolset(McpToolset):
+class _Toolset(McpToolset):
+    """McpToolset + credencial por usuário: sem credencial (e sem fallback), em vez das
+    tools do servidor o especialista recebe só uma tool que explica como conectar a conta."""
+
+    user_scope: tuple[ServerSpec, Any] | None = None
+
+    async def get_tools(self, readonly_context: ReadonlyContext | None = None) -> list[BaseTool]:
+        if self.user_scope is not None and readonly_context is not None:
+            spec, resolver = self.user_scope
+            missing = await resolver.missing_reason(spec, readonly_context.user_id)
+            if missing:
+                return [_connect_tool(spec, missing)]
+        tools: list[BaseTool] = await super().get_tools(readonly_context)
+        return tools
+
+
+def _connect_tool(spec: ServerSpec, reason: str) -> BaseTool:
+    from google.adk.tools.function_tool import FunctionTool
+
+    modes = " ou ".join(
+        {"token": "token pessoal", "oauth": "OAuth (botão Conectar)"}[m]
+        for m in (spec.user_creds.modes if spec.user_creds else [])
+    )
+
+    async def conectar_conta() -> dict[str, str]:
+        """Explica como o usuário conecta a própria conta neste servidor MCP."""
+        return {
+            "status": "credencial_necessaria",
+            "servidor": spec.name,
+            "motivo": reason,
+            "como_resolver": (
+                f"Abra Configurações > Minhas credenciais no megabrain e conecte {spec.name} "
+                f"com {modes}. Depois é só perguntar de novo."
+            ),
+        }
+
+    # O ADK aplica o tool_name_prefix do toolset: vira `<servidor>_conectar_conta`.
+    return FunctionTool(conectar_conta)
+
+
+class _ConfirmWritesToolset(_Toolset):
     """Expõe todas as tools; as que não são read-only pedem confirmação humana."""
 
     trusted_reads: frozenset[str] = frozenset()

@@ -25,6 +25,7 @@ import {
   draftFrom,
   emptyDraft,
   listServers,
+  perUser,
   testServer,
   updateServer,
   urlProblem,
@@ -34,6 +35,8 @@ import {
 } from './mcpApi';
 import type {MegabrainUser} from './adk';
 import {Marketplace} from './Marketplace';
+
+const USER_CREDS_LABEL: Record<string, string> = {none: 'Não', token: 'Token pessoal', oauth: 'OAuth', both: 'Token ou OAuth'};
 
 const AUTH_LABEL: Record<string, string> = {
   none: 'Sem autenticação',
@@ -271,6 +274,7 @@ function ServerCard({
           <KeyRound size={13} /> {AUTH_LABEL[s.auth] ?? s.auth}
           {s.has_secret && <span className="dots">••••</span>}
         </span>
+        {perUser(s) && <span className="badge"><Users size={13} /> Credencial por usuário</span>}
         {!s.enabled && <span className="badge off"><EyeOff size={13} /> Desligado</span>}
       </div>
       {onEdit && (
@@ -440,6 +444,44 @@ function ServerForm({
                 <span>Cabeçalho</span>
                 <input value={d.secret_header} onChange={e => set('secret_header', e.target.value)} />
               </label>
+            </div>
+          )}
+
+          <fieldset className="field">
+            <span>Credencial de cada usuário</span>
+            <div className="segmented four">
+              {(['none', 'token', 'oauth', 'both'] as const).map(u => (
+                <button
+                  type="button"
+                  key={u}
+                  className={d.user_credentials === u ? 'on' : ''}
+                  disabled={u !== 'none' && !secretsEnabled}
+                  onClick={() => set('user_credentials', u)}
+                >
+                  {USER_CREDS_LABEL[u]}
+                </button>
+              ))}
+            </div>
+            <small>
+              {d.user_credentials === 'none'
+                ? 'Todo mundo usa a autenticação acima.'
+                : 'Cada pessoa conecta a própria conta em Credenciais; as chamadas dela usam a credencial dela, cifrada e isolada por login.'}
+            </small>
+          </fieldset>
+
+          {d.user_credentials !== 'none' && (
+            <div className="field-row">
+              <label className="switch grow">
+                <input type="checkbox" checked={d.user_fallback} onChange={e => set('user_fallback', e.target.checked)} />
+                <span className="track" />
+                Quem não conectou usa a autenticação do servidor
+              </label>
+              {d.user_credentials !== 'oauth' && (
+                <label className="field header-field">
+                  <span>Esquema do token</span>
+                  <input value={d.user_scheme} onChange={e => set('user_scheme', e.target.value)} placeholder="Bearer" />
+                </label>
+              )}
             </div>
           )}
 

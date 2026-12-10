@@ -31,7 +31,15 @@ from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, Field, SecretStr, field_validator
 
 from megabrain.config import Settings
-from megabrain.mcp_registry import Auth, Kind, Mode, RegistryError, ServerSpec, load_registry
+from megabrain.mcp_registry import (
+    Auth,
+    Kind,
+    Mode,
+    RegistryError,
+    ServerSpec,
+    UserCredsPolicy,
+    load_registry,
+)
 
 log = logging.getLogger("megabrain.mcp_store")
 
@@ -93,6 +101,18 @@ class ServerInput(BaseModel):
     secret_header: str = "Authorization"  # noqa: S105 - nome do cabeçalho
     secret: SecretStr | None = None
     enabled: bool = True
+    # Credencial por usuário: cada um conecta a própria conta (token e/ou OAuth).
+    user_credentials: Literal["none", "token", "oauth", "both"] = "none"
+    user_fallback: bool = True  # sem credencial do usuário, usa a do servidor
+    user_scheme: str = "Bearer"
+
+    @field_validator("user_scheme")
+    @classmethod
+    def _scheme(cls, v: str) -> str:
+        v = v.strip()
+        if v and not re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{0,20}", v):
+            raise ValueError("esquema inválido (ex.: Bearer, Token)")
+        return v
 
     @field_validator("name")
     @classmethod
@@ -137,6 +157,9 @@ class StoredServer(BaseModel):
     secret_header: str = "Authorization"  # noqa: S105 - nome do cabeçalho
     secret_enc: str | None = None
     enabled: bool = True
+    user_credentials: Literal["none", "token", "oauth", "both"] = "none"
+    user_fallback: bool = True
+    user_scheme: str = "Bearer"
     created_by: str = ""
     updated_by: str = ""
     updated_at: str = ""
@@ -149,6 +172,18 @@ class StoredServer(BaseModel):
         data["transport"] = "http"
         data["kind"] = Kind.PROJECT.value
         return data
+
+
+def _policy(s: StoredServer) -> UserCredsPolicy | None:
+    if s.user_credentials == "none":
+        return None
+    return UserCredsPolicy(
+        token=s.user_credentials in {"token", "both"},
+        oauth=s.user_credentials in {"oauth", "both"},
+        header=s.secret_header,
+        scheme=s.user_scheme,
+        fallback=s.user_fallback,
+    )
 
 
 class McpStore:
@@ -246,6 +281,9 @@ class McpStore:
                 secret_header=data.secret_header,
                 secret_enc=secret_enc,
                 enabled=data.enabled,
+                user_credentials=data.user_credentials,
+                user_fallback=data.user_fallback,
+                user_scheme=data.user_scheme,
                 created_by=current.created_by if current else login,
                 updated_by=login,
                 updated_at=now,
@@ -281,6 +319,7 @@ class McpStore:
             source="ui",
             secret_header=s.secret_header,
             secret=SecretStr(value) if value else None,
+            user_creds=_policy(s),
         )
 
     def runtime_specs(self) -> list[ServerSpec]:

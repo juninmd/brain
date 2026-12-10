@@ -17,7 +17,17 @@ export type McpServer = {
   secret_header?: string;
   updated_by?: string;
   updated_at?: string;
+  /** GitOps devolve a lista de modos; servidores da UI, o valor do formulário. */
+  user_credentials?: UserCreds | ('token' | 'oauth')[];
+  user_fallback?: boolean;
+  user_scheme?: string;
 };
+
+export type UserCreds = 'none' | 'token' | 'oauth' | 'both';
+
+/** Servidor aceita credencial de cada usuário? */
+export const perUser = (s: McpServer): boolean =>
+  Array.isArray(s.user_credentials) ? s.user_credentials.length > 0 : !!s.user_credentials && s.user_credentials !== 'none';
 
 export type ServerDraft = {
   name: string;
@@ -28,6 +38,9 @@ export type ServerDraft = {
   secret_header: string;
   secret: string;
   enabled: boolean;
+  user_credentials: UserCreds;
+  user_fallback: boolean;
+  user_scheme: string;
 };
 
 export type ProbeTool = {name: string; description: string; read_only: boolean; exposed: boolean; needs_approval: boolean};
@@ -76,6 +89,9 @@ export const emptyDraft = (): ServerDraft => ({
   secret_header: 'Authorization',
   secret: '',
   enabled: true,
+  user_credentials: 'none',
+  user_fallback: true,
+  user_scheme: 'Bearer',
 });
 
 export const draftFrom = (s: McpServer): ServerDraft => ({
@@ -87,6 +103,9 @@ export const draftFrom = (s: McpServer): ServerDraft => ({
   secret_header: s.secret_header ?? 'Authorization',
   secret: '',
   enabled: s.enabled,
+  user_credentials: Array.isArray(s.user_credentials) ? 'none' : (s.user_credentials ?? 'none'),
+  user_fallback: s.user_fallback ?? true,
+  user_scheme: s.user_scheme ?? 'Bearer',
 });
 
 /** Mesmas regras do servidor, só para avisar antes de enviar. */
@@ -141,4 +160,7 @@ export const draftFromEntry = (e: CatalogEntry): ServerDraft => ({
   secret_header: e.secret_header || 'Authorization',
   secret: '',
   enabled: true,
+  user_credentials: 'none',
+  user_fallback: true,
+  user_scheme: 'Bearer',
 });

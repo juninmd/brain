@@ -18,6 +18,14 @@
 #                                     do Secret só na hora de conectar (chaves de API)
 #   secret_headers  (env_headers) cabeçalho -> template, ex.: "Bearer ${GITLAB_TOKEN}"
 #   read_only_tools tools que o servidor não anota mas são leitura; lista explícita
+#   user_credentials  cada usuário conecta a própria conta (só http). Ver docs/user-credentials.md
+#                  modes: [token, oauth]   token pessoal e/ou OAuth do MCP
+#                  header/scheme           onde vai o token pessoal (padrão Authorization Bearer)
+#                  fallback: true          sem credencial do usuário, usa a do servidor
+#                  oauth: {client_id_env, client_secret_env, scopes}  quando não há registro
+#                                          dinâmico (ex.: GitHub)
+#   Com user_credentials, `enabled` costuma ser ${ENABLE_X}${TOKEN_DO_SERVIDOR}: liga com
+#   a flag OU com a credencial do servidor (concatenação vazia = desligado).
 #   headers      cabeçalhos extras
 #   mode         read_only (padrão: só tools com readOnlyHint=true são expostas)
 #                confirm_writes (tudo exposto, escrita exige aprovação humana)
@@ -41,6 +49,16 @@ servers:
       # Esconde conteúdo de quem não tem push nos repos públicos (anti prompt-injection).
       X-MCP-Lockdown: "true"
     mode: read_only
+    # Cada usuário pode usar o próprio GitHub (PAT ou OAuth App); sem isso, o GITHUB_TOKEN.
+    user_credentials:
+      modes: [token, oauth]
+      fallback: true
+      oauth:
+        # O GitHub não tem registro dinâmico: crie uma OAuth App com callback
+        # <MEGABRAIN_PUBLIC_URL>/api/credentials/oauth/callback.
+        client_id_env: GITHUB_MCP_OAUTH_CLIENT_ID
+        client_secret_env: GITHUB_MCP_OAUTH_CLIENT_SECRET
+        scopes: [repo, read:org]
     enabled: ${GITHUB_TOKEN}
 
   - name: cluster
@@ -239,7 +257,10 @@ servers:
       DD-API-KEY: ${DATADOG_API_KEY}
       DD-APPLICATION-KEY: ${DATADOG_APP_KEY}
     mode: read_only
-    enabled: ${DATADOG_APP_KEY}
+    user_credentials:
+      modes: [oauth, token]   # token = Personal Access Token (Bearer)
+      fallback: true
+    enabled: ${ENABLE_DATADOG_MCP}${DATADOG_APP_KEY}
 
   - name: sentry
     kind: ops
@@ -278,7 +299,11 @@ servers:
     secret_headers:
       Authorization: Token ${AZION_TOKEN}
     mode: read_only
-    enabled: ${AZION_TOKEN}
+    user_credentials:
+      modes: [token]
+      scheme: Token
+      fallback: true
+    enabled: ${ENABLE_AZION_MCP}${AZION_TOKEN}
 
   # ------------------------------------------------------------ código e conhecimento
   - name: gitlab
@@ -292,7 +317,10 @@ servers:
     secret_headers:
       Authorization: Bearer ${GITLAB_TOKEN}
     mode: read_only
-    enabled: ${GITLAB_TOKEN}
+    user_credentials:
+      modes: [oauth, token]
+      fallback: true
+    enabled: ${ENABLE_GITLAB_MCP}${GITLAB_TOKEN}
 
   - name: atlassian
     kind: docs
@@ -306,7 +334,11 @@ servers:
       # base64 de "email:api_token" (token com escopos só de leitura)
       Authorization: Basic ${ATLASSIAN_BASIC_AUTH}
     mode: read_only
-    enabled: ${ATLASSIAN_BASIC_AUTH}
+    user_credentials:
+      modes: [oauth, token]
+      scheme: Basic           # token pessoal = base64 de "email:api_token"
+      fallback: true
+    enabled: ${ENABLE_ATLASSIAN_MCP}${ATLASSIAN_BASIC_AUTH}
 
   - name: azion_docs
     kind: docs
@@ -318,4 +350,8 @@ servers:
     secret_headers:
       Authorization: Token ${AZION_TOKEN}
     mode: read_only
-    enabled: ${AZION_TOKEN}
+    user_credentials:
+      modes: [token]
+      scheme: Token
+      fallback: true
+    enabled: ${ENABLE_AZION_MCP}${AZION_TOKEN}
