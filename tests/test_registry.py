@@ -27,6 +27,8 @@ def test_default_registry_enables_by_tokens() -> None:
     assert set(specs) == {
         "github", "cluster", "fast_news", "radar_ofertas",
         "aws", "azure", "gcp_gke", "gcp_compute", "gcp_logging", "gcp_monitoring",
+        "grafana", "argocd", "datadog", "sentry", "pagerduty", "azion_observe",
+        "gitlab", "atlassian", "azion_docs",
     }  # fmt: skip
     assert not specs["github"].enabled
     # Nuvens ficam desligadas até existir credencial.
@@ -185,3 +187,77 @@ def test_missing_gcp_key_fails_closed(tmp_path: Path, settings: Settings) -> Non
     )
     with pytest.raises(RegistryError, match="GCP_SERVICE_ACCOUNT_JSON"):
         build_toolset(load_registry(p, {})[0], settings)
+
+
+def test_devops_specs_are_read_only_and_credential_gated() -> None:
+    base = {s.name: s for s in load_registry(REPO / "config" / "mcp_servers.yaml", {})}
+    devops = ["grafana", "argocd", "datadog", "sentry", "pagerduty", "gitlab", "atlassian"]
+    assert not any(base[n].enabled for n in devops)
+    assert all(base[n].mode is Mode.READ_ONLY for n in devops)
+    assert "--disable-write" in base["grafana"].args
+    assert base["argocd"].env["MCP_READ_ONLY"] == "true"
+    assert "sync_application" not in base["argocd"].read_only_tools
+    for n in ("datadog", "gitlab", "atlassian", "azion_docs", "azion_observe"):
+        spec = base[n]
+        assert spec.auth is Auth.ENV_HEADERS and spec.url.startswith("https://")
+        assert not spec.headers  # nada de credencial em cabeçalho fixo
+
+
+def test_env_headers_expand_only_when_connecting(
+    tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    p = _yaml(
+        tmp_path,
+        "servers:\n  - {name: dd, transport: http, url: 'https://mcp.example/mcp',"
+        " auth: env_headers, secret_headers: {DD-API-KEY: '${DD_KEY}',"
+        " Authorization: 'Token ${TOK}'}}\n",
+    )
+    spec = load_registry(p, {"DD_KEY": "leak"})[0]
+    assert spec.secret_headers["DD-API-KEY"] == "${DD_KEY}"  # não expande no load
+    monkeypatch.delenv("DD_KEY", raising=False)
+    monkeypatch.setenv("TOK", "t1")
+    with pytest.raises(RegistryError, match="DD_KEY"):
+        build_toolset(spec, settings)
+    monkeypatch.setenv("DD_KEY", "k1")
+    toolset = build_toolset(spec, settings)
+    headers = toolset._connection_params.headers  # type: ignore[attr-defined]
+    assert headers["DD-API-KEY"] == "k1"
+    assert headers["Authorization"] == "Token t1"
+
+
+def test_env_headers_validation(tmp_path: Path) -> None:
+    literal = _yaml(
+        tmp_path,
+        "servers:\n  - {name: x1, transport: http, url: 'https://a.b/mcp', auth: env_headers,"
+        " secret_headers: {Authorization: 'Bearer abc'}}\n",
+    )
+    with pytest.raises(RegistryError, match="VAR"):
+        load_registry(literal, {})
+    plain = _yaml(
+        tmp_path,
+        "servers:\n  - {name: x2, transport: http, url: 'http://evil.example/mcp',"
+        " auth: env_headers, secret_headers: {X-Key: '${K}'}}\n",
+    )
+    with pytest.raises(RegistryError, match="https"):
+        load_registry(plain, {})
+    stray = _yaml(
+        tmp_path,
+        "servers:\n  - {name: x3, transport: http, url: 'https://a.b/mcp',"
+        " secret_headers: {X-Key: '${K}'}}\n",
+    )
+    with pytest.raises(RegistryError, match="env_headers"):
+        load_registry(stray, {})
+
+
+async def test_read_only_tools_allowlist_exposes_only_named_unannotated(
+    tmp_path: Path, settings: Settings
+) -> None:
+    spec = load_registry(
+        fake_server_yaml(tmp_path, extra="    read_only_tools: [unannotated]\n"), {}
+    )[0]
+    toolset = build_toolset(spec, settings)
+    try:
+        names = sorted(t.name for t in await toolset.get_tools())
+    finally:
+        await toolset.close()
+    assert names == ["list_items", "unannotated"]  # delete_item continua fora

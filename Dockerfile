@@ -48,6 +48,36 @@ RUN set -eu; \
     npm install --no-save --ignore-scripts --no-audit --no-fund "@azure/mcp-${plat}@${AZURE_MCP_VERSION}"; \
     cp -r "node_modules/@azure/mcp-${plat}/dist" /azmcp
 
+# Grafana: binário Go estático oficial, conferido por sha256.
+FROM debian:trixie-slim AS grafanamcp
+ARG TARGETARCH
+ARG GRAFANA_MCP_VERSION=2.6.0
+ARG GRAFANA_MCP_SHA256_amd64=08c3bacc3e2ad38bc2f14400caac06b5dfe52d855f3420120bf35863e0cadda2
+ARG GRAFANA_MCP_SHA256_arm64=dba7a1333e1dfbc74e8660cecbb2e1bd4121f15b56825e58dfe3f7d1430cd92a
+RUN set -eu; \
+    case "${TARGETARCH}" in \
+      amd64) arch=x86_64; sum="${GRAFANA_MCP_SHA256_amd64}";; \
+      arm64) arch=arm64; sum="${GRAFANA_MCP_SHA256_arm64}";; \
+      *) echo "arch sem checksum"; exit 1;; \
+    esac; \
+    apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl >/dev/null; \
+    curl -fsSL -o /tmp/g.tgz "https://github.com/grafana/mcp-grafana/releases/download/v${GRAFANA_MCP_VERSION}/mcp-grafana_Linux_${arch}.tar.gz"; \
+    echo "${sum}  /tmp/g.tgz" | sha256sum -c -; \
+    tar -xzf /tmp/g.tgz -C /usr/local/bin mcp-grafana
+
+# PagerDuty: pacote Python oficial num venv isolado (como o da AWS).
+FROM python:3.13-slim-trixie AS pdmcp
+ARG PAGERDUTY_MCP_VERSION=1.1.0
+RUN pip install --no-cache-dir uv==0.11.32 \
+    && uv venv /opt/pagerduty-mcp \
+    && uv pip install --no-cache --python /opt/pagerduty-mcp/bin/python "pagerduty-mcp==${PAGERDUTY_MCP_VERSION}"
+
+# Node: ArgoCD e Sentry (pacotes oficiais, travados por package-lock em mcp/node).
+FROM node:24-trixie-slim AS nodemcp
+WORKDIR /opt/node-mcp
+COPY mcp/node/package.json mcp/node/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
 FROM python:3.13-slim-trixie AS runtime
 RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin megabrain
 WORKDIR /app
@@ -55,8 +85,15 @@ COPY --from=build /app/.venv /app/.venv
 COPY --from=kmcp /kubernetes-mcp-server /usr/local/bin/kubernetes-mcp-server
 COPY --from=awsmcp /opt/aws-mcp /opt/aws-mcp
 COPY --from=azmcp /azmcp /opt/azmcp
+COPY --from=grafanamcp /usr/local/bin/mcp-grafana /usr/local/bin/mcp-grafana
+COPY --from=pdmcp /opt/pagerduty-mcp /opt/pagerduty-mcp
+COPY --from=nodemcp /usr/local/bin/node /usr/local/bin/node
+COPY --from=nodemcp /opt/node-mcp /opt/node-mcp
 RUN ln -s /opt/aws-mcp/bin/awslabs.aws-api-mcp-server /usr/local/bin/aws-api-mcp-server \
-    && ln -s /opt/azmcp/azmcp /usr/local/bin/azmcp
+    && ln -s /opt/azmcp/azmcp /usr/local/bin/azmcp \
+    && ln -s /opt/pagerduty-mcp/bin/pagerduty-mcp /usr/local/bin/pagerduty-mcp \
+    && ln -s /opt/node-mcp/node_modules/.bin/argocd-mcp /usr/local/bin/argocd-mcp \
+    && ln -s /opt/node-mcp/node_modules/.bin/sentry-mcp /usr/local/bin/sentry-mcp
 COPY config ./config
 COPY skills ./skills
 COPY --from=web /web/dist ./web/dist

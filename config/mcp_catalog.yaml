@@ -19,34 +19,133 @@ servers:
   # ---------------------------------------------------------------- infraestrutura do cluster
   - id: grafana
     name: grafana
-    title: Grafana (Prometheus + Loki)
+    title: Grafana (oficial)
     category: observabilidade
-    description: Métricas (PromQL), logs (LogQL), alertas e dashboards do Grafana do cluster.
+    description: Dashboards, PromQL (Prometheus), LogQL (Loki), traces, alertas e on-call do Grafana.
     homepage: https://github.com/grafana/mcp-grafana
     repository: https://github.com/grafana/mcp-grafana
+    reason: liga com o token de service account no Secret
     deploy:
-      kind: docker
-      identifier: docker.io/grafana/mcp-grafana
+      kind: binário
+      identifier: mcp-grafana
       note: >-
-        Deploy no app-charts com -t streamable-http e --disable-write, token de service account
-        Viewer via ExternalSecret e --allowed-hosts com o nome do Service. Depois cadastre
-        http://mcp-grafana.monitoring.svc.cluster.local:8000/mcp.
-    tags: [cluster, oficial]
+        Já incluso na imagem com --disable-write. Precisa de um Grafana (o do cluster está
+        desligado hoje; dá para religar ou usar Grafana Cloud): crie uma service account
+        Viewer e grave megabrain_grafana_url e megabrain_grafana_service_account_token.
+    tags: [observabilidade, oficial, somente leitura]
 
   - id: argocd
     name: argocd
     title: Argo CD
     category: observabilidade
-    description: Status de sync, saúde, drift e histórico de deploy das Applications do ArgoCD.
+    description: Status de sync, saúde, drift, árvore de recursos e eventos das Applications.
     homepage: https://github.com/argoproj-labs/mcp-for-argocd
     repository: https://github.com/argoproj-labs/mcp-for-argocd
+    reason: liga com o token da conta megabrain no Secret
     deploy:
       kind: npm
       identifier: argocd-mcp
       note: >-
-        Rode no cluster em modo HTTP com MCP_READ_ONLY=true e um token de conta só leitura do
-        ArgoCD. Depois cadastre a URL do Service (*.svc.cluster.local).
-    tags: [cluster, gitops]
+        Já incluso na imagem com MCP_READ_ONLY=true e lista explícita de tools de leitura.
+        A conta `megabrain` (role portal-ro, só get) vem no app-charts; gere o token com
+        `argocd account generate-token --account megabrain` e grave megabrain_argocd_api_token.
+    tags: [cluster, gitops, somente leitura]
+
+  - id: datadog
+    name: datadog
+    title: Datadog (oficial)
+    category: observabilidade
+    description: Métricas, logs, APM, monitores, incidentes e dashboards do Datadog.
+    homepage: https://docs.datadoghq.com/mcp_server/
+    reason: liga com API key + application key no Secret
+    deploy:
+      kind: remoto
+      identifier: https://mcp.datadoghq.com/v1/mcp
+      note: >-
+        Já configurado. Use uma service account com papel só de leitura (mcp_read, sem
+        mcp_write) e grave megabrain_datadog_api_key e megabrain_datadog_app_key. Outro site
+        (EU/US5): megabrain_datadog_mcp_url.
+    tags: [observabilidade, oficial, somente leitura]
+
+  - id: sentry
+    name: sentry
+    title: Sentry (oficial)
+    category: observabilidade
+    description: Issues, erros, stack traces, traces, releases e alertas do Sentry.
+    homepage: https://docs.sentry.io/product/sentry-mcp/
+    repository: https://github.com/getsentry/sentry-mcp
+    reason: liga com o auth token no Secret
+    deploy:
+      kind: npm
+      identifier: "@sentry/mcp-server"
+      note: >-
+        Já incluso na imagem. Crie um User Auth Token com escopos de leitura
+        (org:read, project:read, event:read) e grave megabrain_sentry_auth_token.
+    tags: [observabilidade, oficial, somente leitura]
+
+  - id: pagerduty
+    name: pagerduty
+    title: PagerDuty (oficial)
+    category: incidentes
+    description: Incidentes, plantão, escalas, serviços e métricas de incidentes.
+    homepage: https://support.pagerduty.com/main/docs/pagerduty-mcp-server
+    repository: https://github.com/PagerDuty/pagerduty-mcp-server
+    reason: liga com a API key no Secret
+    deploy:
+      kind: pypi
+      identifier: pagerduty-mcp
+      note: >-
+        Já incluso na imagem, sem --enable-write-tools (só leitura). Crie uma User API key
+        de um usuário com papel Observer/Read-only e grave megabrain_pagerduty_user_api_key.
+    tags: [incidentes, oficial, somente leitura]
+
+  - id: azion
+    name: azion_observe
+    title: Azion (oficial)
+    category: edge
+    description: Documentação da Azion e observabilidade da edge (métricas, eventos e logs).
+    homepage: https://www.azion.com/en/documentation/devtools/mcp/
+    reason: liga com o personal token no Secret
+    deploy:
+      kind: remoto
+      identifier: https://observe-mcp.azion.com/mcp
+      note: >-
+        Já configurado (docs + observe; build/secure/storage ficam de fora porque alteram a
+        conta). Crie um personal token de um usuário só leitura e grave megabrain_azion_token.
+    tags: [edge, oficial]
+
+  - id: gitlab
+    name: gitlab
+    title: GitLab (oficial)
+    category: código
+    description: Projetos, merge requests, issues, pipelines, repositório e wikis do GitLab.
+    homepage: https://docs.gitlab.com/user/model_context_protocol/mcp_server/
+    reason: liga com o token no Secret
+    deploy:
+      kind: remoto
+      identifier: https://gitlab.com/api/v4/mcp
+      note: >-
+        Já configurado (GitLab 19.5+). Crie um fine-grained personal access token com o
+        recurso MCP e permissões só de leitura, e grave megabrain_gitlab_token (outra
+        instância: megabrain_gitlab_mcp_url).
+    tags: [código, oficial, somente leitura]
+
+  - id: atlassian
+    name: atlassian
+    title: Confluence e Jira (Atlassian, oficial)
+    category: conhecimento
+    description: Páginas do Confluence, issues do Jira e busca do Rovo.
+    homepage: https://support.atlassian.com/atlassian-rovo-mcp-server/
+    repository: https://github.com/atlassian/atlassian-mcp-server
+    reason: liga com o API token no Secret
+    deploy:
+      kind: remoto
+      identifier: https://mcp.atlassian.com/v2/mcp
+      note: >-
+        Já configurado. O admin precisa liberar o Rovo MCP com API token. Crie um API token
+        com escopos só de leitura e grave megabrain_atlassian_basic_auth com
+        `echo -n "email:token" | base64`.
+    tags: [conhecimento, oficial, somente leitura]
 
   - id: searxng
     name: searxng

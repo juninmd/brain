@@ -6,7 +6,7 @@ export type AuthKind = 'none' | 'github_identity' | 'secret' | 'github_token';
 export type McpServer = {
   name: string;
   description: string;
-  kind: 'github' | 'cluster' | 'project';
+  kind: 'github' | 'cluster' | 'project' | 'cloud' | 'ops' | 'scm' | 'docs';
   transport: string;
   url: string;
   mode: Mode;

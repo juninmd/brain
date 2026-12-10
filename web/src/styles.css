@@ -120,6 +120,8 @@ button:disabled { cursor: default; opacity: 0.45; }
   box-shadow: inset 0 0 0 1px rgb(139 92 246 / 0.25);
 }
 .int-icon.cluster { background: rgb(34 211 238 / 0.12); color: var(--cyan); box-shadow: inset 0 0 0 1px rgb(34 211 238 / 0.25); }
+.int-icon.cloud { background: rgb(52 211 153 / 0.12); color: var(--green); box-shadow: inset 0 0 0 1px rgb(52 211 153 / 0.25); }
+.int-icon.ops { background: rgb(251 191 36 / 0.12); color: var(--amber); box-shadow: inset 0 0 0 1px rgb(251 191 36 / 0.25); }
 .int-icon.project { background: rgb(232 121 249 / 0.12); color: var(--fuchsia); box-shadow: inset 0 0 0 1px rgb(232 121 249 / 0.25); }
 .int-text { display: grid; min-width: 0; flex: 1; }
 .int-name { font-weight: 600; font-size: 13.5px; }

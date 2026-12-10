@@ -35,7 +35,7 @@ def settings(tmp_path: Path) -> Settings:
     )
 
 
-def fake_server_yaml(tmp_path: Path, mode: str = "read_only") -> Path:
+def fake_server_yaml(tmp_path: Path, mode: str = "read_only", extra: str = "") -> Path:
     path = tmp_path / "mcp.yaml"
     path.write_text(
         f"""
@@ -47,7 +47,7 @@ servers:
     command: {sys.executable}
     args: ["{FIXTURES / "fake_mcp_server.py"}"]
     mode: {mode}
-""",
+{extra}""",
         encoding="utf-8",
     )
     return path

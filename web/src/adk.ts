@@ -31,7 +31,7 @@ export type AdkEvent = {
 export type Integration = {
   name: string;
   agent: string;
-  kind: 'github' | 'cluster' | 'project';
+  kind: 'github' | 'cluster' | 'project' | 'cloud' | 'ops' | 'scm' | 'docs';
   description: string;
   transport: string;
   mode: 'read_only' | 'confirm_writes';

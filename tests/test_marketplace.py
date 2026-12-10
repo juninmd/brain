@@ -30,7 +30,11 @@ def remote(url: str, headers: list[dict[str, Any]] | None = None) -> list[dict[s
 def test_repo_catalog_is_valid() -> None:
     entries = {e.id: e for e in load_catalog(Settings(_env_file=None).mcp_catalog_file)}
     assert entries["context7"].installable and entries["context7"].auth == "none"
-    assert entries["grafana"].reason == "precisa de deploy no cluster"
+    assert entries["searxng"].reason == "precisa de deploy no cluster"
+    # Integrações embutidas (GitOps) explicam qual credencial liga cada uma.
+    for builtin in ("grafana", "argocd", "datadog", "gitlab", "atlassian", "aws"):
+        assert not entries[builtin].installable
+        assert "Secret" in entries[builtin].reason
     assert entries["evo-agent"].reason == "falta o /mcp no projeto"
     assert all(e.source == "curated" for e in entries.values())
 
