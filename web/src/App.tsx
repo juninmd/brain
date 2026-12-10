@@ -14,6 +14,7 @@ import {
   Settings2,
   Brain,
   BookOpen,
+  BookMarked,
   Radar,
   ShieldAlert,
   ShieldCheck,
@@ -44,6 +45,7 @@ import {renderMd} from './markdown';
 import {SettingsPage} from './Settings';
 import {MemoryPageView} from './Memory';
 import {KnowledgePage} from './Knowledge';
+import {SkillsPage} from './Skills';
 
 function Github({size = 16}: {size?: number}) {
   return (
@@ -88,9 +90,9 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'knowledge' | 'settings';
-const VIEW_OF_HASH: Record<string, View> = {'#configuracoes': 'settings', '#memoria': 'memory', '#conhecimento': 'knowledge'};
-const HASH_OF_VIEW: Record<View, string> = {chat: '#', memory: '#memoria', knowledge: '#conhecimento', settings: '#configuracoes'};
+type View = 'chat' | 'memory' | 'knowledge' | 'skills' | 'settings';
+const VIEW_OF_HASH: Record<string, View> = {'#configuracoes': 'settings', '#memoria': 'memory', '#conhecimento': 'knowledge', '#skills': 'skills'};
+const HASH_OF_VIEW: Record<View, string> = {chat: '#', memory: '#memoria', knowledge: '#conhecimento', skills: '#skills', settings: '#configuracoes'};
 
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -107,7 +109,7 @@ export default function App() {
   const user = overview?.login ?? 'owner';
   const isAdmin = overview?.user?.role === 'admin';
   // Membro que abrir #configuracoes cai na conversa (o servidor também recusa a API).
-  const shown: View = view === 'settings' && overview && !isAdmin ? 'chat' : view;
+  const shown: View = (view === 'settings' || view === 'skills') && overview && !isAdmin ? 'chat' : view;
 
   const onAction = useCallback((a: ActionPayload) => {
     const text = `${ACTION_PREFIX} ${JSON.stringify({name: a.name, surfaceId: a.surfaceId, context: a.context})}`;
@@ -240,6 +242,10 @@ export default function App() {
         <main className="main settings-main">
           <SettingsPage onChanged={() => setOverviewTick(t => t + 1)} githubIcon={Github} users={overview?.users ?? []} />
         </main>
+      ) : shown === 'skills' ? (
+        <main className="main settings-main">
+          <SkillsPage onChanged={() => setOverviewTick(t => t + 1)} />
+        </main>
       ) : shown === 'knowledge' ? (
         <main className="main settings-main">
           <KnowledgePage onChanged={() => setOverviewTick(t => t + 1)} canReindex={isAdmin} />
@@ -335,7 +341,10 @@ function Sidebar({
         <button className={view === 'memory' ? 'on' : ''} onClick={() => onView('memory')}><Brain size={16} /> Memória</button>
         <button className={view === 'knowledge' ? 'on' : ''} onClick={() => onView('knowledge')}><BookOpen size={16} /> Conhecimento</button>
         {isAdmin && (
-          <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
+          <>
+            <button className={view === 'skills' ? 'on' : ''} onClick={() => onView('skills')}><BookMarked size={16} /> Skills</button>
+            <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
+          </>
         )}
       </nav>
 
@@ -519,11 +528,13 @@ const AUDIT_LABEL: Record<string, string> = {
   memory_write: 'memória',
   memory_delete: 'esqueceu',
   knowledge_index: 'conhecimento',
+  skill_config: 'skill',
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada', remember_tool: 'fato anotado pelo agente', ui: 'fato anotado por você', forget_tool: 'apagada pelo agente (aprovado)'};
 
 const CONFIG_ACTION: Record<string, string> = {create: 'conectou', update: 'alterou', delete: 'removeu', test: 'testou'};
+const SKILL_ACTION: Record<string, string> = {create: 'criou', update: 'editou', delete: 'removeu', enable: 'ligou', disable: 'desligou'};
 
 function Activity({overview}: {overview: Overview | null}) {
   const events = useMemo(() => (overview?.audit ?? []).slice(0, 28), [overview]);
@@ -548,6 +559,8 @@ function Activity({overview}: {overview: Overview | null}) {
                 {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
                   `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? 'apagada' : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${String(e.data.chars)} caracteres` : ''}`}
                 {e.kind === 'knowledge_index' && `reindexado por ${String(e.data.by ?? '?')} · ${String(e.data.seconds ?? '?')}s`}
+                {e.kind === 'skill_config' &&
+                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.skill ?? '')}`}
                 {e.kind === 'mcp_config' &&
                   `${String(e.data.by ?? '')} ${CONFIG_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}${e.data.ok === false ? ' ✗' : ''}`}
               </div>

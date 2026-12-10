@@ -24,6 +24,7 @@ autenticado com **GitHub**, e com o próprio **cluster K3s** em modo somente lei
 | ![Início](docs/img/ui-inicio.png) **Início**: sugestões, integrações MCP, orçamento do dia e auditoria ao vivo. | ![PRs](docs/img/ui-prs.png) **PRs esperando por você**: o agente responde com uma superfície A2UI interativa. |
 | ![Aprovação](docs/img/ui-aprovacao.png) **Aprovação humana**: ação de escrita pausa até você aprovar ou negar. | ![Memória](docs/img/ui-memoria.png) **Memória**: fatos e conversas lembradas, busca por significado. |
 | ![Conhecimento](docs/img/ui-conhecimento.png) **Conhecimento**: docs dos repositórios indexadas no pgvector. | ![Resposta com fonte](docs/img/ui-conhecimento-chat.png) **RAG na conversa**: a resposta cita o arquivo e a seção de origem. |
+| ![Skills](docs/img/ui-skills.png) **Skills**: receitas em SKILL.md que o agente carrega sob demanda. | ![Editor de skill](docs/img/ui-skills-editor.png) **Nova skill**: escreva o SKILL.md e o agente usa na próxima mensagem. |
 | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: conecte MCPs novos sem redeploy. | ![Usuários](docs/img/ui-usuarios.png) **Usuários**: allowlist do GitOps (hoje só `juninmd`, admin). |
 
 ## UI web com A2UI
@@ -131,6 +132,31 @@ mais relevantes entram no contexto, com o link da fonte; o agente também tem
 - Segredos passam por `redact()` antes de indexar; os trechos chegam ao modelo marcados como dado.
 
 ![Base de conhecimento](docs/img/ui-conhecimento.png)
+
+### Skills: receitas que o agente carrega quando precisa
+
+Skills no formato [Agent Skills](https://agentskills.io) (`SKILL.md` = frontmatter com `name` e
+`description` + instruções, com `references/` e `assets/` opcionais), sobre o `SkillToolset`
+nativo do ADK 2.16. O agente vê só o catálogo (nome + descrição) no prompt e chama
+`load_skill` quando a pergunta combina; anexos vêm com `load_skill_resource`. Assim o passo a
+passo de tarefas recorrentes não pesa em toda conversa.
+
+- **GitOps:** pastas em [`skills/`](skills/) (revisadas em PR). Já vêm `diagnosticar-deploy`,
+  `resumo-de-prs` e `novo-app-no-cluster`.
+- **Tela "Skills" (só admin):** criar, editar, ligar/desligar e remover. Ficam em
+  `CUSTOM_SKILLS_DIR` (PVC) e valem na próxima mensagem, sem redeploy.
+
+![Skills](docs/img/ui-skills.png)
+
+Regras de segurança (skills são instruções para o modelo, então são tratadas como código):
+- **scripts nunca rodam**: o toolset não tem executor, `run_skill_script` é filtrado e `scripts/`
+  é descartado;
+- uma skill não ganha poder: `allowed-tools`, `adk_additional_tools` e `adk_inject_state` são
+  recusados na tela e removidos das do GitOps. Tudo continua passando pelos guardrails (somente
+  leitura, aprovação humana, auditoria);
+- texto com cara de segredo é recusado; limite de 32 mil caracteres;
+- só admin acessa `/api/skills` (membro recebe 403), com o cabeçalho anti-CSRF; cada mudança
+  vai para a auditoria (`skill_config`) só com nome, tamanho e hash.
 
 ### A2A: o megabrain como agente de outros agentes
 

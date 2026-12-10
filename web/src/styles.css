@@ -512,6 +512,14 @@ code { font-family: var(--mono); font-size: 0.86em; padding: 1px 5px; border-rad
 .user-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .section-title svg { vertical-align: -2px; margin-right: 4px; }
 
+/* skills */
+.int-icon.skill { background: rgb(251 191 36 / 0.12); color: #fcd34d; box-shadow: inset 0 0 0 1px rgb(251 191 36 / 0.25); }
+.server-desc.error { color: var(--amber); display: flex; gap: 6px; align-items: flex-start; }
+.drawer.wide { width: min(760px, 100%); }
+.field textarea.skill-editor { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; min-height: 340px; resize: vertical; tab-size: 2; }
+.skill-preview { display: grid; gap: 3px; padding: 12px 14px; border-radius: 12px; }
+.skill-preview strong { font-family: var(--mono, ui-monospace, monospace); color: #fcd34d; }
+.skill-body { margin: 0; padding: 14px 16px; border-radius: 12px; background: rgb(0 0 0 / 0.25); border: 1px solid var(--line); white-space: pre-wrap; font-size: 12.5px; line-height: 1.6; color: #d7d9e6; }
 /* marketplace */
 .tabs { display: flex; gap: 6px; margin: 4px 0 18px; border-bottom: 1px solid var(--line); }
 .tabs button { display: inline-flex; align-items: center; gap: 7px; padding: 10px 14px; border: 0; background: none; color: #b8bbd0; font-size: 14px; border-bottom: 2px solid transparent; margin-bottom: -1px; }

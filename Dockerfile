@@ -58,6 +58,7 @@ COPY --from=azmcp /azmcp /opt/azmcp
 RUN ln -s /opt/aws-mcp/bin/awslabs.aws-api-mcp-server /usr/local/bin/aws-api-mcp-server \
     && ln -s /opt/azmcp/azmcp /usr/local/bin/azmcp
 COPY config ./config
+COPY skills ./skills
 COPY --from=web /web/dist ./web/dist
 RUN mkdir -p /app/data && chown megabrain:megabrain /app/data
 ENV PATH="/app/.venv/bin:${PATH}" \
@@ -70,7 +71,9 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     KILL_FILE=/app/data/KILL \
     SESSION_DB_URL=sqlite+aiosqlite:////app/data/sessions.db \
     WEBUI_DIR=/app/web/dist \
-    CUSTOM_MCP_FILE=/app/data/mcp_servers.custom.yaml
+    CUSTOM_MCP_FILE=/app/data/mcp_servers.custom.yaml \
+    SKILLS_DIR=/app/skills \
+    CUSTOM_SKILLS_DIR=/app/data/skills
 USER 10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)"

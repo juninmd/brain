@@ -26,6 +26,8 @@ from megabrain.memory import memory_service_factory
 from megabrain.memory_api import make_memory_router
 from megabrain.runtime import AppRuntime
 from megabrain.settings_api import make_settings_router
+from megabrain.skills import library_from_settings
+from megabrain.skills_api import make_skills_router
 from megabrain.users import User, UserDirectory
 
 log = logging.getLogger("megabrain.server")
@@ -153,6 +155,11 @@ def create_server(
             adk_server.runners_to_clean.add(runtime.app.name)
 
     api.include_router(make_settings_router(settings, guard.audit, reload))
+    api.include_router(
+        make_skills_router(
+            library_from_settings(settings), guard.audit, reload, settings.skills_enabled
+        )
+    )
     if runtime.memory is not None:
         api.include_router(make_memory_router(runtime.memory, runtime.app.name))
     if runtime.knowledge is not None and runtime.indexer is not None:

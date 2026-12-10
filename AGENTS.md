@@ -30,6 +30,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | HTTP server | `server.py` (`get_fast_api_app` + our routers, `/api/overview`) |
 | Memory | `memory.py` (`BaseMemoryService`), `memory_tools.py` (recall, `remember`, `forget`, plugin), `memory_api.py` |
 | RAG | `knowledge.py` (GitHub docs indexer, chunking, hybrid pgvector + FTS search), `knowledge_tools.py`, `knowledge_api.py` |
+| Skills | `skills.py` (ADK `SkillToolset`, GitOps `skills/` + UI-created in `CUSTOM_SKILLS_DIR`), `skills_api.py` (`/api/skills`, admin only), `skills/` |
 | A2A / A2UI / Telegram | `a2a_support.py` (`/a2a/megabrain`, off unless `A2A_ENABLED`), `a2ui_support.py` (web sessions only), `telegram.py` |
 | Tests | `tests/` (`conftest.py` isolates every path in `tmp_path`; `fixtures/fake_mcp_server.py` is a real stdio MCP server) |
 
@@ -51,6 +52,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
   - `forget` keeps `require_confirmation=True`.
   - The audit gets metadata only, never memory text.
   - A2A sessions are memory read-only.
+- **Skills are instructions, treated like code:** no code executor, `run_skill_script` filtered out, `scripts/` dropped. `allowed-tools`, `adk_additional_tools` and `adk_inject_state` are rejected (UI) or stripped (GitOps). Secret-looking text is rejected. Admin only; the audit gets name, size and hash
 - **Marketplace data is untrusted** (anyone publishes to the registry): only remote streamable-http entries whose URL passes `validate_url` are installable, text is clipped, and nothing is saved without an admin submitting the normal form (test + read-only)
 - **UI-added MCP servers:** HTTP only (never stdio), never `GITHUB_TOKEN`, secrets Fernet-encrypted and never returned by the API, `mode` defaults to `read_only`. Mutating `/api/*` requires the `X-Megabrain-Request: 1` header.
 

@@ -53,6 +53,13 @@ class Settings(BaseSettings):
     # via env_passthrough (ver config/mcp_servers.yaml).
     gcp_service_account_json: SecretStr = SecretStr("")
 
+    # --- Skills (agentskills.io, ver skills.py) ---
+    skills_enabled: bool = True
+    # Skills revisadas em PR (uma pasta por skill, com SKILL.md).
+    skills_dir: Path = _REPO_ROOT / "skills"
+    # Skills cadastradas pela tela de configurações (só admin). No cluster: PVC.
+    custom_skills_dir: Path = Path("./data/skills")
+
     # --- Segurança / operação ---
     audit_dir: Path = Path("./data/audit")
     kill_file: Path = Path("./data/KILL")
