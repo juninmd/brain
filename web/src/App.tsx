@@ -5,6 +5,7 @@ import {
   Boxes,
   Check,
   ChevronRight,
+  KeyRound,
   Cloud,
   Activity as ActivityIcon,
   GitBranch,
@@ -47,6 +48,7 @@ import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from '.
 import {renderMd} from './markdown';
 import {SettingsPage} from './Settings';
 import {MemoryPageView} from './Memory';
+import {CredentialsPage} from './Credentials';
 import {KnowledgePage} from './Knowledge';
 
 function Github({size = 16}: {size?: number}) {
@@ -96,9 +98,20 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'knowledge' | 'settings';
-const VIEW_OF_HASH: Record<string, View> = {'#configuracoes': 'settings', '#memoria': 'memory', '#conhecimento': 'knowledge'};
-const HASH_OF_VIEW: Record<View, string> = {chat: '#', memory: '#memoria', knowledge: '#conhecimento', settings: '#configuracoes'};
+type View = 'chat' | 'memory' | 'knowledge' | 'credentials' | 'settings';
+const VIEW_OF_HASH: Record<string, View> = {
+  '#configuracoes': 'settings',
+  '#memoria': 'memory',
+  '#conhecimento': 'knowledge',
+  '#credenciais': 'credentials',
+};
+const HASH_OF_VIEW: Record<View, string> = {
+  chat: '#',
+  memory: '#memoria',
+  knowledge: '#conhecimento',
+  credentials: '#credenciais',
+  settings: '#configuracoes',
+};
 
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -252,6 +265,10 @@ export default function App() {
         <main className="main settings-main">
           <KnowledgePage onChanged={() => setOverviewTick(t => t + 1)} canReindex={isAdmin} />
         </main>
+      ) : shown === 'credentials' ? (
+        <main className="main settings-main">
+          <CredentialsPage />
+        </main>
       ) : shown === 'memory' ? (
         <main className="main settings-main">
           <MemoryPageView onChanged={() => setOverviewTick(t => t + 1)} />
@@ -342,6 +359,7 @@ function Sidebar({
         <button className={view === 'chat' ? 'on' : ''} onClick={() => onView('chat')}><MessageSquare size={16} /> Conversa</button>
         <button className={view === 'memory' ? 'on' : ''} onClick={() => onView('memory')}><Brain size={16} /> Memória</button>
         <button className={view === 'knowledge' ? 'on' : ''} onClick={() => onView('knowledge')}><BookOpen size={16} /> Conhecimento</button>
+        <button className={view === 'credentials' ? 'on' : ''} onClick={() => onView('credentials')}><KeyRound size={16} /> Credenciais</button>
         {isAdmin && (
           <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
         )}
@@ -527,6 +545,7 @@ const AUDIT_LABEL: Record<string, string> = {
   memory_write: 'memória',
   memory_delete: 'esqueceu',
   knowledge_index: 'conhecimento',
+  credential_config: 'credenciais',
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada', remember_tool: 'fato anotado pelo agente', ui: 'fato anotado por você', forget_tool: 'apagada pelo agente (aprovado)'};

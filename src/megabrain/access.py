@@ -36,6 +36,14 @@ _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"GET"}), re.compile(r"^/api/overview$")),
     (frozenset({"GET", "POST", "DELETE"}), re.compile(r"^/api/memory(?:/[^/]+)?$")),
     (frozenset({"GET"}), re.compile(r"^/api/knowledge(?:/search|/documents)?$")),
+    # Minhas credenciais: sempre do próprio login (a rota não recebe usuário).
+    (frozenset({"GET"}), re.compile(r"^/api/credentials(?:/oauth/callback)?$")),
+    (frozenset({"PUT"}), re.compile(r"^/api/credentials/[a-z][a-z0-9_]{1,40}/token$")),
+    (
+        frozenset({"POST"}),
+        re.compile(r"^/api/credentials/[a-z][a-z0-9_]{1,40}/(?:oauth/start|test)$"),
+    ),
+    (frozenset({"DELETE"}), re.compile(r"^/api/credentials/[a-z][a-z0-9_]{1,40}$")),
     (frozenset({"GET"}), re.compile(r"^/list-apps$")),
     (frozenset({"GET"}), re.compile(r"^/apps/[^/]+/app-info$")),
     (frozenset({"GET", "POST", "PATCH", "DELETE"}), re.compile(r"^/apps/[^/]+/users/[^/]+/")),
