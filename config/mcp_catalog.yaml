@@ -31,7 +31,7 @@ servers:
       note: >-
         Já incluso na imagem com --disable-write. Precisa de um Grafana (o do cluster está
         desligado hoje; dá para religar ou usar Grafana Cloud): crie uma service account
-        Viewer e grave megabrain_grafana_url e megabrain_grafana_service_account_token.
+        Viewer e defina GRAFANA_URL e GRAFANA_SERVICE_ACCOUNT_TOKEN.
     tags: [observabilidade, oficial, somente leitura]
 
   - id: argocd
@@ -48,7 +48,7 @@ servers:
       note: >-
         Já incluso na imagem com MCP_READ_ONLY=true e lista explícita de tools de leitura.
         A conta `megabrain` (role portal-ro, só get) vem no app-charts; gere o token com
-        `argocd account generate-token --account megabrain` e grave megabrain_argocd_api_token.
+        `argocd account generate-token --account megabrain` e defina ARGOCD_API_TOKEN.
     tags: [cluster, gitops, somente leitura]
 
   - id: datadog
@@ -63,8 +63,8 @@ servers:
       identifier: https://mcp.datadoghq.com/v1/mcp
       note: >-
         Já configurado. Use uma service account com papel só de leitura (mcp_read, sem
-        mcp_write) e grave megabrain_datadog_api_key e megabrain_datadog_app_key. Outro site
-        (EU/US5): megabrain_datadog_mcp_url.
+        mcp_write) e defina DATADOG_API_KEY e DATADOG_APP_KEY. Outro site
+        (EU/US5): DATADOG_MCP_URL.
     tags: [observabilidade, oficial, somente leitura]
 
   - id: sentry
@@ -80,7 +80,7 @@ servers:
       identifier: "@sentry/mcp-server"
       note: >-
         Já incluso na imagem. Crie um User Auth Token com escopos de leitura
-        (org:read, project:read, event:read) e grave megabrain_sentry_auth_token.
+        (org:read, project:read, event:read) e defina SENTRY_AUTH_TOKEN.
     tags: [observabilidade, oficial, somente leitura]
 
   - id: pagerduty
@@ -96,7 +96,7 @@ servers:
       identifier: pagerduty-mcp
       note: >-
         Já incluso na imagem, sem --enable-write-tools (só leitura). Crie uma User API key
-        de um usuário com papel Observer/Read-only e grave megabrain_pagerduty_user_api_key.
+        de um usuário com papel Observer/Read-only e defina PAGERDUTY_USER_API_KEY.
     tags: [incidentes, oficial, somente leitura]
 
   - id: azion
@@ -111,7 +111,7 @@ servers:
       identifier: https://observe-mcp.azion.com/mcp
       note: >-
         Já configurado (docs + observe; build/secure/storage ficam de fora porque alteram a
-        conta). Crie um personal token de um usuário só leitura e grave megabrain_azion_token.
+        conta). Crie um personal token de um usuário só leitura e defina AZION_TOKEN.
     tags: [edge, oficial]
 
   - id: gitlab
@@ -126,8 +126,8 @@ servers:
       identifier: https://gitlab.com/api/v4/mcp
       note: >-
         Já configurado (GitLab 19.5+). Crie um fine-grained personal access token com o
-        recurso MCP e permissões só de leitura, e grave megabrain_gitlab_token (outra
-        instância: megabrain_gitlab_mcp_url).
+        recurso MCP e permissões só de leitura, e defina GITLAB_TOKEN (outra
+        instância: GITLAB_MCP_URL).
     tags: [código, oficial, somente leitura]
 
   - id: atlassian
@@ -143,7 +143,7 @@ servers:
       identifier: https://mcp.atlassian.com/v2/mcp
       note: >-
         Já configurado. O admin precisa liberar o Rovo MCP com API token. Crie um API token
-        com escopos só de leitura e grave megabrain_atlassian_basic_auth com
+        com escopos só de leitura e defina ATLASSIAN_BASIC_AUTH com
         `echo -n "email:token" | base64`.
     tags: [conhecimento, oficial, somente leitura]
 
@@ -179,8 +179,8 @@ servers:
       identifier: awslabs.aws-api-mcp-server
       note: >-
         Já incluso na imagem, com READ_OPERATIONS_ONLY=true. Crie um usuário IAM só com a
-        policy ReadOnlyAccess e grave megabrain_aws_access_key_id, megabrain_aws_secret_access_key
-        e megabrain_aws_region no sops-master-secret.
+        policy ReadOnlyAccess e defina AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
+        e AWS_REGION no Secret do megabrain.
     tags: [nuvem, oficial, somente leitura]
 
   - id: azure
@@ -198,7 +198,7 @@ servers:
       note: >-
         Já incluso na imagem com --read-only. Crie uma service principal com o papel Reader
         (az ad sp create-for-rbac --role Reader) e grave tenant, client id, client secret e
-        subscription id no sops-master-secret.
+        subscription id no Secret do megabrain.
     tags: [nuvem, oficial, somente leitura]
 
   - id: gcp
@@ -216,68 +216,5 @@ servers:
       note: >-
         Já configurado no megabrain. Crie uma service account com roles/viewer,
         roles/logging.viewer, roles/monitoring.viewer e roles/mcp.toolUser, gere a chave JSON
-        e grave megabrain_gcp_service_account_json no sops-master-secret.
+        e defina GCP_SERVICE_ACCOUNT_JSON no Secret do megabrain.
     tags: [nuvem, oficial, somente leitura]
-
-  # ---------------------------------------------------------------- projetos do Antonio
-  # Contrato: docs/mcp-auth.md (/mcp Streamable HTTP + identidade GitHub). Implementado em
-  # fast-news e radar-ofertas; os demais precisam do endpoint no próprio repositório.
-  - id: evo-agent
-    name: evo_agent
-    title: evo-agent
-    category: seus projetos
-    description: Artigos publicados, fila de fontes e status do crawler do evo-agent.
-    auth: github_identity
-    repository: https://github.com/juninmd/evo-agent
-    deploy:
-      kind: project
-      note: Falta o /mcp no evo-agent (mesmo padrão do fast-news). Já roda no cluster.
-    tags: [projeto, cluster]
-
-  - id: eleicoes-radar
-    name: eleicoes_radar
-    title: Radar do Voto
-    category: seus projetos
-    description: Consulta e comparação de candidaturas 2026 (TSE, Câmara, Senado, Receita).
-    auth: github_identity
-    repository: https://github.com/juninmd/eleicoes-radar
-    deploy:
-      kind: project
-      note: Falta o /mcp no eleicoes-radar. Já roda no cluster.
-    tags: [projeto, cluster]
-
-  - id: nando-moura-analyzer
-    name: nando_moura
-    title: nando-moura-analyzer
-    category: seus projetos
-    description: Busca semântica nas transcrições, resumos e tags dos vídeos analisados.
-    auth: github_identity
-    repository: https://github.com/juninmd/nando-moura-analyzer
-    deploy:
-      kind: project
-      note: Falta o /mcp (Python, FastMCP). Já roda no cluster.
-    tags: [projeto, cluster]
-
-  - id: imoveis-franca
-    name: imoveis_franca
-    title: Imóveis Franca
-    category: seus projetos
-    description: Anúncios de imóveis em Franca-SP com filtros de preço, bairro e tipo.
-    auth: github_identity
-    repository: https://github.com/juninmd/imoveis-franca
-    deploy:
-      kind: project
-      note: A API REST já existe; o /mcp é uma camada fina sobre ela.
-    tags: [projeto]
-
-  - id: nerd-watch
-    name: nerd_watch
-    title: nerd-watch
-    category: seus projetos
-    description: Filmes, séries e novelas que você assistiu, está vendo ou quer ver.
-    auth: github_identity
-    repository: https://github.com/juninmd/nerd-watch
-    deploy:
-      kind: project
-      note: Precisa de backend acessível pela rede com /mcp.
-    tags: [projeto]

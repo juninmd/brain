@@ -3,6 +3,9 @@
 megabrain serve [--web] [--host H] [--port P]   API ADK (+ Dev UI) com auth GitHub
 megabrain check [--skip-llm]                     homologação: LiteLLM + cada servidor MCP
 megabrain audit-verify                           valida a hash-chain da auditoria
+megabrain mcp list                               MCPs cadastrados no banco (sem segredos)
+megabrain mcp import ARQUIVO|-                   cadastra/atualiza MCPs no banco a partir de
+                                                 um YAML (mesmos campos da tela Integrações)
 """
 
 from __future__ import annotations
@@ -11,6 +14,7 @@ import argparse
 import asyncio
 import logging
 import sys
+from pathlib import Path
 
 from megabrain.audit import verify
 from megabrain.config import get_settings
@@ -19,14 +23,15 @@ from megabrain.config import get_settings
 def _serve(args: argparse.Namespace) -> int:
     import uvicorn
 
-    from megabrain.agent import app
+    from megabrain.runtime import AppRuntime
     from megabrain.server import create_server
 
     settings = get_settings()
     if not settings.litellm_api_key.get_secret_value():
         print("LITELLM_API_KEY não configurada", file=sys.stderr)
         return 2
-    api = create_server(settings, app, web=args.web)
+    # Runtime completo: ajustes do banco, memória, base de conhecimento e recarga a quente.
+    api = create_server(settings, AppRuntime(settings), web=args.web)
     uvicorn.run(api, host=args.host, port=args.port, proxy_headers=False, log_level="info")
     return 0
 
@@ -44,6 +49,72 @@ def _audit_verify(_: argparse.Namespace) -> int:
     return 0 if ok else 1
 
 
+def _mcp_list(_: argparse.Namespace) -> int:
+    from megabrain.mcp_store import McpStore
+
+    for item in McpStore(get_settings()).load():
+        state = "ligado" if item.enabled else "desligado"
+        print(f"{item.name:24} {item.mode.value:15} {item.auth:16} {state:9} {item.url}")
+    return 0
+
+
+def _mcp_import(args: argparse.Namespace) -> int:
+    """YAML: `servers: [{name, description, url, auth, mode, secret_env?, ...}]`.
+
+    O segredo nunca vai no arquivo: `secret_env: VAR` lê da variável de ambiente.
+    Tudo passa pela mesma validação da tela (URL, auth, read-only por padrão) e pela auditoria.
+    """
+    import os
+    from urllib.parse import urlsplit
+
+    import yaml
+    from pydantic import ValidationError
+
+    from megabrain.audit import AuditLog
+    from megabrain.mcp_store import McpStore, ServerInput, StoreError
+
+    settings = get_settings()
+    text = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
+    data = yaml.safe_load(text) or {}
+    store = McpStore(settings)
+    audit = AuditLog(settings.audit_dir)
+    existing = {s.name for s in store.load()}
+    failures = 0
+    for raw in data.get("servers") or []:
+        raw = dict(raw)
+        if "secret" in raw:
+            print(
+                f"{raw.get('name')}: use secret_env (nunca o segredo no arquivo)", file=sys.stderr
+            )
+            failures += 1
+            continue
+        secret_env = raw.pop("secret_env", None)
+        if secret_env:
+            raw["secret"] = os.environ.get(str(secret_env), "")
+        try:
+            item_in = ServerInput.model_validate(raw)
+            create = item_in.name not in existing
+            item = store.upsert(item_in, login=args.login, create=create)
+        except (ValidationError, StoreError) as e:
+            print(f"{raw.get('name')}: {e}", file=sys.stderr)
+            failures += 1
+            continue
+        audit.append(
+            "mcp_config",
+            action="create" if create else "update",
+            by=args.login,
+            name=item.name,
+            host=urlsplit(item.url).hostname,
+            mode=item.mode.value,
+            auth=item.auth,
+            enabled=item.enabled,
+            secret_changed=bool(secret_env),
+            via="cli",
+        )
+        print(f"{'criado' if create else 'atualizado'}: {item.name}")
+    return 1 if failures else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     parser = argparse.ArgumentParser(prog="megabrain")
@@ -57,6 +128,12 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--skip-llm", action="store_true")
     check.set_defaults(func=_check)
     sub.add_parser("audit-verify").set_defaults(func=_audit_verify)
+    mcp = sub.add_parser("mcp").add_subparsers(dest="mcp_cmd", required=True)
+    mcp.add_parser("list").set_defaults(func=_mcp_list)
+    imp = mcp.add_parser("import")
+    imp.add_argument("file", help="YAML com `servers:` ou - para ler da entrada padrão")
+    imp.add_argument("--login", default="cli", help="quem aparece na auditoria")
+    imp.set_defaults(func=_mcp_import)
     args = parser.parse_args(argv)
     return int(args.func(args))
 

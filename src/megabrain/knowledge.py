@@ -613,7 +613,8 @@ class KnowledgeIndexer:
         """Loop de reindexação (incremental: só baixa o que mudou)."""
         await asyncio.sleep(30)  # deixa o servidor subir antes da primeira rodada
         while True:
-            if self.start(by="schedule"):
+            # Os repositórios podem chegar depois, pela tela Configurações.
+            if self.configured and self.start(by="schedule"):
                 await self.wait()
             await asyncio.sleep(max(0.1, every_hours) * 3600)
 

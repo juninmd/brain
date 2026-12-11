@@ -28,7 +28,7 @@ from megabrain.credentials_api import make_credentials_router
 from megabrain.factory import build_app
 from megabrain.mcp_registry import RegistryError, load_registry
 from megabrain.user_credentials import CredentialResolver
-from tests.conftest import ScriptedLlm
+from tests.conftest import ScriptedLlm, dump_config_db
 from tests.fixtures.oauth_mcp_server import RunningServer
 from tests.test_agent_flow import call, text, user
 
@@ -176,7 +176,7 @@ async def test_homologacao_oauth_token_pessoal_e_isolamento(api: Any, oauth_serv
     assert "pat-bob" not in json.dumps(bobs) and "at-" not in json.dumps(mine)
 
     # 4) Em repouso, tudo cifrado.
-    raw = s.user_credentials_file.read_text()
+    raw = dump_config_db(s)
     assert "pat-bob" not in raw and "at-" not in raw and "rt-" not in raw
 
     # 5) O agente usa a credencial de quem está falando.

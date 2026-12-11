@@ -1,5 +1,6 @@
-# Falsos positivos no histórico (commit 40f82cf, já corrigidos no commit seguinte):
+# Falsos positivos no histórico (commits 40f82cf e b44263e):
 # - ci.yml: senha do Postgres efêmero do job de CI (hoje sem senha, trust em localhost)
 # - memory_tools.py: comparação de invocation_id confundida com atribuição de segredo
 40f82cf141693242dcfe8dd1af92b84838c5c290:.github/workflows/ci.yml:juninmd-hardcoded-password:24
 40f82cf141693242dcfe8dd1af92b84838c5c290:src/megabrain/memory_tools.py:juninmd-env-secret-assignment:206
+b44263e089f15f48bd3aa3d784bbaee78b74233d:src/megabrain/memory_tools.py:juninmd-env-secret-assignment:206

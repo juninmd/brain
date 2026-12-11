@@ -25,7 +25,7 @@ def test_expand_env_default_and_value() -> None:
 def test_default_registry_enables_by_tokens() -> None:
     specs = {s.name: s for s in load_registry(REPO / "config" / "mcp_servers.yaml", {})}
     assert set(specs) == {
-        "github", "cluster", "fast_news", "radar_ofertas",
+        "github", "cluster",
         "aws", "azure", "gcp_gke", "gcp_compute", "gcp_logging", "gcp_monitoring",
         "grafana", "argocd", "datadog", "sentry", "pagerduty", "azion_observe",
         "gitlab", "atlassian", "azion_docs",
@@ -34,16 +34,23 @@ def test_default_registry_enables_by_tokens() -> None:
     # Nuvens ficam desligadas até existir credencial.
     assert not any(specs[n].enabled for n in ("aws", "azure", "gcp_gke", "gcp_logging"))
     assert specs["cluster"].enabled
-    assert not specs["fast_news"].enabled
     assert all(s.mode is Mode.READ_ONLY for s in specs.values())
 
     env = {"GITHUB_TOKEN": "x", "MCP_GITHUB_IDENTITY_TOKEN": "y", "ENABLE_CLUSTER_MCP": "false"}
     specs = {s.name: s for s in load_registry(REPO / "config" / "mcp_servers.yaml", env)}
-    assert specs["github"].enabled and specs["fast_news"].enabled
+    assert specs["github"].enabled
     assert not specs["cluster"].enabled
     assert specs["github"].auth is Auth.GITHUB_TOKEN
     assert specs["github"].headers["X-MCP-Readonly"] == "true"
-    assert specs["fast_news"].url.endswith(".svc.cluster.local:3001/mcp")
+    # Sem token do servidor, ENABLE_GITHUB_MCP liga (cada usuário conecta a própria conta).
+    specs = {
+        s.name: s
+        for s in load_registry(REPO / "config" / "mcp_servers.yaml", {"ENABLE_GITHUB_MCP": "1"})
+    }
+    assert specs["github"].enabled
+    # Nada de dado pessoal no registro versionado.
+    text = (REPO / "config" / "mcp_servers.yaml").read_text(encoding="utf-8")
+    assert "juninmd" not in text and "Antonio" not in text
 
 
 def _yaml(tmp_path: Path, body: str) -> Path:

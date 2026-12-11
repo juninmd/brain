@@ -1,4 +1,5 @@
-# Registro dos servidores MCP que o megabrain usa.
+# Integrações oficiais e genéricas que vêm com o megabrain (cada uma liga quando a
+# credencial existe). Os MCPs próprios de cada instalação ficam no banco de configuração.
 #
 # Campos:
 #   name         identificador (vira o nome do sub-agente / prefixo das tools)
@@ -37,9 +38,8 @@ servers:
   - name: github
     kind: github
     description: >-
-      Repositórios do juninmd no GitHub: código, issues, pull requests, Actions/CI,
-      alertas de segurança. Use para qualquer pergunta sobre os projetos
-      (nerd-watch, manga-lens, ai-session-monitor, evo-agent, imoveis-franca, atlas, ...).
+      GitHub: repositórios, código, issues, pull requests, Actions/CI e alertas de
+      segurança. Use para qualquer pergunta sobre os projetos e o código.
     transport: http
     url: ${GITHUB_MCP_URL:-https://api.githubcopilot.com/mcp/}
     auth: github_token
@@ -59,13 +59,15 @@ servers:
         client_id_env: GITHUB_MCP_OAUTH_CLIENT_ID
         client_secret_env: GITHUB_MCP_OAUTH_CLIENT_SECRET
         scopes: [repo, read:org]
-    enabled: ${GITHUB_TOKEN}
+    # Liga com o token do servidor OU com ENABLE_GITHUB_MCP=true (cada usuário conecta o
+    # próprio GitHub em Integrações > Minhas contas).
+    enabled: ${ENABLE_GITHUB_MCP}${GITHUB_TOKEN}
 
   - name: cluster
     kind: cluster
     description: >-
-      Cluster K3s do Antonio (somente leitura): pods, deployments, eventos, logs,
-      namespaces, nós e consumo. Secrets são negados.
+      Cluster Kubernetes onde o megabrain roda (somente leitura): pods, deployments,
+      eventos, logs, namespaces, nós e consumo. Secrets são negados.
     transport: stdio
     command: kubernetes-mcp-server
     args: ["--config", "${KUBERNETES_MCP_CONFIG:-config/kubernetes-mcp.toml}"]
@@ -75,27 +77,9 @@ servers:
     mode: read_only
     enabled: ${ENABLE_CLUSTER_MCP:-true}
 
-  - name: fast_news
-    kind: project
-    description: >-
-      fast-news: notícias curadas por IA. Busca de notícias, artigos, tópicos em alta,
-      digests e saúde das fontes RSS.
-    transport: http
-    url: ${FAST_NEWS_MCP_URL:-http://fast-news.fast-news.svc.cluster.local:3001/mcp}
-    auth: github_identity
-    mode: read_only
-    enabled: ${MCP_GITHUB_IDENTITY_TOKEN}
-
-  - name: radar_ofertas
-    kind: project
-    description: >-
-      radar-ofertas: ofertas de e-commerce (Mercado Livre, Amazon, Magalu), top
-      promoções, histórico de preços, buscas monitoradas e status do crawler.
-    transport: http
-    url: ${RADAR_OFERTAS_MCP_URL:-http://radar-ofertas.radar-ofertas.svc.cluster.local:3005/mcp}
-    auth: github_identity
-    mode: read_only
-    enabled: ${MCP_GITHUB_IDENTITY_TOKEN}
+  # Os MCPs dos SEUS projetos (ex.: o /mcp de um app seu no cluster) não ficam aqui: são
+  # cadastrados no banco, pela tela Integrações ou com `megabrain mcp import` (ver
+  # docs/mcp-auth.md). Este arquivo só traz integrações oficiais e genéricas.
 
   # ------------------------------------------------------------------ nuvens públicas
   # Servidores MCP OFICIAIS de cada provedor. Todos ligam só quando a credencial existe,
@@ -106,7 +90,7 @@ servers:
   - name: aws
     kind: cloud
     description: >-
-      AWS (conta do Antonio, somente leitura): EC2, EKS, ECS, Lambda, S3, RDS, IAM,
+      AWS (somente leitura): EC2, EKS, ECS, Lambda, S3, RDS, IAM,
       CloudWatch métricas/logs/alarmes, Cost Explorer e qualquer API de leitura da AWS.
     transport: stdio
     # awslabs.aws-api-mcp-server (oficial da AWS), instalado num venv isolado na imagem.
@@ -124,7 +108,7 @@ servers:
   - name: azure
     kind: cloud
     description: >-
-      Azure (assinatura do Antonio, somente leitura): assinaturas, resource groups, AKS,
+      Azure (somente leitura): assinaturas, resource groups, AKS,
       Storage, Azure Monitor (métricas, logs, activity log) e Resource Health.
     transport: stdio
     # Azure MCP Server (oficial da Microsoft). --read-only expõe só tools de leitura.

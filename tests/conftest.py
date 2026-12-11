@@ -23,6 +23,9 @@ def settings(tmp_path: Path) -> Settings:
         litellm_api_key=SecretStr("sk-test"),
         github_token=SecretStr("ghp_test"),
         mcp_github_identity_token=SecretStr("ghp_identity"),
+        # Sem usuário padrão no código: a instalação declara os seus.
+        megabrain_users="juninmd:admin:Antonio",
+        megabrain_public_url="https://megabrain.example.com",
         audit_dir=tmp_path / "audit",
         kill_file=tmp_path / "KILL",
         session_db_url=f"sqlite+aiosqlite:///{tmp_path / 'sessions.db'}",
@@ -44,8 +47,8 @@ servers:
     kind: project
     description: projeto falso
     transport: stdio
-    command: {sys.executable}
-    args: ["{FIXTURES / "fake_mcp_server.py"}"]
+    command: {Path(sys.executable).as_posix()}
+    args: ["{(FIXTURES / "fake_mcp_server.py").as_posix()}"]
     mode: {mode}
 {extra}""",
         encoding="utf-8",
@@ -69,3 +72,14 @@ class ScriptedLlm(BaseLlm):
         self.requests.append(llm_request)
         step = self.script.pop(0) if self.script else None
         yield step(llm_request) if callable(step) else step
+
+
+def dump_config_db(settings: Settings) -> str:
+    """Tudo que está no banco de configuração, como texto (para checar segredos em repouso)."""
+    from megabrain.config_db import get_engine, metadata
+
+    out: list[str] = []
+    with get_engine(settings).connect() as conn:
+        for table in metadata.sorted_tables:
+            out.extend(repr(tuple(row)) for row in conn.execute(table.select()))
+    return "\n".join(out)

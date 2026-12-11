@@ -1,4 +1,6 @@
-"""App ADK "vivo": remontado quando a tela de configurações muda os servidores MCP.
+"""App ADK "vivo": remontado quando a tela muda servidores MCP, skills ou ajustes.
+
+`settings` é sempre o efetivo: ambiente + ajustes salvos no banco (platform_settings).
 
 O plugin de guardrails (orçamento do dia, auditoria, kill switch) é o mesmo em todas as
 versões do App, então uma recarga não zera o orçamento nem quebra a cadeia de auditoria.
@@ -19,6 +21,7 @@ from megabrain.guardrails import GuardrailsPlugin
 from megabrain.knowledge import KnowledgeIndexer, KnowledgeStore
 from megabrain.memory import MegabrainMemoryService
 from megabrain.memory_tools import MemoryPlugin
+from megabrain.platform_settings import effective_settings
 
 log = logging.getLogger("megabrain.runtime")
 Listener = Callable[[App], None]
@@ -33,7 +36,9 @@ class AppRuntime:
         model: BaseLlm | None = None,
         app: App | None = None,
     ) -> None:
-        self.settings = settings
+        self.base_settings = settings
+        self.settings = effective_settings(settings)
+        settings = self.settings
         self._env = env
         self._model = model
         self._lock = threading.Lock()
@@ -80,9 +85,18 @@ class AppRuntime:
     def reload(self) -> App:
         """Remonta o App. Se a montagem falhar, o App anterior continua valendo."""
         with self._lock:
-            new = self._build()
+            previous = self.settings
+            self.settings = effective_settings(self.base_settings)
+            try:
+                new = self._build()
+            except Exception:
+                self.settings = previous
+                raise
             self._app = new
             self.version += 1
+            self.guardrails.budget.cap = self.settings.daily_llm_call_cap
+            if self.indexer is not None:
+                self.indexer.repos = list(self.settings.knowledge_repos)
         for listener in list(self._listeners):
             try:
                 listener(new)

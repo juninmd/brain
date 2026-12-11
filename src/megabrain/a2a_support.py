@@ -125,11 +125,11 @@ def agent_card(settings: Settings, runtime: AppRuntime) -> AgentCard:
             id="megabrain",
             name="megabrain",
             description=(
-                "Agente central do Antonio: responde sobre GitHub, cluster K3s e projetos "
-                "(fast-news, radar-ofertas, ...) combinando especialistas MCP. Somente leitura."
+                "Agente central de DevOps/GitOps: responde sobre GitHub, cluster Kubernetes, "
+                "nuvens e projetos combinando especialistas MCP. Somente leitura."
             ),
             tags=["coordinator", "read-only"],
-            examples=["o deploy do fast-news está saudável?", "quais PRs esperam revisão?"],
+            examples=["o deploy do meu app está saudável?", "quais PRs esperam revisão?"],
         )
     ]
     for sub in getattr(root, "sub_agents", []) or []:
@@ -144,11 +144,14 @@ def agent_card(settings: Settings, runtime: AppRuntime) -> AgentCard:
     requirement = SecurityRequirement(schemes={SCHEME: StringList()})
     return AgentCard(
         name="megabrain",
-        description="Agente central do Antonio (Google ADK + MCP), exposto via A2A.",
+        description="Agente central de DevOps (Google ADK + MCP), exposto via A2A.",
         version=__version__,
         supported_interfaces=[
             AgentInterface(
-                url=settings.a2a_public_url.rstrip("/"),
+                url=(
+                    settings.a2a_public_url
+                    or settings.megabrain_public_url.rstrip("/") + "/a2a/megabrain"
+                ).rstrip("/"),
                 protocol_binding="JSONRPC",
                 protocol_version="1.0",
             )
