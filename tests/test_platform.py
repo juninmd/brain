@@ -6,6 +6,7 @@ import io
 import json
 import sys
 from pathlib import Path
+from typing import Any
 
 import pytest
 from cryptography.fernet import Fernet
@@ -182,17 +183,23 @@ def test_legacy_files_are_migrated_once(psettings: Settings, tmp_path: Path) -> 
     assert not creds.exists()  # vira backup .migrated
 
 
-def test_broken_db_server_does_not_take_the_agent_down(psettings: Settings) -> None:
+def test_broken_db_server_does_not_take_the_agent_down(
+    psettings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from megabrain import mcp_registry
     from megabrain.mcp_store import ServerInput
 
-    s = psettings.model_copy(update={"mcp_github_identity_token": SecretStr("")})
+    def broken(spec: Any, settings: Any) -> dict[str, str]:
+        raise mcp_registry.RegistryError(f"{spec.name}: segredo não configurado")
+
+    monkeypatch.setattr(mcp_registry, "_initial_auth_headers", broken)
+    s = psettings
     McpStore(s).upsert(
         ServerInput.model_validate(
             {
                 "name": "sem_token",
-                "description": "projeto sem token de identidade",
+                "description": "projeto sem o segredo configurado",
                 "url": "http://app.ns.svc.cluster.local:3000/mcp",
-                "auth": "github_identity",
             }
         ),
         login="juninmd",
@@ -250,7 +257,7 @@ async def test_check_covers_db_servers_and_per_user(
     assert await run_checks(s, skip_llm=True) == 0
     out = capsys.readouterr().out
     assert "[--] github: sem credencial de servidor" in out
-    assert "[AVISO] meu_app [banco]: fora do agente" in out
+    assert "[--] meu_app [banco]: usa o token do login web" in out
 
 
 def test_current_time_is_preformatted_in_the_asked_zone() -> None:

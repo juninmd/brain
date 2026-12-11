@@ -14,11 +14,12 @@ import warnings
 
 from a2ui.adk import SendA2uiToClientToolset
 from a2ui.constants import A2UI_TOOL_NAME, A2UI_VALIDATED_JSON_KEY
-from a2ui.core.basic_catalog import BasicCatalog
-from a2ui.core.schema import ProtocolVersion
 from a2ui.inference_formats.direct_json import DirectJsonFormatFactory
 from a2ui.processor import A2uiGenerator, A2uiRequestProcessor, CatalogConfig
 from google.adk.agents.readonly_context import ReadonlyContext
+
+from megabrain.a2ui_catalog import INSTRUCTIONS as CATALOG_INSTRUCTIONS
+from megabrain.a2ui_catalog import devops_catalog
 
 STATE_KEY = "a2ui_client"
 ACTION_PREFIX = "[ação na interface]"
@@ -33,24 +34,29 @@ __all__ = [
     "make_a2ui_toolset",
 ]
 
-ROOT_A2UI_INSTRUCTION = f"""
+ROOT_A2UI_INSTRUCTION = (
+    f"""
 Interface rica (A2UI):
 - Quando a ferramenta `{A2UI_TOOL_NAME}` estiver disponível, a pessoa está na UI web. Use-a
   para mostrar resultados estruturados (listas de PRs, status de pods, notícias, ofertas,
   comparações, aprovações) como cards, listas, tabelas em Column/Row e botões. Escreva uma
   frase curta de contexto antes de chamar a ferramenta. Não repita em texto o que o card mostra.
 - Use um surfaceId novo e descritivo por resposta (ex.: "prs-abertos-1").
+- Prefira os componentes do catálogo do megabrain (Header, Metric, StatusBadge, Progress,
+  ListItem): já são bonitos e funcionam no celular. Telas curtas e escaneáveis.
 - Botões disparam ações. Uma ação chega como mensagem começando com "{ACTION_PREFIX}",
   seguida de JSON com `name` e `context`. Trate como um clique da própria pessoa.
 - Sem a ferramenta (ex.: Telegram), responda só em texto.
 """
+    + CATALOG_INSTRUCTIONS
+)
 
 
 @functools.cache
 def a2ui_processor() -> A2uiRequestProcessor:
     """Processador compartilhado (sem RendererState ligado: seguro entre conversas)."""
     generator = A2uiGenerator(
-        [CatalogConfig(BasicCatalog(ProtocolVersion.V1_0))],
+        [CatalogConfig(devops_catalog())],
         inference_format_factory=DirectJsonFormatFactory(),
     )
     ids = [c.transformed_catalog.catalog_id for c in generator.catalogs]

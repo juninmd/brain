@@ -38,7 +38,10 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 
 A UI em `web/` (React 19 + Vite) é servida pelo próprio megabrain em `/`, atrás da mesma
 autenticação GitHub. Ela fala com a API HTTP do ADK (`/run_sse`, streaming) e renderiza
-**A2UI 1.0** (Agent-to-UI, Google) com `@a2ui/react` + o catálogo básico v1:
+**A2UI 1.0** (Agent-to-UI, Google) com `@a2ui/react` e um catálogo próprio: o básico v1 mais
+componentes de DevOps com visual pronto e responsivo (`Header`, `Metric`, `StatusBadge`,
+`Progress`, `ListItem`), definidos em `src/megabrain/a2ui_catalog.py` e `web/src/a2uiCatalog.tsx`.
+No celular o menu vira gaveta e as telas se ajustam à largura:
 
 - o agente raiz ganha a ferramenta `send_a2ui_json_to_client` (`a2ui-adk`) **só em sessões da UI web**
   (`state.a2ui_client=true`); no Telegram ela não existe e o prompt A2UI não é enviado;

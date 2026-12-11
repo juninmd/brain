@@ -134,6 +134,8 @@ export default function App() {
   const [intTab, setIntTab] = useState<IntegrationsTab>(() => ROUTES[location.hash]?.[1] ?? 'servers');
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem(RAIL_KEY) !== 'closed');
   const [activityOpen, setActivityOpen] = useState(false);
+  // Celular: o menu lateral vira gaveta (fechada por padrão, fecha ao navegar).
+  const [navOpen, setNavOpen] = useState(false);
   const [overviewTick, setOverviewTick] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [session, setSession] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
@@ -183,11 +185,13 @@ export default function App() {
   }, []);
 
   const go = (v: View) => {
+    setNavOpen(false);
     setView(v);
     history.replaceState(null, '', HASH_OF_VIEW[v]);
     if (v === 'integrations') setIntTab('servers');
   };
   const goTab = (t: IntegrationsTab) => {
+    setNavOpen(false);
     setView('integrations');
     setIntTab(t);
     history.replaceState(null, '', HASH_OF_TAB[t]);
@@ -318,8 +322,11 @@ export default function App() {
   );
 
   return (
-    <div className={`shell ${railOpen ? '' : 'rail-closed'}`}>
+    <div className={`shell ${railOpen ? '' : 'rail-closed'} ${navOpen ? 'nav-open' : ''}`}>
+      {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
       <Sidebar
+        mobileOpen={navOpen}
+        onClose={() => setNavOpen(false)}
         overview={overview}
         open={railOpen}
         onToggle={toggleRail}
@@ -330,6 +337,9 @@ export default function App() {
       />
       <main className={`main ${empty ? 'empty' : ''}`}>
         <header className="topbar">
+          <button className="top-btn mobile-menu" onClick={() => setNavOpen(true)} aria-label="Abrir menu" aria-expanded={navOpen}>
+            <Menu size={22} />
+          </button>
           <button className="wordmark" onClick={() => (newChat(), go('chat'))} title="Nova conversa">
             megabrain
           </button>
@@ -406,6 +416,8 @@ export default function App() {
 }
 
 function Sidebar({
+  mobileOpen,
+  onClose,
   overview,
   open,
   onToggle,
@@ -414,6 +426,8 @@ function Sidebar({
   onView,
   isAdmin,
 }: {
+  mobileOpen: boolean;
+  onClose: () => void;
   overview: Overview | null;
   open: boolean;
   onToggle: () => void;
@@ -422,6 +436,12 @@ function Sidebar({
   onView: (v: View) => void;
   isAdmin: boolean;
 }) {
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onEsc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [mobileOpen, onClose]);
   const item = (v: View, Icon: typeof Brain, label: string, badge?: number) => (
     <button className={view === v ? 'on' : ''} onClick={() => onView(v)} title={open ? undefined : label} aria-current={view === v ? 'page' : undefined}>
       <Icon size={20} />
@@ -430,10 +450,14 @@ function Sidebar({
     </button>
   );
   return (
-    <aside className={`rail ${open ? 'open' : ''}`}>
-      <button className="rail-toggle" onClick={onToggle} aria-label={open ? 'Recolher menu' : 'Abrir menu'} aria-expanded={open}>
+    <aside className={`rail ${open || mobileOpen ? 'open' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
+      <button className="rail-toggle desktop-only" onClick={onToggle} aria-label={open ? 'Recolher menu' : 'Abrir menu'} aria-expanded={open}>
         <Menu size={20} />
       </button>
+      <div className="rail-mobile-head">
+        <span className="wordmark">megabrain</span>
+        <button className="top-btn" onClick={onClose} aria-label="Fechar menu"><X size={20} /></button>
+      </div>
       <button className="new-chat" onClick={onNew} title={open ? undefined : 'Nova conversa'}>
         <SquarePen size={18} />
         <span className="label">Nova conversa</span>

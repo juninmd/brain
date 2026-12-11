@@ -362,6 +362,49 @@ def _initial_auth_headers(spec: ServerSpec, settings: Settings) -> dict[str, str
         return {}
 
 
+def uses_session_identity(spec: ServerSpec, settings: Settings) -> bool:
+    """`github_identity` sem token de servidor: usa o token do login web de quem fala."""
+    return (
+        spec.auth is Auth.GITHUB_IDENTITY
+        and spec.transport == "http"
+        and spec.user_creds is None
+        and not settings.mcp_github_identity_token.get_secret_value()
+    )
+
+
+class _SessionIdentityResolver:
+    """Cabeçalho de auth a partir do token da sessão web (github_auth.SESSION_IDENTITY)."""
+
+    how_to = (
+        "Este servidor usa o seu login GitHub da UI web. Abra o megabrain no navegador "
+        "(login GitHub) e pergunte de novo por lá."
+    )
+
+    def __init__(self, settings: Settings) -> None:
+        from megabrain.users import UserDirectory
+
+        self.directory = UserDirectory.from_settings(settings)
+
+    def _token(self, user_id: str | None) -> str | None:
+        from megabrain.github_auth import SESSION_IDENTITY
+
+        return SESSION_IDENTITY.token_for(self.directory.login_for(user_id))
+
+    async def missing_reason(self, spec: ServerSpec, user_id: str | None) -> str | None:
+        if self._token(user_id):
+            return None
+        return "sem sessão web ativa com login GitHub para este usuário"
+
+    def header_provider(self, spec: ServerSpec) -> Any:
+        async def provide(readonly_context: Any) -> dict[str, str]:
+            token = self._token(getattr(readonly_context, "user_id", None))
+            if not token:
+                raise RegistryError(f"{spec.name}: sem sessão web para este usuário")
+            return {"Authorization": f"Bearer {token}"}
+
+        return provide
+
+
 def build_toolset(
     spec: ServerSpec,
     settings: Settings,
@@ -375,11 +418,12 @@ def build_toolset(
     `static_headers` força cabeçalhos de auth fixos (teste de conexão de um usuário).
     """
     per_user = spec.user_creds is not None and spec.transport == "http" and static_headers is None
+    session = static_headers is None and uses_session_identity(spec, settings)
     connection: StreamableHTTPConnectionParams | StdioConnectionParams
     if spec.transport == "http":
         if static_headers is not None:
             auth_headers = dict(static_headers)
-        elif per_user:
+        elif per_user or session:
             auth_headers = {}  # vem do header_provider, por usuário
         else:
             auth_headers = _initial_auth_headers(spec, settings)
@@ -406,6 +450,9 @@ def build_toolset(
 
         resolver = CredentialResolver.for_settings(settings)
         header_provider = resolver.header_provider(spec)
+    elif session:
+        resolver = _SessionIdentityResolver(settings)
+        header_provider = resolver.header_provider(spec)
     elif spec.auth is Auth.GCP_SERVICE_ACCOUNT and static_headers is None:
         # Token de curta duração (GCP): o cabeçalho fixo acima vale para a 1ª conexão e o
         # header_provider renova a cada requisição com contexto (o ADK mescla por cima).
@@ -428,7 +475,7 @@ def build_toolset(
             header_provider=header_provider,
         )
         toolset.trusted_reads = spec.read_only_tools
-    if per_user:
+    if per_user or session:
         toolset.user_scope = (spec, resolver)
     return toolset
 
@@ -444,12 +491,12 @@ class _Toolset(McpToolset):
             spec, resolver = self.user_scope
             missing = await resolver.missing_reason(spec, readonly_context.user_id)
             if missing:
-                return [_connect_tool(spec, missing)]
+                return [_connect_tool(spec, missing, getattr(resolver, "how_to", None))]
         tools: list[BaseTool] = await super().get_tools(readonly_context)
         return tools
 
 
-def _connect_tool(spec: ServerSpec, reason: str) -> BaseTool:
+def _connect_tool(spec: ServerSpec, reason: str, how_to: str | None = None) -> BaseTool:
     from google.adk.tools.function_tool import FunctionTool
 
     modes = " ou ".join(
@@ -463,7 +510,8 @@ def _connect_tool(spec: ServerSpec, reason: str) -> BaseTool:
             "status": "credencial_necessaria",
             "servidor": spec.name,
             "motivo": reason,
-            "como_resolver": (
+            "como_resolver": how_to
+            or (
                 f"Abra Integrações > Minhas contas no megabrain e conecte {spec.name} "
                 f"com {modes}. Depois é só perguntar de novo."
             ),

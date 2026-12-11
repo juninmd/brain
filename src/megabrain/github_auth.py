@@ -16,6 +16,51 @@ import httpx
 GITHUB_USER_URL = "https://api.github.com/user"
 _OK_TTL = 300.0
 _DENY_TTL = 60.0
+# Escopos que só provam identidade (perfil, e-mail, orgs): nenhum lê ou escreve repositório.
+# É o que o login web (oauth2-proxy) pede. Token clássico com qualquer outro escopo, ou sem
+# o cabeçalho X-OAuth-Scopes (fine-grained, GitHub App), não é tratado como identidade.
+IDENTITY_SCOPES = frozenset({"read:user", "user:email", "read:org"})
+_SESSION_TTL = 12 * 3600.0
+
+
+def identity_only(scopes_header: str | None) -> bool:
+    if scopes_header is None:
+        return False
+    scopes = {s.strip() for s in scopes_header.split(",") if s.strip()}
+    return scopes <= IDENTITY_SCOPES
+
+
+class SessionIdentity:
+    """Token de identidade da sessão web de cada login, só em memória (nunca no banco).
+
+    Os MCPs dos projetos (auth `github_identity`) aceitam qualquer token GitHub cujo login
+    esteja na allowlist deles. Sem `MCP_GITHUB_IDENTITY_TOKEN`, o megabrain repassa o token
+    do login web de quem está falando, desde que ele só tenha escopos de identidade.
+    """
+
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
+        self._clock = clock
+        self._tokens: dict[str, tuple[float, str]] = {}
+
+    def remember(self, login: str, token: str) -> None:
+        self._tokens[login.lower()] = (self._clock() + _SESSION_TTL, token)
+
+    def token_for(self, login: str | None) -> str | None:
+        if not login:
+            return None
+        hit = self._tokens.get(login.lower())
+        if not hit:
+            return None
+        if hit[0] <= self._clock():
+            self._tokens.pop(login.lower(), None)
+            return None
+        return hit[1]
+
+    def forget(self, login: str) -> None:
+        self._tokens.pop(login.lower(), None)
+
+
+SESSION_IDENTITY = SessionIdentity()
 
 
 class GitHubTokenVerifier:
@@ -29,7 +74,7 @@ class GitHubTokenVerifier:
         self.allowed = {s.lower() for s in allowed_logins}
         self._client = client
         self._clock = clock
-        self._cache: dict[str, tuple[float, str | None]] = {}
+        self._cache: dict[str, tuple[float, str | None, bool]] = {}
 
     async def login_for(self, token: str) -> str | None:
         """Retorna o login autorizado ou None. Cacheia pelo hash do token (nunca o token)."""
@@ -40,14 +85,23 @@ class GitHubTokenVerifier:
         hit = self._cache.get(key)
         if hit and hit[0] > now:
             return hit[1]
-        login = await self._fetch_login(token)
+        login, scopes = await self._fetch_identity(token)
         allowed = login if login and login.lower() in self.allowed else None
-        self._cache[key] = (now + (_OK_TTL if allowed else _DENY_TTL), allowed)
+        ttl = _OK_TTL if allowed else _DENY_TTL
+        self._cache[key] = (now + ttl, allowed, bool(allowed) and identity_only(scopes))
         if len(self._cache) > 1024:
             self._cache = {k: v for k, v in self._cache.items() if v[0] > now}
         return allowed
 
+    def is_identity_token(self, token: str) -> bool:
+        """True se o token (já validado por login_for) só tem escopos de identidade."""
+        hit = self._cache.get(hashlib.sha256(token.encode()).hexdigest()) if token else None
+        return bool(hit and hit[0] > self._clock() and hit[2])
+
     async def _fetch_login(self, token: str) -> str | None:
+        return (await self._fetch_identity(token))[0]
+
+    async def _fetch_identity(self, token: str) -> tuple[str | None, str | None]:
         headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
@@ -58,11 +112,11 @@ class GitHubTokenVerifier:
         try:
             resp = await client.get(GITHUB_USER_URL, headers=headers)
         except httpx.HTTPError:
-            return None
+            return None, None
         finally:
             if self._client is None:
                 await client.aclose()
         if resp.status_code != 200:
-            return None
+            return None, None
         login = resp.json().get("login")
-        return login if isinstance(login, str) else None
+        return (login if isinstance(login, str) else None), resp.headers.get("x-oauth-scopes")
