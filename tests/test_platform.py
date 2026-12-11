@@ -180,3 +180,24 @@ def test_legacy_files_are_migrated_once(psettings: Settings, tmp_path: Path) -> 
     assert McpStore(s).load() == []
     assert "antigo" in UserCredentialStore(s).public("juninmd")
     assert not creds.exists()  # vira backup .migrated
+
+
+def test_broken_db_server_does_not_take_the_agent_down(psettings: Settings) -> None:
+    from megabrain.mcp_store import ServerInput
+
+    s = psettings.model_copy(update={"mcp_github_identity_token": SecretStr("")})
+    McpStore(s).upsert(
+        ServerInput.model_validate(
+            {
+                "name": "sem_token",
+                "description": "projeto sem token de identidade",
+                "url": "http://app.ns.svc.cluster.local:3000/mcp",
+                "auth": "github_identity",
+            }
+        ),
+        login="juninmd",
+        create=True,
+    )
+    app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    names = [a.name for a in app.root_agent.sub_agents]
+    assert "sem_token_agent" not in names

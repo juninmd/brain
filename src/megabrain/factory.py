@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 from datetime import datetime
 from typing import Any
@@ -20,13 +21,21 @@ from megabrain.config import Settings
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
 from megabrain.knowledge import KnowledgeStore
 from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
-from megabrain.mcp_registry import Kind, Mode, ServerSpec, build_toolset, enabled_specs
+from megabrain.mcp_registry import (
+    Kind,
+    Mode,
+    RegistryError,
+    ServerSpec,
+    build_toolset,
+    enabled_specs,
+)
 from megabrain.memory import Embedder, MegabrainMemoryService
 from megabrain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
 from megabrain.skills import SKILLS_INSTRUCTION, make_skill_toolset
 from megabrain.users import UserDirectory
 
 APP_NAME = "megabrain"
+log = logging.getLogger("megabrain.factory")
 
 ROOT_INSTRUCTION = """\
 Você é o megabrain, o agente central de DevOps, GitOps e plataforma{of_owner}. Fale
@@ -216,8 +225,14 @@ def build_app(
     serviço de memória) quando o App é remontado pela tela de configurações. Sem
     `memory`, o agente não tem memória de longo prazo.
     """
-    specs = enabled_specs(settings, env)
-    specialists: list[BaseAgent] = [make_specialist(s, settings, model) for s in specs]
+    specialists: list[BaseAgent] = []
+    for spec in enabled_specs(settings, env):
+        try:
+            specialists.append(make_specialist(spec, settings, model))
+        except RegistryError as e:
+            # Um servidor mal configurado (token ausente, segredo que não decifra) fica de
+            # fora; os outros continuam. Fail-closed só para ele.
+            log.warning("integração %s desligada: %s", spec.name, e)
     listing = "\n".join(f"- {a.name}: {a.description}" for a in specialists) or (
         "- (nenhuma integração habilitada: configure os tokens)"
     )
