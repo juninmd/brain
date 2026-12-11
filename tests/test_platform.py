@@ -201,3 +201,53 @@ def test_broken_db_server_does_not_take_the_agent_down(psettings: Settings) -> N
     app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
     names = [a.name for a in app.root_agent.sub_agents]
     assert "sem_token_agent" not in names
+    # O painel também não mostra como ativa.
+    runtime = AppRuntime(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    api = create_server(s, runtime, web=False, verifier=StaticVerifier())
+    with TestClient(api) as client:
+        overview = client.get("/api/overview", headers=OK).json()
+    assert "sem_token" not in [i["name"] for i in overview["integrations"]]
+
+
+async def test_check_covers_db_servers_and_per_user(
+    psettings: Settings, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    from megabrain.homologation import run_checks
+    from megabrain.mcp_store import ServerInput
+
+    registry = tmp_path / "gh.yaml"
+    registry.write_text(
+        "servers:\n"
+        "  - name: github\n"
+        "    kind: github\n"
+        "    description: GitHub\n"
+        "    transport: http\n"
+        "    url: https://api.githubcopilot.com/mcp/\n"
+        "    auth: github_token\n"
+        "    user_credentials: {modes: [token], fallback: true}\n"
+        "    enabled: 'true'\n",
+        encoding="utf-8",
+    )
+    s = psettings.model_copy(
+        update={
+            "mcp_servers_file": registry,
+            "github_token": SecretStr(""),
+            "mcp_github_identity_token": SecretStr(""),
+        }
+    )
+    McpStore(s).upsert(
+        ServerInput.model_validate(
+            {
+                "name": "meu_app",
+                "description": "meu app",
+                "url": "http://app.ns.svc.cluster.local:3000/mcp",
+                "auth": "github_identity",
+            }
+        ),
+        login="juninmd",
+        create=True,
+    )
+    assert await run_checks(s, skip_llm=True) == 0
+    out = capsys.readouterr().out
+    assert "[--] github: sem credencial de servidor" in out
+    assert "[AVISO] meu_app [banco]: fora do agente" in out

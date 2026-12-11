@@ -5,7 +5,13 @@ from __future__ import annotations
 import time
 
 from megabrain.config import Settings
-from megabrain.mcp_registry import RegistryError, build_toolset, load_registry
+from megabrain.mcp_registry import (
+    Auth,
+    RegistryError,
+    _auth_headers,
+    build_toolset,
+    load_registry,
+)
 
 
 async def check_litellm(settings: Settings) -> tuple[bool, str]:
@@ -29,6 +35,16 @@ async def check_litellm(settings: Settings) -> tuple[bool, str]:
 
 
 async def run_checks(settings: Settings, *, skip_llm: bool = False) -> int:
+    """LiteLLM + cada MCP (os do YAML e os cadastrados no banco), com as credenciais reais.
+
+    Falha só o que deveria funcionar e não funciona. Integração sem credencial de servidor
+    (cada usuário conecta a própria, ou token ainda não configurado) aparece como aviso: o
+    agente roda sem ela.
+    """
+    from megabrain.mcp_store import McpStore
+    from megabrain.platform_settings import effective_settings
+
+    settings = effective_settings(settings)
     failures = 0
     if not skip_llm:
         ok, msg = await check_litellm(settings)
@@ -40,26 +56,43 @@ async def run_checks(settings: Settings, *, skip_llm: bool = False) -> int:
     except RegistryError as e:
         print(f"[FALHA] registro MCP: {e}")
         return 1
+    taken = {s.name for s in specs}
+    store = McpStore(settings)
+    db_specs = [store.to_spec(s) for s in store.load() if s.name not in taken]
 
-    for spec in specs:
+    for spec in [*specs, *db_specs]:
+        origin = " [banco]" if spec.source == "ui" else ""
         if not spec.enabled:
-            print(f"[--] {spec.name}: desabilitado (falta token/variável)")
+            print(f"[--] {spec.name}{origin}: desabilitado (falta token/variável)")
             continue
+        if spec.user_creds is not None and spec.auth is not Auth.NONE:
+            try:
+                _auth_headers(spec, settings)
+            except RegistryError:
+                print(
+                    f"[--] {spec.name}{origin}: sem credencial de servidor; cada usuário "
+                    "conecta a própria em Integrações > Minhas contas"
+                )
+                continue
         try:
             toolset = build_toolset(spec, settings)
+        except RegistryError as e:
+            print(f"[AVISO] {spec.name}{origin}: fora do agente até configurar: {e}")
+            continue
+        try:
             try:
                 tools = await toolset.get_tools()
             finally:
                 await toolset.close()
         except Exception as e:  # conexão/auth/protocolo
             failures += 1
-            print(f"[FALHA] {spec.name} ({spec.mode}): {type(e).__name__}: {str(e)[:200]}")
+            print(f"[FALHA] {spec.name}{origin} ({spec.mode}): {type(e).__name__}: {str(e)[:200]}")
             continue
         names = ", ".join(sorted(t.name for t in tools)[:12])
         more = "" if len(tools) <= 12 else f" … +{len(tools) - 12}"
         if not tools:
             failures += 1
-            print(f"[FALHA] {spec.name}: nenhuma tool exposta em {spec.mode}")
+            print(f"[FALHA] {spec.name}{origin}: nenhuma tool exposta em {spec.mode}")
         else:
-            print(f"[OK] {spec.name} ({spec.mode}): {len(tools)} tools: {names}{more}")
+            print(f"[OK] {spec.name}{origin} ({spec.mode}): {len(tools)} tools: {names}{more}")
     return 1 if failures else 0
