@@ -210,7 +210,7 @@ def _last(req: LlmRequest) -> types.Part | None:
     for content in reversed(req.contents or []):
         for part in reversed(content.parts or []):
             if part.text and (
-                "<MEMORIAS_DO_ANTONIO>" in part.text or "<BASE_DE_CONHECIMENTO>" in part.text
+                "<MEMORIAS_DO_USUARIO>" in part.text or "<BASE_DE_CONHECIMENTO>" in part.text
             ):
                 # contexto de memória/conhecimento injetado a cada chamada, não é a última fala
                 # (antes, um trecho da documentação com "como" virava a "pergunta")
