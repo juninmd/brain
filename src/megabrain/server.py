@@ -235,6 +235,11 @@ def create_server(
             mount_a2a(api, settings, runtime, adk_server.get_runner_async)
 
     if settings.webui_dir.is_dir():
+        # Com --web o ADK redireciona "/" para a Dev UI (/dev-ui/); a UI do megabrain é a
+        # principal, então esse redirect sai (a Dev UI continua em /dev-ui/, só admin).
+        api.router.routes[:] = [
+            r for r in api.router.routes if getattr(r, "path", None) not in ("/", "")
+        ]
         # Registrado por último: as rotas da API do ADK têm prioridade.
         api.mount("/", StaticFiles(directory=settings.webui_dir, html=True), name="webui")
     else:

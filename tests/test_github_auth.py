@@ -104,3 +104,19 @@ def test_overview_and_web_ui_behind_auth(settings: Settings, tmp_path) -> None: 
         assert data["audit"][0]["data"]["tool"] == "fake_list_items"
         # a API do ADK continua com prioridade sobre a UI estática
         assert client.get("/list-apps", headers=good).json() == ["megabrain"]
+
+
+def test_megabrain_ui_wins_over_adk_dev_ui_redirect(settings: Settings, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    web = tmp_path / "web"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>megabrain-ui</title>")
+    s = settings.model_copy(update={"mcp_servers_file": tmp_path / "none.yaml", "webui_dir": web})
+    s.mcp_servers_file.write_text("servers: []\n")
+    app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    # web=True liga a Dev UI do ADK, que redirecionava "/" para /dev-ui/.
+    api = create_server(s, app, web=True, verifier=StaticVerifier())
+    good = {"Authorization": "Bearer good"}
+    with TestClient(api) as client:
+        root = client.get("/", headers=good, follow_redirects=False)
+        assert root.status_code == 200 and "megabrain-ui" in root.text
+        assert client.get("/dev-ui/", headers=good).status_code == 200
