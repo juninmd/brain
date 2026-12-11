@@ -187,7 +187,9 @@ def create_server(
     @api.get("/api/overview", include_in_schema=False)
     async def overview(request: Request) -> dict[str, Any]:
         """Painel da UI web: integrações, orçamento, kill switch e auditoria recente."""
-        specs = enabled_specs(settings)
+        # Só o que de fato virou especialista (sem token, a integração fica de fora).
+        active = {a.name for a in getattr(runtime.app.root_agent, "sub_agents", []) or []}
+        specs = [s for s in enabled_specs(runtime.settings) if f"{s.name}_agent" in active]
         user: User | None = getattr(request.state, "user", None)
         return {
             "app": runtime.app.name,

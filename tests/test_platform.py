@@ -201,6 +201,12 @@ def test_broken_db_server_does_not_take_the_agent_down(psettings: Settings) -> N
     app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
     names = [a.name for a in app.root_agent.sub_agents]
     assert "sem_token_agent" not in names
+    # O painel também não mostra como ativa.
+    runtime = AppRuntime(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    api = create_server(s, runtime, web=False, verifier=StaticVerifier())
+    with TestClient(api) as client:
+        overview = client.get("/api/overview", headers=OK).json()
+    assert "sem_token" not in [i["name"] for i in overview["integrations"]]
 
 
 async def test_check_covers_db_servers_and_per_user(
