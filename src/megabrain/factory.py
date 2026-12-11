@@ -105,7 +105,24 @@ def current_time(timezone: str = "America/Sao_Paulo") -> dict[str, str]:
         now = datetime.now(ZoneInfo(timezone))
     except Exception:  # fuso inválido vindo do modelo
         return {"error": f"fuso inválido: {timezone}"}
-    return {"timezone": timezone, "now": now.isoformat(timespec="seconds")}
+    weekday = (
+        "segunda-feira",
+        "terça-feira",
+        "quarta-feira",
+        "quinta-feira",
+        "sexta-feira",
+        "sábado",
+        "domingo",
+    )[now.weekday()]
+    # Já formatado no fuso pedido: modelos erram ao "converter" o ISO com offset.
+    return {
+        "timezone": timezone,
+        "data": f"{weekday}, {now:%d/%m/%Y}",
+        "hora": f"{now:%H:%M}",
+        "utc_offset": now.strftime("%z")[:3] + ":" + now.strftime("%z")[3:],
+        "now": now.isoformat(timespec="seconds"),
+        "nota": "data e hora já estão no fuso pedido; use como estão, sem converter",
+    }
 
 
 def make_clock(default_tz: str) -> FunctionTool:

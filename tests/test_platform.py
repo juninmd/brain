@@ -251,3 +251,17 @@ async def test_check_covers_db_servers_and_per_user(
     out = capsys.readouterr().out
     assert "[--] github: sem credencial de servidor" in out
     assert "[AVISO] meu_app [banco]: fora do agente" in out
+
+
+def test_current_time_is_preformatted_in_the_asked_zone() -> None:
+    from datetime import UTC, datetime
+    from zoneinfo import ZoneInfo
+
+    from megabrain.factory import current_time
+
+    out = current_time("America/Sao_Paulo")
+    now = datetime.now(UTC).astimezone(ZoneInfo("America/Sao_Paulo"))
+    assert out["utc_offset"] == "-03:00"
+    assert out["data"].endswith(now.strftime("%d/%m/%Y"))
+    assert out["hora"] in {now.strftime("%H:%M"), (now.replace(second=0)).strftime("%H:%M")}
+    assert "error" in current_time("Marte/Base")
