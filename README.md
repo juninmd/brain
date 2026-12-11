@@ -249,6 +249,15 @@ uv run megabrain check        # homologa LiteLLM + cada servidor MCP de verdade
 uv run megabrain serve --web  # API ADK + Dev UI em :8080 (auth GitHub)
 ```
 
+Com Docker (build da imagem + Postgres com pgvector, segredos só no `.env`):
+
+```bash
+cp .env.example .env   # + POSTGRES_PASSWORD=<senha do banco local>
+docker compose up --build
+```
+
+Saúde das dependências: `GET /healthz` é o probe de processo (usado pelo HEALTHCHECK da imagem); `GET /health` (autenticado) detalha o storage local e a alcançabilidade do LiteLLM, sem nunca expor chaves.
+
 Chamada pela API do ADK:
 
 ```bash

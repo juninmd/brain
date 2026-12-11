@@ -49,7 +49,8 @@ jobs:
       - name: Tests
         env:
           MEGABRAIN_TEST_PG_URL: postgresql+asyncpg://megabrain@localhost:5432/megabrain
-        run: uv run pytest -q -rs
+        # Gate de cobertura (#5): baseline local de 89% — 85 é ratchet, não alvo.
+        run: uv run pytest -q -rs --cov=src/megabrain --cov-fail-under=85
       - name: Dependency audit
         run: uv run pip-audit --skip-editable
 
