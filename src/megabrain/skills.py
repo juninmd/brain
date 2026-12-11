@@ -7,7 +7,7 @@ anexos). Isso dá ao agente "receitas" de como fazer tarefas recorrentes sem inf
 
 Duas origens:
 - GitOps: `skills/<nome>/SKILL.md` no repositório (revisadas em PR).
-- Tela de configurações: só admin, só o texto do SKILL.md, salvas em `CUSTOM_SKILLS_DIR`.
+- Tela de configurações: só admin, só o texto do SKILL.md, salvas no banco (`mb_skills`).
 
 Segurança (skills são instruções para o modelo, então são tratadas como código):
 - **Scripts nunca rodam.** O toolset é criado sem code executor; `scripts/` é descartado.
@@ -24,20 +24,22 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-import os
 import re
-import shutil
-import tempfile
+import threading
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from google.adk.skills import Skill, load_skill_from_dir, load_skill_from_markdown
 from google.adk.skills.models import Frontmatter, Resources
 from google.adk.tools.skill_toolset import SkillDiscoveryMode, SkillToolset
 from pydantic import ValidationError
+from sqlalchemy import delete, insert, select, update
 
 from megabrain.config import Settings
+from megabrain.config_db import config_url, get_engine, platform_settings
+from megabrain.config_db import skills as skills_table
 from megabrain.memory import redact
 
 log = logging.getLogger("megabrain.skills")
@@ -46,7 +48,8 @@ MAX_SKILL_CHARS = 32_000
 MAX_RESOURCE_BYTES = 200_000
 _NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _FORBIDDEN_METADATA = ("adk_additional_tools", "adk_inject_state")
-STATE_FILE = "_state.json"
+STATE_FILE = "_state.json"  # formato antigo (pasta no volume), só para migrar
+DISABLED_KEY = "skills:disabled"
 SKILL_TOOLS = ("load_skill", "load_skill_resource")
 
 SKILLS_INSTRUCTION = """
@@ -147,28 +150,86 @@ def _rel_resources(skill: Skill) -> list[str]:
 
 
 class SkillLibrary:
-    """Skills do GitOps (só leitura) + skills da tela (diretório próprio, só admin)."""
+    """Skills do GitOps (só leitura) + skills da tela (tabela `mb_skills`, só admin).
 
-    def __init__(self, gitops_dir: Path, custom_dir: Path) -> None:
+    Quais estão desligadas (de qualquer origem) fica em `mb_settings` (`skills:disabled`).
+    O formato antigo (pasta `CUSTOM_SKILLS_DIR` com `_state.json`) é importado uma vez.
+    """
+
+    _migrated: ClassVar[set[tuple[str, str]]] = set()
+    _lock = threading.RLock()
+
+    def __init__(self, gitops_dir: Path, custom_dir: Path, settings: Settings) -> None:
         self.gitops_dir = gitops_dir
         self.custom_dir = custom_dir
+        self.settings = settings
 
-    # ---- estado (habilitada/desabilitada, autor)
+    # ---- migração do formato antigo (pasta no volume)
 
-    def _state(self) -> dict[str, Any]:
-        path = self.custom_dir / STATE_FILE
+    def _migrate_dir(self) -> None:
+        key = (config_url(self.settings), str(self.custom_dir))
+        if key in SkillLibrary._migrated or not self.custom_dir.is_dir():
+            SkillLibrary._migrated.add(key)
+            return
+        with self._lock:
+            if key in SkillLibrary._migrated:
+                return
+            try:
+                state = json.loads((self.custom_dir / STATE_FILE).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                state = {}
+            authors = dict(state.get("authors", {}))
+            with get_engine(self.settings).begin() as conn:
+                have = {n for (n,) in conn.execute(select(skills_table.c.name))}
+                for folder in sorted(p for p in self.custom_dir.iterdir() if p.is_dir()):
+                    md_path = folder / "SKILL.md"
+                    if folder.name in have or not md_path.is_file():
+                        continue
+                    conn.execute(
+                        insert(skills_table).values(
+                            name=folder.name,
+                            markdown=md_path.read_text(encoding="utf-8", errors="replace"),
+                            updated_by=str(authors.get(folder.name, "")),
+                            updated_at=_now(),
+                        )
+                    )
+            if state.get("disabled") and self._disabled_row() is None:
+                self._save_disabled(list(state["disabled"]))
+            SkillLibrary._migrated.add(key)
+
+    # ---- estado (habilitada/desabilitada)
+
+    def _disabled_row(self) -> list[str] | None:
+        with get_engine(self.settings).connect() as conn:
+            row = conn.execute(
+                select(platform_settings.c.value).where(platform_settings.c.key == DISABLED_KEY)
+            ).first()
+        if row is None:
+            return None
         try:
-            data = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {"disabled": [], "authors": {}}
-        return {
-            "disabled": list(data.get("disabled", [])),
-            "authors": dict(data.get("authors", {})),
-        }
+            value = json.loads(row[0])
+        except ValueError:
+            return []
+        return [str(v) for v in value] if isinstance(value, list) else []
 
-    def _save_state(self, state: dict[str, Any]) -> None:
-        self.custom_dir.mkdir(parents=True, exist_ok=True)
-        _atomic_write(self.custom_dir / STATE_FILE, json.dumps(state, indent=2, sort_keys=True))
+    def _disabled(self) -> set[str]:
+        self._migrate_dir()
+        return set(self._disabled_row() or [])
+
+    def _save_disabled(self, names: list[str]) -> None:
+        payload = json.dumps(sorted(set(names)))
+        with get_engine(self.settings).begin() as conn:
+            where = platform_settings.c.key == DISABLED_KEY
+            if conn.execute(select(platform_settings.c.key).where(where)).first():
+                conn.execute(
+                    update(platform_settings).where(where).values(value=payload, updated_at=_now())
+                )
+            else:
+                conn.execute(
+                    insert(platform_settings).values(
+                        key=DISABLED_KEY, value=payload, updated_by="", updated_at=_now()
+                    )
+                )
 
     # ---- leitura
 
@@ -188,27 +249,37 @@ class SkillLibrary:
                 out.append((folder.name, None, md, str(e).splitlines()[0][:300]))
         return out
 
+    def _rows(self) -> list[tuple[str, str, str]]:
+        self._migrate_dir()
+        try:
+            with get_engine(self.settings).connect() as conn:
+                return [
+                    (str(n), str(md), str(by))
+                    for n, md, by in conn.execute(
+                        select(
+                            skills_table.c.name, skills_table.c.markdown, skills_table.c.updated_by
+                        ).order_by(skills_table.c.name)
+                    )
+                ]
+        except Exception:  # banco fora do ar não derruba o agente
+            log.exception("não consegui ler as skills do banco")
+            return []
+
     def _custom(self) -> list[tuple[str, Skill | None, str, str | None]]:
         out: list[tuple[str, Skill | None, str, str | None]] = []
-        if not self.custom_dir.is_dir():
-            return out
-        for folder in sorted(p for p in self.custom_dir.iterdir() if p.is_dir()):
-            md_path = folder / "SKILL.md"
-            if not md_path.is_file():
-                continue
-            md = md_path.read_text(encoding="utf-8", errors="replace")
+        for name, md, _ in self._rows():
             try:
                 skill = parse_custom(md)
-                if skill.name != folder.name:
-                    raise SkillError("name não bate com a pasta")
-                out.append((folder.name, skill, md, None))
+                if skill.name != name:
+                    raise SkillError("name não bate com o cadastro")
+                out.append((name, skill, md, None))
             except SkillError as e:
-                out.append((folder.name, None, md, str(e)))
+                out.append((name, None, md, str(e)))
         return out
 
     def catalog(self) -> list[SkillInfo]:
-        state = self._state()
-        disabled = set(state["disabled"])
+        disabled = self._disabled()
+        authors = {name: by for name, _, by in self._rows()}
         infos: list[SkillInfo] = []
         gitops_names: set[str] = set()
         for source, rows in (("gitops", self._gitops()), ("custom", self._custom())):
@@ -227,13 +298,13 @@ class SkillLibrary:
                         markdown=md,
                         resources=_rel_resources(skill) if skill else [],
                         error=error,
-                        updated_by=state["authors"].get(name) if source == "custom" else None,
+                        updated_by=(authors.get(name) or None) if source == "custom" else None,
                     )
                 )
         return infos
 
     def active_skills(self) -> list[Skill]:
-        disabled = set(self._state()["disabled"])
+        disabled = self._disabled()
         skills: dict[str, Skill] = {}
         for rows in (self._gitops(), self._custom()):
             for name, skill, _, _ in rows:
@@ -258,12 +329,14 @@ class SkillLibrary:
                 raise KeyError(name)
             if skill.name != name:
                 raise SkillError("não dá para renomear uma skill; crie outra")
-        folder = self.custom_dir / skill.name
-        folder.mkdir(parents=True, exist_ok=True)
-        _atomic_write(folder / "SKILL.md", markdown.replace("\r\n", "\n").strip() + "\n")
-        state = self._state()
-        state["authors"][skill.name] = login
-        self._save_state(state)
+        text = markdown.replace("\r\n", "\n").strip() + "\n"
+        with get_engine(self.settings).begin() as conn:
+            where = skills_table.c.name == skill.name
+            values = {"markdown": text, "updated_by": login, "updated_at": _now()}
+            if conn.execute(select(skills_table.c.name).where(where)).first():
+                conn.execute(update(skills_table).where(where).values(**values))
+            else:
+                conn.execute(insert(skills_table).values(name=skill.name, **values))
         return skill
 
     def delete(self, name: str) -> None:
@@ -272,40 +345,25 @@ class SkillLibrary:
             raise KeyError(name)
         if info.source == "gitops":
             raise SkillError("skills do GitOps só saem pelo repositório (dá para desabilitar)")
-        target = (self.custom_dir / name).resolve()
-        if target.parent != self.custom_dir.resolve():
-            raise SkillError("nome inválido")
-        shutil.rmtree(target)
-        state = self._state()
-        state["authors"].pop(name, None)
-        state["disabled"] = [n for n in state["disabled"] if n != name]
-        self._save_state(state)
+        with get_engine(self.settings).begin() as conn:
+            conn.execute(delete(skills_table).where(skills_table.c.name == name))
+        self._save_disabled([n for n in self._disabled() if n != name])
 
     def set_enabled(self, name: str, enabled: bool) -> None:
         if self.get(name) is None:
             raise KeyError(name)
-        state = self._state()
-        disabled = [n for n in state["disabled"] if n != name]
+        disabled = [n for n in self._disabled() if n != name]
         if not enabled:
             disabled.append(name)
-        state["disabled"] = sorted(disabled)
-        self._save_state(state)
+        self._save_disabled(disabled)
 
 
-def _atomic_write(path: Path, text: str) -> None:
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(text)
-        os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+def _now() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def library_from_settings(settings: Settings) -> SkillLibrary:
-    return SkillLibrary(settings.skills_dir, settings.custom_skills_dir)
+    return SkillLibrary(settings.skills_dir, settings.custom_skills_dir, settings)
 
 
 def make_skill_toolset(settings: Settings) -> SkillToolset | None:

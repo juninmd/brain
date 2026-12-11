@@ -48,6 +48,8 @@ export type Overview = {
   /** Só vem preenchido para admins. */
   users: MegabrainUser[];
   model: string;
+  /** Nome de quem usa a instalação (tela Configurações); vazio = genérico. */
+  owner?: string;
   integrations: Integration[];
   budget: {used: number; cap: number};
   killed: boolean;

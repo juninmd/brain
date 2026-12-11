@@ -1,7 +1,11 @@
-"""Servidores MCP cadastrados pela tela de configurações da UI web.
+"""Servidores MCP cadastrados no banco (tela de Integrações ou `megabrain mcp import`).
 
-Ficam em `CUSTOM_MCP_FILE` (no volume de dados), separados do `config/mcp_servers.yaml`
-que é versionado no GitOps. Regras de segurança, mais restritas que as do YAML:
+Ficam na tabela `mb_mcp_servers` do banco de configuração (ver config_db.py), separados
+do `config/mcp_servers.yaml`, que só traz as integrações oficiais genéricas (GitHub,
+cluster, nuvens, observabilidade). Os MCPs dos seus próprios projetos moram aqui, então o
+repositório pode ser compartilhado sem dados de quem o instala. O arquivo antigo
+`CUSTOM_MCP_FILE` é importado uma vez, se existir. Regras de segurança, mais restritas que
+as do YAML:
 
 * só transporte HTTP (Streamable HTTP). Nada de stdio: cadastrar um comando pela tela
   seria execução remota de código;
@@ -16,21 +20,21 @@ que é versionado no GitOps. Regras de segurança, mais restritas que as do YAML
 from __future__ import annotations
 
 import ipaddress
+import json
 import logging
-import os
 import re
-import tempfile
 import threading
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 from urllib.parse import urlsplit
 
 import yaml
 from cryptography.fernet import Fernet, InvalidToken
 from pydantic import BaseModel, Field, SecretStr, field_validator
+from sqlalchemy import delete, insert, select, update
 
 from megabrain.config import Settings
+from megabrain.config_db import config_url, get_engine, mcp_servers, platform_settings
 from megabrain.mcp_registry import (
     Auth,
     Kind,
@@ -187,7 +191,8 @@ def _policy(s: StoredServer) -> UserCredsPolicy | None:
 
 
 class McpStore:
-    _lock = threading.Lock()
+    _lock = threading.RLock()
+    _migrated: ClassVar[set[tuple[str, str]]] = set()
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -199,34 +204,81 @@ class McpStore:
     def secrets_enabled(self) -> bool:
         return self._fernet is not None
 
-    # ---------- persistência ----------
+    # ---------- persistência (banco de configuração) ----------
     def load(self) -> list[StoredServer]:
-        if not self.path.exists():
-            return []
         try:
-            data = yaml.safe_load(self.path.read_text(encoding="utf-8")) or {}
-            return [StoredServer.model_validate(s) for s in data.get("servers") or []]
-        except Exception:  # arquivo corrompido não pode derrubar o agente
-            log.exception("cadastro de MCP ilegível em %s; ignorando", self.path)
+            self._migrate_file()
+            with get_engine(self.settings).connect() as conn:
+                rows = conn.execute(select(mcp_servers.c.data).order_by(mcp_servers.c.name))
+                out: list[StoredServer] = []
+                for (data,) in rows:
+                    try:
+                        out.append(StoredServer.model_validate(json.loads(data)))
+                    except Exception:  # um registro ruim não derruba os outros
+                        log.exception("registro de MCP inválido no banco; ignorando")
+                return out
+        except Exception:  # banco fora do ar não pode derrubar o agente
+            log.exception("não consegui ler os MCPs cadastrados no banco")
             return []
 
-    def _save(self, servers: list[StoredServer]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        payload = yaml.safe_dump(
-            {"servers": [s.model_dump(mode="json") for s in servers]},
-            allow_unicode=True,
-            sort_keys=False,
-        )
-        # Escrita atômica e só legível pelo dono do processo.
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".mcp-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(payload)
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, self.path)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+    def _write(self, item: StoredServer, *, exists: bool) -> None:
+        payload = json.dumps(item.model_dump(mode="json"), ensure_ascii=False)
+        with get_engine(self.settings).begin() as conn:
+            if exists:
+                conn.execute(
+                    update(mcp_servers)
+                    .where(mcp_servers.c.name == item.name)
+                    .values(data=payload, updated_at=item.updated_at)
+                )
+            else:
+                conn.execute(
+                    insert(mcp_servers).values(
+                        name=item.name, data=payload, updated_at=item.updated_at
+                    )
+                )
+
+    def _migrate_file(self) -> None:
+        """Importa uma vez o YAML antigo (`CUSTOM_MCP_FILE`) para o banco."""
+        key = (config_url(self.settings), str(self.path))
+        if key in McpStore._migrated or not self.path.exists():
+            return
+        with self._lock:
+            if key in McpStore._migrated:
+                return
+            marker = "migrated:custom_mcp_file"
+            engine = get_engine(self.settings)
+            with engine.begin() as conn:
+                done = conn.execute(
+                    select(platform_settings.c.key).where(platform_settings.c.key == marker)
+                ).first()
+                if done is None:
+                    try:
+                        data = yaml.safe_load(self.path.read_text(encoding="utf-8")) or {}
+                        legacy = [StoredServer.model_validate(s) for s in data.get("servers") or []]
+                    except Exception:
+                        log.exception("arquivo antigo de MCP ilegível em %s", self.path)
+                        legacy = []
+                    have = {n for (n,) in conn.execute(select(mcp_servers.c.name))}
+                    for item in legacy:
+                        if item.name in have:
+                            continue
+                        conn.execute(
+                            insert(mcp_servers).values(
+                                name=item.name,
+                                data=json.dumps(item.model_dump(mode="json"), ensure_ascii=False),
+                                updated_at=item.updated_at,
+                            )
+                        )
+                    conn.execute(
+                        insert(platform_settings).values(
+                            key=marker,
+                            value=json.dumps(len(legacy)),
+                            updated_by="migration",
+                            updated_at=datetime.now(UTC).isoformat(timespec="seconds"),
+                        )
+                    )
+                    log.info("%d MCP(s) migrados de %s para o banco", len(legacy), self.path)
+            McpStore._migrated.add(key)
 
     def _gitops_names(self) -> set[str]:
         try:
@@ -288,18 +340,13 @@ class McpStore:
                 updated_by=login,
                 updated_at=now,
             )
-            servers = [s for s in servers if s.name != data.name] + [item]
-            self._save(sorted(servers, key=lambda s: s.name))
+            self._write(item, exists=current is not None)
             return item
 
     def delete(self, name: str) -> bool:
-        with self._lock:
-            servers = self.load()
-            kept = [s for s in servers if s.name != name]
-            if len(kept) == len(servers):
-                return False
-            self._save(kept)
-            return True
+        with self._lock, get_engine(self.settings).begin() as conn:
+            result = conn.execute(delete(mcp_servers).where(mcp_servers.c.name == name))
+            return bool(result.rowcount)
 
     def to_spec(self, s: StoredServer, *, secret: str | None = None) -> ServerSpec:
         value = (

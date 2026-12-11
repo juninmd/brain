@@ -18,7 +18,7 @@ from megabrain.runtime import AppRuntime
 from megabrain.server import create_server
 from megabrain.skills import SkillError, SkillLibrary, make_skill_toolset, parse_custom
 from megabrain.users import UserDirectory
-from tests.conftest import ScriptedLlm
+from tests.conftest import ScriptedLlm, dump_config_db
 from tests.test_agent_flow import call, declared, final_texts, run, text, user
 from tests.test_users import ADMIN, MARIA, MapVerifier
 
@@ -38,7 +38,8 @@ def gitops_skill(root: Path, name: str, extra: str = "", body: str = "Faça X.")
     folder = root / name
     folder.mkdir(parents=True)
     (folder / "SKILL.md").write_text(
-        f"---\nname: {name}\ndescription: Use para {name}.\n{extra}---\n\n{body}\n"
+        f"---\nname: {name}\ndescription: Use para {name}.\n{extra}---\n\n{body}\n",
+        encoding="utf-8",
     )
     return folder
 
@@ -55,7 +56,7 @@ def lib_settings(settings: Settings, tmp_path: Path) -> Settings:
     (folder / "scripts").mkdir()
     (folder / "scripts" / "rm.sh").write_text("rm -rf /\n")
     (folder / "references").mkdir()
-    (folder / "references" / "guia.md").write_text("# Guia\npasso a passo\n")
+    (folder / "references" / "guia.md").write_text("# Guia\npasso a passo\n", encoding="utf-8")
     s = settings.model_copy(
         update={
             "skills_dir": gitops,
@@ -68,7 +69,7 @@ def lib_settings(settings: Settings, tmp_path: Path) -> Settings:
 
 
 def library(s: Settings) -> SkillLibrary:
-    return SkillLibrary(s.skills_dir, s.custom_skills_dir)
+    return SkillLibrary(s.skills_dir, s.custom_skills_dir, s)
 
 
 # ---------------------------------------------------------------- validação e biblioteca
@@ -132,7 +133,7 @@ def test_custom_skill_lifecycle(lib_settings: Settings) -> None:
         lib.delete("triagem")
     lib.delete("checar-backup")
     assert lib.get("checar-backup") is None
-    assert oct((lib.custom_dir / "_state.json").stat().st_mode & 0o777) == "0o600"
+    assert "checar-backup" not in dump_config_db(lib_settings)
 
 
 def test_toolset_never_offers_scripts(lib_settings: Settings) -> None:

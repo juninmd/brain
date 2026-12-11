@@ -22,7 +22,7 @@ from megabrain.config import Settings
 from megabrain.mcp_store import McpStore, ServerInput, StoreError, validate_url
 from megabrain.runtime import AppRuntime
 from megabrain.server import create_server
-from tests.conftest import ScriptedLlm, fake_server_yaml
+from tests.conftest import ScriptedLlm, dump_config_db, fake_server_yaml
 from tests.test_github_auth import StaticVerifier
 
 TOKEN = "s3cret-token"
@@ -98,9 +98,8 @@ def _input(**kw: Any) -> ServerInput:
 def test_store_encrypts_and_never_exposes_secret(ssettings: Settings) -> None:
     store = McpStore(ssettings)
     item = store.upsert(_input(auth="secret", secret=TOKEN), login="juninmd", create=True)
-    raw = ssettings.custom_mcp_file.read_text()
-    assert TOKEN not in raw and item.secret_enc
-    assert oct(ssettings.custom_mcp_file.stat().st_mode & 0o777) == "0o600"
+    raw = dump_config_db(ssettings)
+    assert TOKEN not in raw and item.secret_enc and item.secret_enc in raw
     public = item.public()
     assert public["has_secret"] is True and "secret_enc" not in public
     assert TOKEN not in json.dumps(public)

@@ -1,16 +1,22 @@
 # megabrain
 
-Agente central do Antonio, refeito do zero sobre o **Google ADK 2.16** com modelos servidos pelo
-**LiteLLM do cluster**. Ele conversa com todos os projetos através de **MCP**, sempre
-autenticado com **GitHub**, e com o próprio **cluster K3s** em modo somente leitura.
+Plataforma de **DevOps/GitOps com IA**: um agente central sobre o **Google ADK 2.16**, com
+modelos servidos por um **LiteLLM** seu. Ele conversa com seus projetos, nuvens e ferramentas
+através de **MCP**, sempre autenticado com **GitHub**, e com o **cluster Kubernetes** onde roda,
+em modo somente leitura.
+
+O repositório não guarda nada de quem instala: os MCPs dos seus projetos, as credenciais de
+cada usuário, as skills criadas na tela e os ajustes (modelo, orçamento, repositórios do RAG,
+nome e contexto da instalação) ficam no **banco de configuração** (Postgres, ver
+[Configuração no banco](#configuração-no-banco)). Segredos só no ambiente ou cifrados no banco.
 
 ```
                        ┌──────────────── megabrain (ADK App) ────────────────┐
  UI web (A2UI) ─────▶ │ coordenador `megabrain` (LiteLlm → cloud/auto)       │
  Telegram (auth GH)    │   ├─ github_agent ──▶ GitHub MCP oficial (read-only)  │
                        │   ├─ cluster_agent ─▶ kubernetes-mcp-server (stdio)   │
-                       │   ├─ fast_news_agent ─▶ fast-news /mcp                │
-                       │   └─ radar_ofertas_agent ─▶ radar-ofertas /mcp        │
+                       │   ├─ argocd/grafana/aws/... ─▶ MCPs oficiais         │
+                       │   └─ <seu_app>_agent ─▶ /mcp do seu projeto (banco)  │
                        │ plugin: auditoria hash-chain · kill switch · orçamento│
                        └──────────────────────────────────────────────────────┘
 ```
@@ -25,7 +31,7 @@ autenticado com **GitHub**, e com o próprio **cluster K3s** em modo somente lei
 | ![Aprovação](docs/img/ui-aprovacao.png) **Aprovação humana**: ação de escrita pausa até você aprovar ou negar. | ![Memória](docs/img/ui-memoria.png) **Memória**: fatos e conversas lembradas, busca por significado. |
 | ![Conhecimento](docs/img/ui-conhecimento.png) **Conhecimento**: docs dos repositórios indexadas no pgvector. | ![Resposta com fonte](docs/img/ui-conhecimento-chat.png) **RAG na conversa**: a resposta cita o arquivo e a seção de origem. |
 | ![Skills](docs/img/ui-skills.png) **Skills**: receitas em SKILL.md que o agente carrega sob demanda. | ![Editor de skill](docs/img/ui-skills-editor.png) **Nova skill**: escreva o SKILL.md e o agente usa na próxima mensagem. |
-| ![Integrações](docs/img/ui-integracoes.png) **Integrações**: tela única para servidores MCP, as suas contas e o marketplace. | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: modelo, uso do dia e usuários (allowlist do GitOps, hoje só `juninmd`). |
+| ![Integrações](docs/img/ui-integracoes.png) **Integrações**: tela única para servidores MCP, as suas contas e o marketplace. | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: uso do dia, ajustes da plataforma (no banco) e usuários (allowlist do deploy). |
 | ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | |
 
 ## UI web com A2UI
@@ -144,10 +150,10 @@ nativo do ADK 2.16. O agente vê só o catálogo (nome + descrição) no prompt 
 `load_skill` quando a pergunta combina; anexos vêm com `load_skill_resource`. Assim o passo a
 passo de tarefas recorrentes não pesa em toda conversa.
 
-- **GitOps:** pastas em [`skills/`](skills/) (revisadas em PR). Já vêm `diagnosticar-deploy`,
-  `resumo-de-prs` e `novo-app-no-cluster`.
-- **Tela "Skills" (só admin):** criar, editar, ligar/desligar e remover. Ficam em
-  `CUSTOM_SKILLS_DIR` (PVC) e valem na próxima mensagem, sem redeploy.
+- **GitOps:** pastas em [`skills/`](skills/) (revisadas em PR). Já vêm `diagnosticar-deploy` e
+  `resumo-de-prs` (genéricas; as específicas do seu ambiente vão pela tela, no banco).
+- **Tela "Skills" (só admin):** criar, editar, ligar/desligar e remover. Ficam no banco
+  (`mb_skills`) e valem na próxima mensagem, sem redeploy.
 
 ![Skills](docs/img/ui-skills.png)
 
@@ -178,7 +184,7 @@ from google.adk.a2a.agent import RemoteA2aAgent
 
 megabrain = RemoteA2aAgent(
     name="megabrain",
-    agent_card="https://megabrain.antonio-code.duckdns.org/a2a/megabrain/.well-known/agent-card.json",
+    agent_card="https://megabrain.example.com/a2a/megabrain/.well-known/agent-card.json",
     httpx_client=httpx.AsyncClient(
         headers={"Authorization": f"Bearer {token_github}"}, timeout=120
     ),
@@ -199,10 +205,11 @@ Regras de segurança:
 | Decisão | Motivo |
 |---|---|
 | ADK em Python | É o SDK de referência do ADK (2.x): sub-agentes `single_turn`, `McpToolset`, plugins, confirmação humana nativa e Dev UI. |
-| LiteLLM via `litellm_proxy/cloud/auto` | Regra do app-charts: toda IA passa pelo proxy, com chave virtual própria (`user_id=megabrain`). Provider e fallback ficam com o LiteLLM. |
+| LiteLLM via `litellm_proxy/<modelo>` | Toda IA passa pelo proxy, com chave virtual própria (`user_id=megabrain`). Provider e fallback ficam com o LiteLLM. |
 | Um especialista por servidor MCP | Modelos `cloud/*` escolhem melhor a ferramenta com poucas tools por agente. |
-| GitHub MCP remoto em read-only + lockdown | Cobre todos os repos (nerd-watch, manga-lens, ai-session-monitor, evo-agent, ...). `X-MCP-Lockdown` esconde conteúdo de quem não tem push (anti prompt-injection). |
+| GitHub MCP remoto em read-only + lockdown | Cobre todos os repos. `X-MCP-Lockdown` esconde conteúdo de quem não tem push (anti prompt-injection). |
 | kubernetes-mcp-server por **stdio** dentro do pod | Nenhuma porta nova no cluster. Usa o ServiceAccount do megabrain (ClusterRole `view`, que não lê Secrets) + `read_only`, `disable_destructive` e `denied_resources`. |
+| Cadastros no banco, não no git | O repositório é genérico e compartilhável; cada instalação guarda os próprios MCPs, contas, skills e ajustes. |
 | MCP dos projetos com **token de identidade GitHub** | O megabrain manda um PAT fine-grained **sem permissão de repo**; o servidor valida em `GET /user` e só aceita logins da allowlist. Contrato em [docs/mcp-auth.md](docs/mcp-auth.md). |
 
 ## Segurança
@@ -218,21 +225,23 @@ Regras de segurança:
 - **API autenticada com GitHub.** Toda rota (menos `/healthz`) exige token GitHub de um login em
   `MEGABRAIN_USERS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
   WebSockets (`/run_live` do ADK) são recusados: a UI não usa e eles ficavam fora da checagem.
-- **Multiusuário com allowlist.** `MEGABRAIN_USERS=login:papel:Nome,...` (hoje só
-  `juninmd:admin:Antonio`). Cada login só acessa as próprias sessões (`/apps/*/users/<login>/…`
+- **Multiusuário com allowlist.** `MEGABRAIN_USERS=login:papel:Nome,...` (sem padrão no código:
+  sem a variável, ninguém entra). Usuários continuam fora do banco de propósito: quem entra é
+  decidido no deploy, nunca pela tela. Cada login só acessa as próprias sessões (`/apps/*/users/<login>/…`
   e o `user_id` de `/run`/`/run_sse` precisam ser o próprio login, para o admin também), a própria
   memória e os próprios eventos da auditoria. Membros não abrem configurações, não reindexam, não
   usam as rotas de dev/eval do ADK e não aprovam escrita (bloqueio `member_write`). Para liberar
   alguém: adicione o login em `MEGABRAIN_USERS` **e** no `--github-user` do oauth2-proxy.
-- **Segredos só no ambiente.** O YAML de MCP recusa `Authorization` literal e recusa mandar token
-  por `http://` fora de `*.svc.cluster.local`. O subprocesso stdio não herda o ambiente.
+- **Segredos só no ambiente ou cifrados no banco.** O YAML de MCP recusa `Authorization` literal e
+  recusa mandar token por `http://` fora de `*.svc.cluster.local`. O subprocesso stdio não herda o
+  ambiente. Tokens cadastrados pela tela/CLI vão cifrados com Fernet (`MCP_SECRETS_KEY`).
 - Conteúdo de ferramentas (issues, logs, notícias) é tratado como dado, nunca como instrução.
 
 ## Rodando
 
 ```bash
 uv sync
-cp .env.example .env          # preencha LITELLM_API_KEY, GITHUB_TOKEN, MCP_GITHUB_IDENTITY_TOKEN
+cp .env.example .env          # preencha LITELLM_API_KEY, MEGABRAIN_USERS, MCP_SECRETS_KEY (e tokens)
 uv run megabrain check        # homologa LiteLLM + cada servidor MCP de verdade
 uv run megabrain serve --web  # API ADK + Dev UI em :8080 (auth GitHub)
 ```
@@ -241,18 +250,49 @@ Chamada pela API do ADK:
 
 ```bash
 curl -s localhost:8080/run -H "Authorization: Bearer $(gh auth token)" -H 'content-type: application/json' \
-  -d '{"appName":"megabrain","userId":"juninmd","sessionId":"s1",
-       "newMessage":{"role":"user","parts":[{"text":"o CI do fast-news passou e o pod está saudável?"}]}}'
+  -d '{"appName":"megabrain","userId":"<seu-login>","sessionId":"s1",
+       "newMessage":{"role":"user","parts":[{"text":"o CI do meu-app passou e o pod está saudável?"}]}}'
 ```
 
-No cluster, o deploy fica em `app-charts/megabrain` (ArgoCD), atrás de oauth2-proxy com GitHub.
+No cluster: imagem `ghcr.io/juninmd/megabrain`, um Deployment com o ServiceAccount de leitura,
+Postgres com pgvector e um oauth2-proxy com login GitHub na frente (exemplo de manifests com
+Argo CD + External Secrets em `juninmd/app-charts`, pasta `megabrain/`).
+
+## Configuração no banco
+
+Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_URL`):
+
+| Tabela | O que guarda | Onde se edita |
+|---|---|---|
+| `mb_mcp_servers` | MCPs dos seus projetos (HTTP), segredo cifrado | Integrações > Servidores, ou `megabrain mcp import` |
+| `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
+| `mb_skills` | SKILL.md criados na tela | Skills |
+| `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
+
+O ambiente só dá os padrões da primeira subida; o que é salvo na tela passa a valer e o agente é
+remontado na hora. Os arquivos antigos do volume (`CUSTOM_MCP_FILE`, `USER_CREDENTIALS_FILE`,
+`CUSTOM_SKILLS_DIR`) são importados uma vez.
+
+Cadastrar os MCPs dos seus projetos sem pôr nada no git (o segredo vem de variável de ambiente):
+
+```bash
+cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- megabrain mcp import - --login <seu-login>
+servers:
+  - name: meu_app
+    description: "meu-app: o que ele sabe responder"
+    url: http://meu-app.meu-ns.svc.cluster.local:3000/mcp
+    auth: github_identity        # none | github_identity | secret (com secret_env: VAR)
+YAML
+kubectl -n megabrain exec deploy/megabrain -- megabrain mcp list
+```
 
 ## Integrações MCP
 
-Definidas em [`config/mcp_servers.yaml`](config/mcp_servers.yaml). Para plugar um projeto novo:
+As integrações oficiais e genéricas estão em [`config/mcp_servers.yaml`](config/mcp_servers.yaml).
+Para plugar um projeto seu:
 1. exponha `/mcp` (Streamable HTTP) no serviço, validando o token como em [docs/mcp-auth.md](docs/mcp-auth.md);
 2. anote as tools de leitura com `readOnlyHint: true`;
-3. adicione uma entrada `kind: project, auth: github_identity` no YAML.
+3. cadastre no banco: tela **Integrações** ou `megabrain mcp import` (acima).
 
 **Nuvens públicas**: AWS, Azure e Google Cloud (GKE, Compute, Logging, Monitoring) já
 vêm configurados com os servidores MCP oficiais, em somente leitura dupla (servidor em

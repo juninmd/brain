@@ -361,7 +361,7 @@ export default function App() {
           </div>
         ) : shown === 'settings' ? (
           <div className="page">
-            <ConfigPage overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} />
+            <ConfigPage overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
           </div>
         ) : shown === 'skills' ? (
           <div className="page">

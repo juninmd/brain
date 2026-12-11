@@ -50,7 +50,7 @@ export class ApiError extends Error {}
 
 const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',

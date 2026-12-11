@@ -29,18 +29,17 @@ class Settings(BaseSettings):
     # MCP dos projetos. Eles validam em GET /user e checam a allowlist de logins.
     mcp_github_identity_token: SecretStr = SecretStr("")
     # Logins GitHub autorizados a falar com a API do megabrain.
-    allowed_github_logins: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: ["juninmd"]
-    )
+    allowed_github_logins: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Usuários e papéis: "login:papel:Nome,..." (papel = admin | member). Vazio = usa
     # ALLOWED_GITHUB_LOGINS, com o primeiro login como admin. Ver users.py.
-    megabrain_users: str = "juninmd:admin:Antonio"
+    megabrain_users: str = ""
 
     # --- MCP ---
     mcp_servers_file: Path = _REPO_ROOT / "config" / "mcp_servers.yaml"
     kubernetes_mcp_config: Path = _REPO_ROOT / "config" / "kubernetes-mcp.toml"
     mcp_timeout_seconds: float = 30.0
-    # Servidores MCP cadastrados pela tela de configurações (fora do GitOps).
+    # Arquivo ANTIGO dos MCPs cadastrados pela tela: se existir, é importado uma vez para
+    # o banco de configuração (CONFIG_DB_URL) e deixa de ser usado.
     custom_mcp_file: Path = Path("./data/mcp_servers.custom.yaml")
     # Marketplace: catálogo curado (GitOps) + busca no registro oficial de MCP.
     mcp_catalog_file: Path = _REPO_ROOT / "config" / "mcp_catalog.yaml"
@@ -49,11 +48,12 @@ class Settings(BaseSettings):
     # servidores sem segredo próprio (auth none ou github_identity).
     mcp_secrets_key: SecretStr = SecretStr("")
     # Credenciais de MCP por usuário (token pessoal ou OAuth do MCP), cifradas com a
-    # mesma MCP_SECRETS_KEY e isoladas por login. Ver docs/user-credentials.md.
+    # mesma MCP_SECRETS_KEY e isoladas por login, no banco de configuração. O arquivo
+    # abaixo é o formato ANTIGO: se existir, é importado uma vez. Ver docs/user-credentials.md.
     user_credentials_file: Path = Path("./data/user_credentials.json")
     # URL pública do megabrain: o redirect do OAuth volta para
     # <megabrain_public_url>/api/credentials/oauth/callback.
-    megabrain_public_url: str = "https://megabrain.antonio-code.duckdns.org"
+    megabrain_public_url: str = "http://localhost:8080"
     # Só para testes/desenvolvimento local: aceita servidor de autorização em
     # http://127.0.0.1. Em produção o OAuth exige https.
     mcp_oauth_allow_loopback: bool = False
@@ -77,6 +77,17 @@ class Settings(BaseSettings):
     max_llm_calls_per_run: int = 40
     daily_llm_call_cap: int = 2000
     session_db_url: str = "sqlite+aiosqlite:///./data/sessions.db"
+    # Banco de configuração (MCPs cadastrados, credenciais por usuário, ajustes da
+    # plataforma). Vazio = o mesmo de MEMORY_DB_URL. Ver config_db.py.
+    config_db_url: SecretStr = SecretStr("")
+
+    # --- Identidade da instalação (padrões; a tela Configurações sobrescreve no banco) ---
+    # Nome de quem usa o megabrain (pessoa, time ou empresa), usado nos prompts.
+    megabrain_owner_name: str = ""
+    # Contexto extra para o coordenador (owner padrão no GitHub, projetos, convenções).
+    megabrain_agent_context: str = ""
+    # Fuso padrão de `current_time`.
+    megabrain_timezone: str = "America/Sao_Paulo"
 
     # --- Memória de longo prazo (ver memory.py) ---
     memory_enabled: bool = True
@@ -93,26 +104,8 @@ class Settings(BaseSettings):
     # Vazio = mesmo banco da memória (MEMORY_DB_URL).
     knowledge_db_url: SecretStr = SecretStr("")
     # Repositórios cuja documentação é indexada (README, AGENTS.md, docs/**).
-    knowledge_repos: Annotated[list[str], NoDecode] = Field(
-        default_factory=lambda: [
-            f"juninmd/{r}"
-            for r in (
-                "megabrain",
-                "fast-news",
-                "evo-agent",
-                "manga-lens",
-                "pac-memory",
-                "app-charts",
-                "ai-session-monitor",
-                "atlas",
-                "eleicoes-radar",
-                "imoveis-franca",
-                "nerd-watch",
-                "nando-moura-analyzer",
-                "radar-ofertas",
-            )
-        ]
-    )
+    # Padrão vazio; a lista de verdade fica no banco (tela Configurações).
+    knowledge_repos: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Reindexação incremental em segundo plano (horas). 0 = só manual pela tela.
     knowledge_refresh_hours: float = 12.0
     knowledge_search_limit: int = 5
@@ -122,7 +115,8 @@ class Settings(BaseSettings):
     # Expõe /a2a/megabrain (JSON-RPC) + Agent Card, atrás da mesma auth GitHub.
     a2a_enabled: bool = False
     # URL que vai no Agent Card (por onde outros agentes chegam).
-    a2a_public_url: str = "https://megabrain.antonio-code.duckdns.org/a2a/megabrain"
+    # Vazio = <MEGABRAIN_PUBLIC_URL>/a2a/megabrain.
+    a2a_public_url: str = ""
 
     # --- Telegram (opcional) ---
     telegram_bot_token: SecretStr = SecretStr("")

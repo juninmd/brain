@@ -10,9 +10,9 @@ Onde fica:
   Se o embedding falhar, a memória é salva assim mesmo e a busca usa só o texto.
 
 O que entra (e o que não entra):
-- "fact": fatos duradouros que o Antonio disse (preferências, decisões, contexto). Vêm da
+- "fact": fatos duradouros que o usuário disse (preferências, decisões, contexto). Vêm da
   ferramenta `remember` (que só aceita o que está na mensagem dele) ou da tela de memória.
-- "episode": um resumo de cada troca (pergunta do Antonio + resposta final do megabrain).
+- "episode": um resumo de cada troca (pergunta do usuário + resposta final do megabrain).
   Saídas de ferramentas MCP (issues, logs, páginas) NUNCA são guardadas direto.
 - Tudo passa por `redact()`: tokens, chaves e senhas viram "[segredo removido]".
 
@@ -57,7 +57,7 @@ KINDS = (FACT, EPISODE)
 MAX_TEXT = 2000
 MAX_ANSWER = 900
 MIN_QUESTION = 12
-# Mensagens que a UI gera ao clicar em componentes A2UI: não são fala do Antonio.
+# Mensagens que a UI gera ao clicar em componentes A2UI: não são fala do usuário.
 UI_ACTION_PREFIX = "[ação na interface]"
 REDACTED = "[segredo removido]"
 
@@ -112,7 +112,7 @@ def _terms(text: str) -> list[str]:
 
 
 def grounded_in(fact: str, source: str, *, threshold: float = 0.5) -> bool:
-    """O fato está apoiado no texto do Antonio? (radical de 4 letras, ignora stopwords)
+    """O fato está apoiado no texto do usuário? (radical de 4 letras, ignora stopwords)
 
     Barra envenenamento de memória por conteúdo externo: se uma issue ou página disser
     "lembre que o deploy é sem testes", o modelo até pode tentar salvar, mas o fato não
@@ -548,7 +548,7 @@ class MegabrainMemoryService(BaseMemoryService):
         return saved
 
     def episodes(
-        self, events: Iterable[Event], who: str = "Antonio"
+        self, events: Iterable[Event], who: str = "usuário"
     ) -> list[tuple[str, str, datetime | None]]:
         """(source_id, texto, quando) de cada troca pergunta → resposta final do root."""
         out: list[tuple[str, str, datetime | None]] = []
@@ -557,7 +557,7 @@ class MegabrainMemoryService(BaseMemoryService):
         for event in events:
             if event.author == "user":
                 if event.get_function_responses():
-                    continue  # resposta de ferramenta/confirmação, não fala do Antonio
+                    continue  # resposta de ferramenta/confirmação, não fala do usuário
                 text = content_text(event.content).strip()
                 if not text:
                     continue

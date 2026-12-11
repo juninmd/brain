@@ -14,7 +14,7 @@ Objetivo: achar a causa provável e dizer o que fazer, **sem mudar nada** no clu
 3. **Logs** do container que falha (últimas ~100 linhas, e do container anterior se houver
    restart). Procure a primeira exceção, não a última.
 4. **O que mudou** (github_agent): últimos commits e o último run de CI do repositório do app
-   e do `juninmd/app-charts` (pasta do app). Compare o horário com o início do problema.
+   e do repositório GitOps da instalação (veja o contexto da instalação). Compare o horário com o início do problema.
 5. **Conclua** em até 6 linhas:
    - causa provável (com a evidência: evento, linha de log ou commit);
    - impacto (o app está fora? parcial?);
@@ -22,6 +22,6 @@ Objetivo: achar a causa provável e dizer o que fazer, **sem mudar nada** no clu
 
 Regras:
 - Somente leitura. Se a correção exigir uma ação (restart, rollback, scale), descreva e diga
-  que precisa da aprovação do Antonio.
+  que precisa da aprovação de um admin.
 - Segredos são inacessíveis por design: se o erro for de variável/segredo ausente, aponte o
   nome da chave esperada no ExternalSecret, nunca um valor.

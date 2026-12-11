@@ -5,8 +5,9 @@ que declare `user_credentials` (GitOps) ou que o admin tenha liberado na tela. A
 daí, as chamadas desse usuário àquele servidor usam a credencial dele, e não a do
 servidor. Regras:
 
-* guardado em `USER_CREDENTIALS_FILE`, cifrado com Fernet (`MCP_SECRETS_KEY`), indexado
-  por login. A API só mexe no registro do próprio login: não existe parâmetro de usuário;
+* guardado no banco de configuração (`mb_user_credentials`), cifrado com Fernet
+  (`MCP_SECRETS_KEY`), indexado por login. A API só mexe no registro do próprio login:
+  não existe parâmetro de usuário;
 * nada de segredo volta pela API nem vai para a auditoria (só metadados);
 * o ADK abre uma sessão MCP por conjunto de cabeçalhos, então a credencial de um usuário
   nunca é reaproveitada na sessão de outro;
@@ -22,24 +23,25 @@ OAuth segue a especificação de autorização do MCP: 401 -> Protected Resource
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import json
 import logging
 import os
 import secrets
-import tempfile
 import threading
 import time
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any, ClassVar
 from urllib.parse import urlencode, urljoin, urlsplit
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
+from sqlalchemy import delete, insert, select, update
 
 from megabrain.config import Settings
+from megabrain.config_db import config_url, get_engine, user_credentials
 from megabrain.mcp_registry import Auth, RegistryError, ServerSpec, _auth_headers
 from megabrain.users import UserDirectory
 
@@ -68,11 +70,17 @@ def _iso(ts: float | None = None) -> str:
 
 
 class UserCredentialStore:
-    """Arquivo JSON: {login: {server: {type, enc, updated_at, expires_at?, scope?}}}."""
+    """Tabela `mb_user_credentials`: (login, server) -> {type, enc, updated_at, ...}.
 
-    _lock = threading.Lock()
+    `enc` é Fernet (MCP_SECRETS_KEY); o resto são metadados que a tela pode mostrar. O
+    arquivo antigo `USER_CREDENTIALS_FILE` é importado uma vez, se existir.
+    """
+
+    _lock = threading.RLock()
+    _migrated: ClassVar[set[tuple[str, str]]] = set()
 
     def __init__(self, settings: Settings) -> None:
+        self.settings = settings
         self.path = settings.user_credentials_file
         key = settings.mcp_secrets_key.get_secret_value()
         self._fernet = Fernet(key.encode()) if key else None
@@ -81,27 +89,56 @@ class UserCredentialStore:
     def enabled(self) -> bool:
         return self._fernet is not None
 
-    def _load(self) -> dict[str, dict[str, dict[str, Any]]]:
-        if not self.path.exists():
-            return {}
-        try:
-            data = json.loads(self.path.read_text(encoding="utf-8"))
-            return data if isinstance(data, dict) else {}
-        except Exception:  # arquivo corrompido não derruba o agente
-            log.exception("credenciais de usuário ilegíveis em %s; ignorando", self.path)
-            return {}
+    def _migrate_file(self) -> None:
+        key = (config_url(self.settings), str(self.path))
+        if key in UserCredentialStore._migrated or not self.path.exists():
+            return
+        with self._lock:
+            if key in UserCredentialStore._migrated:
+                return
+            try:
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+            except Exception:
+                log.exception("credenciais antigas ilegíveis em %s; ignorando", self.path)
+                data = {}
+            with get_engine(self.settings).begin() as conn:
+                have = {
+                    (lg, sv)
+                    for lg, sv in conn.execute(
+                        select(user_credentials.c.login, user_credentials.c.server)
+                    )
+                }
+                for login, servers in (data if isinstance(data, dict) else {}).items():
+                    for server, record in (servers or {}).items():
+                        if (login, server) in have or not isinstance(record, dict):
+                            continue
+                        conn.execute(
+                            insert(user_credentials).values(
+                                login=login, server=server, data=json.dumps(record)
+                            )
+                        )
+            # O arquivo vira backup: o banco passa a ser a fonte.
+            with contextlib.suppress(OSError):
+                self.path.rename(self.path.with_suffix(self.path.suffix + ".migrated"))
+            UserCredentialStore._migrated.add(key)
 
-    def _save(self, data: dict[str, Any]) -> None:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp = tempfile.mkstemp(dir=self.path.parent, prefix=".ucred-", suffix=".tmp")
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                json.dump(data, fh, sort_keys=True)
-            os.chmod(tmp, 0o600)
-            os.replace(tmp, self.path)
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+    def _records(self, login: str) -> dict[str, dict[str, Any]]:
+        self._migrate_file()
+        with get_engine(self.settings).connect() as conn:
+            rows = conn.execute(
+                select(user_credentials.c.server, user_credentials.c.data).where(
+                    user_credentials.c.login == login
+                )
+            )
+            out: dict[str, dict[str, Any]] = {}
+            for server, data in rows:
+                try:
+                    record = json.loads(data)
+                except ValueError:
+                    continue
+                if isinstance(record, dict):
+                    out[server] = record
+            return out
 
     def _enc(self, payload: dict[str, Any]) -> str:
         if not self._fernet:
@@ -122,14 +159,20 @@ class UserCredentialStore:
     # --- API pública: sempre (login, server) do próprio usuário ---
     def put(self, login: str, server: str, kind: str, secret: dict[str, Any], **meta: Any) -> None:
         record = {"type": kind, "enc": self._enc(secret), "updated_at": _iso(), **meta}
-        with self._lock:
-            data = self._load()
-            data.setdefault(login, {})[server] = record
-            self._save(data)
+        payload = json.dumps(record, sort_keys=True)
+        self._migrate_file()
+        with self._lock, get_engine(self.settings).begin() as conn:
+            where = (user_credentials.c.login == login) & (user_credentials.c.server == server)
+            if conn.execute(select(user_credentials.c.login).where(where)).first():
+                conn.execute(update(user_credentials).where(where).values(data=payload))
+            else:
+                conn.execute(
+                    insert(user_credentials).values(login=login, server=server, data=payload)
+                )
 
     def get(self, login: str, server: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
         """(metadados, segredo decifrado) ou None."""
-        record = self._load().get(login, {}).get(server)
+        record = self._records(login).get(server)
         if not record:
             return None
         secret = self._dec(str(record.get("enc", "")))
@@ -141,19 +184,18 @@ class UserCredentialStore:
     def public(self, login: str) -> dict[str, dict[str, Any]]:
         return {
             server: {k: v for k, v in rec.items() if k != "enc"}
-            for server, rec in self._load().get(login, {}).items()
+            for server, rec in self._records(login).items()
         }
 
     def delete(self, login: str, server: str) -> bool:
-        with self._lock:
-            data = self._load()
-            if server not in data.get(login, {}):
-                return False
-            del data[login][server]
-            if not data[login]:
-                del data[login]
-            self._save(data)
-            return True
+        self._migrate_file()
+        with self._lock, get_engine(self.settings).begin() as conn:
+            result = conn.execute(
+                delete(user_credentials).where(
+                    (user_credentials.c.login == login) & (user_credentials.c.server == server)
+                )
+            )
+            return bool(result.rowcount)
 
 
 # --------------------------------------------------------------------------- OAuth

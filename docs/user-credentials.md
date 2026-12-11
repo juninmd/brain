@@ -8,7 +8,7 @@ Dois jeitos, escolhidos por servidor:
 
 | Modo | Como o usuário conecta | Onde fica |
 |---|---|---|
-| `token` | cola um token pessoal (PAT, API key) em **Integrações > Minhas contas** | cifrado com `MCP_SECRETS_KEY` (Fernet) em `USER_CREDENTIALS_FILE` |
+| `token` | cola um token pessoal (PAT, API key) em **Integrações > Minhas contas** | cifrado com `MCP_SECRETS_KEY` (Fernet) no banco (`mb_user_credentials`) |
 | `oauth` | clica em **Conectar com OAuth** e entra no provedor | access + refresh token cifrados no mesmo arquivo, renovados sozinhos |
 
 O token nunca volta ao navegador. A tela mostra só o tipo, os 4 últimos caracteres e a data.

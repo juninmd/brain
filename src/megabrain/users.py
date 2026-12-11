@@ -1,7 +1,7 @@
 """Usuários do megabrain: quem pode entrar e com qual papel.
 
 A lista vem só da configuração (`MEGABRAIN_USERS`, GitOps), nunca da UI:
-    MEGABRAIN_USERS="juninmd:admin:Antonio,maria:member:Maria"
+    MEGABRAIN_USERS="octocat:admin:Octo,maria:member:Maria"
 Sem ela, vale `ALLOWED_GITHUB_LOGINS` (o primeiro login é admin, os demais membros).
 
 Papéis:

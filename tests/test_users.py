@@ -40,8 +40,10 @@ class MapVerifier(GitHubTokenVerifier):
 # ---------------------------------------------------------------- diretório
 
 
-def test_default_allows_only_juninmd_as_admin(settings: Settings) -> None:
-    d = UserDirectory.from_settings(Settings(_env_file=None))
+def test_no_user_by_default_and_config_declares_admin(settings: Settings) -> None:
+    # O código não traz ninguém: sem MEGABRAIN_USERS, ninguém entra (fail-closed).
+    assert UserDirectory.from_settings(Settings(_env_file=None)).logins == []
+    d = UserDirectory.from_settings(settings)
     assert d.logins == ["juninmd"]
     assert d.primary is not None and d.primary.role is Role.ADMIN and d.primary.name == "Antonio"
 

@@ -489,33 +489,35 @@ servers:
     kind: github
     description: Repositórios, PRs, issues e Actions do juninmd
     transport: stdio
-    command: {sys.executable}
-    args: ["{HERE / "demo_mcp.py"}", "github"]
+    command: {Path(sys.executable).as_posix()}
+    args: ["{(HERE / "demo_mcp.py").as_posix()}", "github"]
   - name: cluster
     kind: cluster
     description: Cluster K3s (somente leitura, escrita com aprovação)
     transport: stdio
-    command: {sys.executable}
-    args: ["{HERE / "demo_mcp.py"}", "cluster"]
+    command: {Path(sys.executable).as_posix()}
+    args: ["{(HERE / "demo_mcp.py").as_posix()}", "cluster"]
     mode: confirm_writes
   - name: fast_news
     kind: project
     description: Notícias e tendências do fast-news
     transport: stdio
-    command: {sys.executable}
-    args: ["{HERE / "demo_mcp.py"}", "news"]
+    command: {Path(sys.executable).as_posix()}
+    args: ["{(HERE / "demo_mcp.py").as_posix()}", "news"]
   - name: radar_ofertas
     kind: project
     description: Ofertas e temporadas do radar-ofertas
     transport: stdio
-    command: {sys.executable}
-    args: ["{HERE / "demo_mcp.py"}", "deals"]
+    command: {Path(sys.executable).as_posix()}
+    args: ["{(HERE / "demo_mcp.py").as_posix()}", "deals"]
 """,
         encoding="utf-8",
     )
     settings = Settings(
         _env_file=None,
         litellm_api_key=SecretStr("demo"),
+        megabrain_users="juninmd:admin:Antonio",
+        megabrain_owner_name="Antonio",
         mcp_servers_file=registry,
         audit_dir=data / "audit",
         kill_file=data / "KILL",

@@ -25,8 +25,9 @@ from megabrain.knowledge_api import make_knowledge_router
 from megabrain.mcp_registry import enabled_specs
 from megabrain.memory import memory_service_factory
 from megabrain.memory_api import make_memory_router
+from megabrain.platform_settings import make_platform_router
 from megabrain.runtime import AppRuntime
-from megabrain.settings_api import make_settings_router
+from megabrain.settings_api import make_settings_router, require_same_origin
 from megabrain.skills import library_from_settings
 from megabrain.skills_api import make_skills_router
 from megabrain.users import User, UserDirectory
@@ -92,7 +93,8 @@ def create_server(
         task: asyncio.Task[Any] | None = None
         refresh: asyncio.Task[Any] | None = None
         indexer = runtime.indexer
-        if indexer is not None and indexer.configured and settings.knowledge_refresh_hours > 0:
+        # Roda mesmo sem repositórios: eles podem chegar depois pela tela Configurações.
+        if indexer is not None and settings.knowledge_refresh_hours > 0:
             refresh = asyncio.create_task(
                 indexer.schedule(settings.knowledge_refresh_hours), name="knowledge-refresh"
             )
@@ -138,7 +140,7 @@ def create_server(
         allow_origins=None,
         lifespan=lifespan,
         auto_create_session=True,
-        max_llm_calls=settings.max_llm_calls_per_run,
+        max_llm_calls=runtime.settings.max_llm_calls_per_run,
     )
 
     @api.get("/healthz", include_in_schema=False)
@@ -154,8 +156,10 @@ def create_server(
         runtime.reload()
         if adk_server is not None:
             adk_server.runners_to_clean.add(runtime.app.name)
+            adk_server.max_llm_calls = runtime.settings.max_llm_calls_per_run
 
     api.include_router(make_settings_router(settings, guard.audit, reload))
+    api.include_router(make_platform_router(settings, guard.audit, reload, require_same_origin))
     api.include_router(
         make_skills_router(
             library_from_settings(settings), guard.audit, reload, settings.skills_enabled
@@ -191,7 +195,8 @@ def create_server(
             "login": getattr(request.state, "github_login", None),
             "user": user.public() if user else None,
             "users": [u.public() for u in directory.users] if user and user.is_admin else [],
-            "model": settings.megabrain_model,
+            "model": runtime.settings.megabrain_model,
+            "owner": runtime.settings.megabrain_owner_name,
             "integrations": [
                 {
                     "name": s.name,
@@ -203,7 +208,7 @@ def create_server(
                 }
                 for s in specs
             ],
-            "budget": {"used": guard.budget.used, "cap": settings.daily_llm_call_cap},
+            "budget": {"used": guard.budget.used, "cap": guard.budget.cap},
             "killed": guard.killed(),
             "memory": (
                 {

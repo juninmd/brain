@@ -6,7 +6,7 @@ regras de `mcp_store` (só HTTP, URL https ou *.svc.cluster.local, segredo cifra
 vira configuração sem um admin clicar em salvar.
 
 - Recomendados: `config/mcp_catalog.yaml`, revisado em PR. Inclui servidores que precisam de
-  deploy no cluster (imagem Docker) e os `/mcp` dos projetos do Antonio.
+  deploy no cluster (imagem Docker) e os `/mcp` dos projetos do usuário.
 - Registro oficial (https://registry.modelcontextprotocol.io): qualquer um publica, então é
   tratado como dado não confiável: só servidores remotos `streamable-http` são instaláveis,
   textos são cortados e nunca vão para o prompt sem passar pelo formulário (que limpa a

@@ -280,6 +280,7 @@ async def test_agent_gets_relevant_docs_injected(tmp_path: Path, settings: Setti
 
 
 def test_knowledge_api(settings: Settings) -> None:
+    settings = settings.model_copy(update={"knowledge_repos": ["juninmd/fast-news"]})
     runtime = AppRuntime(settings, {}, model=ScriptedLlm(script=[], requests=[]))
     assert runtime.knowledge is not None and runtime.indexer is not None
     api = create_server(settings, runtime, web=False, verifier=StaticVerifier())

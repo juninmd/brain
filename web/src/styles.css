@@ -598,3 +598,14 @@ code { font-family: var(--mono); font-size: 0.86em; padding: 1px 5px; border-rad
 .rail:not(.open) .new-chat, .rail:not(.open) .nav button, .rail:not(.open) .who { width: 48px; padding: 0; gap: 0; justify-content: center; }
 .rail:not(.open) .label { display: none; }
 .rail:not(.open) .nav-badge { display: none; }
+
+/* Configurações > Plataforma (ajustes no banco) */
+.platform-form { display: grid; gap: 14px; padding: 18px; border-radius: 16px; }
+.platform-form .field-row { align-items: start; }
+.platform-form .field > span { display: flex; align-items: center; gap: 8px; }
+.platform-form .badge { padding: 1px 7px; font-size: 10.5px; }
+.platform-form .badge.muted { color: var(--muted); }
+.platform-form textarea { resize: vertical; }
+.notice { display: flex; align-items: center; gap: 8px; color: #a8e6b9; font-size: 13px; }
+.form-actions { display: flex; justify-content: flex-end; }
+@media (max-width: 720px) { .platform-form .field-row { flex-direction: column; } }

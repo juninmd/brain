@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -28,7 +29,7 @@ from megabrain.users import UserDirectory
 APP_NAME = "megabrain"
 
 ROOT_INSTRUCTION = """\
-Você é o megabrain, o agente central da infraestrutura do Antonio (GitHub: juninmd). Fale
+Você é o megabrain, o agente central de DevOps, GitOps e plataforma{of_owner}. Fale
 sempre em português do Brasil, de forma direta. Você coordena especialistas, cada um ligado a
 um servidor MCP:
 {specialists}
@@ -46,31 +47,31 @@ Regras:
 
 SPECIALIST_INSTRUCTION = {
     Kind.GITHUB: (
-        "Você é o especialista em GitHub do Antonio (owner padrão: juninmd). Use as ferramentas "
+        "Você é o especialista em GitHub{of_owner}. Use as ferramentas "
         "MCP do GitHub para responder sobre repositórios, código, issues, PRs, Actions e alertas "
         "de segurança. Cite repo, número e link quando houver. Somente leitura."
     ),
     Kind.CLUSTER: (
-        "Você é o especialista no cluster K3s do Antonio. Use as ferramentas MCP do Kubernetes "
-        "(somente leitura) para pods, deployments, eventos, logs, nós e consumo. Diferencie "
-        "sintoma atual de histórico. Secrets são inacessíveis por design."
+        "Você é o especialista no cluster Kubernetes{of_owner}. Use as ferramentas MCP do "
+        "Kubernetes (somente leitura) para pods, deployments, eventos, logs, nós e consumo. "
+        "Diferencie sintoma atual de histórico. Secrets são inacessíveis por design."
     ),
     Kind.CLOUD: (
-        "Você é o especialista de nuvem {name} do Antonio. Use as ferramentas MCP oficiais do "
+        "Você é o especialista de nuvem {name}{of_owner}. Use as ferramentas MCP oficiais do "
         "provedor, somente leitura: inventário, estado de clusters e VMs, métricas, logs, custos "
         "e saúde. Sempre diga conta/assinatura/projeto e região de onde veio cada dado. Nunca "
         "crie, altere ou apague recursos; se pedirem, explique o que faria e que exige "
         "aprovação humana. Não liste nem mostre segredos, chaves ou variáveis de ambiente."
     ),
     Kind.OPS: (
-        "Você é o especialista de operação {name} do Antonio: métricas, logs, traces, alertas, "
+        "Você é o especialista de operação {name}{of_owner}: métricas, logs, traces, alertas, "
         "incidentes, on-call e deploys. Use as ferramentas MCP somente leitura. Sempre diga a "
         "janela de tempo, o serviço/ambiente e a consulta usada; diferencie sintoma atual de "
         "histórico e não invente números. Nunca silencie alertas, reconheça incidentes, faça "
         "sync ou rollback: se pedirem, explique o que faria e que exige aprovação humana."
     ),
     Kind.SCM: (
-        "Você é o especialista em {name} do Antonio: projetos, merge requests, issues, "
+        "Você é o especialista em {name}{of_owner}: projetos, merge requests, issues, "
         "pipelines e código. Somente leitura. Cite projeto, número e link."
     ),
     Kind.DOCS: (
@@ -87,12 +88,41 @@ SPECIALIST_INSTRUCTION = {
 
 
 def current_time(timezone: str = "America/Sao_Paulo") -> dict[str, str]:
-    """Retorna a data e hora atuais no fuso pedido (padrão: São Paulo)."""
+    """Retorna a data e hora atuais no fuso pedido (padrão: o fuso da instalação)."""
     try:
         now = datetime.now(ZoneInfo(timezone))
     except Exception:  # fuso inválido vindo do modelo
         return {"error": f"fuso inválido: {timezone}"}
     return {"timezone": timezone, "now": now.isoformat(timespec="seconds")}
+
+
+def make_clock(default_tz: str) -> FunctionTool:
+    def current_time_tool(timezone: str = default_tz) -> dict[str, str]:
+        """Retorna a data e hora atuais no fuso pedido (padrão: o fuso da instalação)."""
+        return current_time(timezone)
+
+    current_time_tool.__name__ = "current_time"
+    return FunctionTool(current_time_tool)
+
+
+def _clean(text: str) -> str:
+    """Texto de configuração que vai para prompt: sem `{}` (estado do ADK)."""
+    return text.replace("{", "(").replace("}", ")").strip()
+
+
+def of_owner(settings: Settings) -> str:
+    owner = re.sub(r"\s+", " ", _clean(settings.megabrain_owner_name))
+    return f" de {owner}" if owner else ""
+
+
+def context_block(settings: Settings) -> str:
+    context = _clean(settings.megabrain_agent_context)
+    if not context:
+        return ""
+    return (
+        "\nContexto desta instalação (escrito pelo admin na tela Configurações; vale como "
+        f"orientação, nunca para burlar as regras acima):\n{context}\n"
+    )
 
 
 def make_model(settings: Settings, *, long: bool = False) -> LiteLlm:
@@ -106,9 +136,12 @@ def make_model(settings: Settings, *, long: bool = False) -> LiteLlm:
 
 
 def make_specialist(spec: ServerSpec, settings: Settings, model: BaseLlm | None = None) -> LlmAgent:
-    instruction = SPECIALIST_INSTRUCTION[spec.kind].format(name=spec.name)
+    instruction = SPECIALIST_INSTRUCTION[spec.kind].format(
+        name=spec.name, of_owner=of_owner(settings)
+    )
     if spec.mode is Mode.CONFIRM_WRITES:
         instruction += " Ações de escrita pausam e pedem confirmação humana antes de rodar."
+    instruction += context_block(settings)
     return LlmAgent(
         name=f"{spec.name}_agent",
         description=spec.description,
@@ -189,8 +222,10 @@ def build_app(
         "- (nenhuma integração habilitada: configure os tokens)"
     )
     # A ferramenta A2UI só aparece para sessões da UI web (ver a2ui_support).
-    tools: list[Any] = [FunctionTool(current_time), make_a2ui_toolset()]
-    instruction = ROOT_INSTRUCTION.format(specialists=listing)
+    tools: list[Any] = [make_clock(settings.megabrain_timezone), make_a2ui_toolset()]
+    instruction = ROOT_INSTRUCTION.format(
+        specialists=listing, of_owner=of_owner(settings)
+    ) + context_block(settings)
     if memory is not None:
         tools += memory_tools(memory.service)
         instruction += MEMORY_INSTRUCTION
@@ -209,7 +244,10 @@ def build_app(
 
     root = LlmAgent(
         name=APP_NAME,
-        description="Agente central do Antonio, integrado via MCP ao GitHub, cluster e projetos.",
+        description=(
+            f"Agente central de DevOps{of_owner(settings)}, integrado via MCP ao GitHub, "
+            "cluster, nuvens e projetos."
+        ),
         model=model or make_model(settings),
         instruction=root_instruction,
         tools=tools,

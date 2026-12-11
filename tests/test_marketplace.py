@@ -35,7 +35,8 @@ def test_repo_catalog_is_valid() -> None:
     for builtin in ("grafana", "argocd", "datadog", "gitlab", "atlassian", "aws"):
         assert not entries[builtin].installable
         assert "Secret" in entries[builtin].reason
-    assert entries["evo-agent"].reason == "falta o /mcp no projeto"
+    # Projetos pessoais não ficam no catálogo versionado: vão para o banco da instalação.
+    assert not any(e.category == "seus projetos" for e in entries.values())
     assert all(e.source == "curated" for e in entries.values())
 
 
