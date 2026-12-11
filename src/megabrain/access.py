@@ -5,6 +5,10 @@ Substitui o antigo `GitHubAuthMiddleware` (BaseHTTPMiddleware), que não via Web
 
 1. Token GitHub (Bearer ou `X-Forwarded-Access-Token` do oauth2-proxy) -> login da allowlist
    (`UserDirectory`). Sem login válido: 401. WebSocket: sempre recusado (a UI não usa).
+   Se o GitHub recusou o token do oauth2-proxy (revogado/expirado), o cookie da sessão
+   continua válido no proxy e o navegador ficaria preso no 401: a UI é redirecionada para
+   `/oauth2/sign_out`, que limpa o cookie e volta ao login (na API, o 401 leva o mesmo
+   caminho em `X-Megabrain-Reauth`).
 2. Papel: membros só acessam a conversa, as próprias sessões, a própria memória e a busca
    na base de conhecimento. O resto (configurações, reindexar, rotas de dev/eval do ADK)
    é só de admin.
@@ -19,9 +23,10 @@ import json
 import re
 from collections.abc import Iterable
 from typing import Any
+from urllib.parse import quote
 
 from starlette.datastructures import Headers
-from starlette.responses import JSONResponse
+from starlette.responses import JSONResponse, RedirectResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from megabrain.github_auth import SESSION_IDENTITY, GitHubTokenVerifier
@@ -76,6 +81,12 @@ def extract_token(headers: Headers) -> str:
     return headers.get("x-forwarded-access-token", "").strip()
 
 
+def reauth_url(path: str, *, api: bool) -> str:
+    """Sai da sessão do oauth2-proxy e volta para `path` (só caminhos locais da UI)."""
+    back = "/" if api or not path.startswith("/") or path.startswith("//") else path
+    return "/oauth2/sign_out?rd=" + quote(back, safe="")
+
+
 def member_allowed(method: str, path: str) -> bool:
     if not path.startswith(_API_PREFIXES):
         return method in {"GET", "HEAD"}  # UI estática
@@ -119,11 +130,20 @@ class AccessMiddleware:
             await self.app(scope, receive, send)
             return
 
-        token = extract_token(Headers(scope=scope))
+        headers = Headers(scope=scope)
+        token = extract_token(headers)
         login = await self.verifier.login_for(token)
         user = self.directory.get(login) if login else None
         if user is None:
             challenge = {"WWW-Authenticate": 'Bearer realm="megabrain"'}
+            from_proxy = not headers.get("authorization") and bool(token)
+            if from_proxy and self.verifier.is_revoked(token):
+                api = path.startswith(_API_PREFIXES)
+                target = reauth_url(path, api=api)
+                if method in {"GET", "HEAD"} and not api:
+                    await RedirectResponse(target, status_code=302)(scope, receive, send)
+                    return
+                challenge["X-Megabrain-Reauth"] = target
             response = _deny(401, "autenticação GitHub necessária", challenge)
             await response(scope, receive, send)
             return

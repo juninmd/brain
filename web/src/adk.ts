@@ -62,13 +62,21 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** Caminho para entrar de novo (token do login web recusado pelo GitHub). */
+    readonly reauth: string | null = null,
   ) {
     super(message);
   }
 }
 
+/** Só caminhos locais: nunca segue um link para outro site. */
+export function reauthPath(res: Response): string | null {
+  const to = res.headers.get('X-Megabrain-Reauth');
+  return res.status === 401 && to && to.startsWith('/') && !to.startsWith('//') ? to : null;
+}
+
 async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new HttpError(res.status, `${res.status} ${res.statusText}`);
+  if (!res.ok) throw new HttpError(res.status, `${res.status} ${res.statusText}`, reauthPath(res));
   return (await res.json()) as T;
 }
 
