@@ -4,6 +4,7 @@ import type {Integration} from './adk';
 import type {IntegrationsTab} from './App';
 import {McpServers} from './McpServers';
 import {CredentialsPanel} from './Credentials';
+import {Marketplace} from './Marketplace';
 
 type Icon = (p: {size?: number}) => React.ReactNode;
 
@@ -32,7 +33,7 @@ export function IntegrationsPage({
   const tabs: [IntegrationsTab, Icon, string, boolean][] = [
     ['servers', Plug, 'Servidores', true],
     ['accounts', KeyRound, 'Minhas contas', true],
-    ['market', Store, 'Marketplace', isAdmin],
+    ['market', Store, 'Marketplace', true],
   ];
   return (
     <div className="settings integrations-page">
@@ -84,6 +85,8 @@ export function IntegrationsPage({
 
       {tab === 'accounts' ? (
         <CredentialsPanel />
+      ) : tab === 'market' && !isAdmin ? (
+        <Marketplace isAdmin={false} onChanged={onChanged} />
       ) : isAdmin ? (
         <McpServers
           view={tab === 'market' ? 'market' : 'installed'}

@@ -21,6 +21,8 @@ export type McpServer = {
   user_credentials?: UserCreds | ('token' | 'oauth')[];
   user_fallback?: boolean;
   user_scheme?: string;
+  /** GitOps ligado pelo marketplace só com credenciais pessoais. */
+  offered?: boolean;
 };
 
 export type UserCreds = 'none' | 'token' | 'oauth' | 'both';
@@ -142,7 +144,15 @@ export type CatalogEntry = {
   reason: string;
   installed: boolean;
   tags: string[];
+  /** Servidor do GitOps que aceita credencial pessoal: modos aceitos (vazio = não aceita). */
+  per_user: ('token' | 'oauth')[];
+  /** O admin já disponibilizou para cada usuário conectar a própria conta. */
+  offered: boolean;
 };
+
+/** Liga (ou desliga) um servidor do GitOps só com credenciais pessoais. Só admin. */
+export const setOffered = (name: string, offered: boolean) =>
+  call<{name: string; offered: boolean}>('PUT', `/api/mcp/offered/${encodeURIComponent(name)}`, {offered});
 
 export const getMarketplace = (source: 'curated' | 'registry', q = '') =>
   call<{source: string; entries: CatalogEntry[]; error: string | null}>(

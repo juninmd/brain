@@ -167,6 +167,8 @@ class ServerSpec:
     enabled: bool = True
     # "gitops" (config/mcp_servers.yaml) ou "ui" (tela de configurações).
     source: str = "gitops"
+    # Ligado pelo marketplace só com credenciais pessoais (veja offered.py).
+    offered: bool = False
     # Só para auth=secret: cabeçalho e valor já decifrado (nunca persistido em claro).
     secret_header: str = "Authorization"  # noqa: S105 - nome do cabeçalho
     secret: SecretStr | None = field(default=None, repr=False)
@@ -544,7 +546,14 @@ def enabled_specs(settings: Settings, env: Mapping[str, str] | None = None) -> l
     """Servidores ativos: os do GitOps + os cadastrados pela tela de configurações."""
     from megabrain.mcp_store import McpStore  # import tardio: mcp_store usa este módulo
 
-    static = [s for s in load_registry(settings.mcp_servers_file, env) if s.enabled]
-    taken = {s.name for s in load_registry(settings.mcp_servers_file, env)}
+    gitops = gitops_specs(settings, env)
+    taken = {s.name for s in gitops}
     custom = [s for s in McpStore(settings).runtime_specs() if s.name not in taken]
-    return static + custom
+    return [s for s in gitops if s.enabled] + custom
+
+
+def gitops_specs(settings: Settings, env: Mapping[str, str] | None = None) -> list[ServerSpec]:
+    """Servidores do GitOps, com os disponibilizados pelo admin já ligados (offered.py)."""
+    from megabrain.offered import apply_offers, load_offered
+
+    return apply_offers(load_registry(settings.mcp_servers_file, env), load_offered(settings))
