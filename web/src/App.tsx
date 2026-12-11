@@ -44,7 +44,7 @@ import {
   type Integration,
   type Overview,
 } from './adk';
-import {applyEvent, closeTurns, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
+import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {IntegrationsPage} from './Integrations';
@@ -560,7 +560,7 @@ function AgentTurn({
           switch (i.type) {
             case 'text':
               return (
-                <div key={i.key} className={`md ${i.streaming ? 'streaming' : ''}`} dangerouslySetInnerHTML={{__html: renderMd(i.text)}} />
+                <div key={i.key} className={`md ${i.streaming ? 'streaming' : ''}`} dangerouslySetInnerHTML={{__html: renderMd(hideLeakedCall(i.text))}} />
               );
             case 'surface':
               return <SurfaceBlock key={i.key} processor={processor} ids={surfaceIds(i.messages)} />;

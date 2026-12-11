@@ -150,3 +150,75 @@ def test_devops_catalog_validates_custom_components() -> None:
     validate_payload(catalogs, msgs("success"))
     with pytest.raises(A2uiValidationError):
         validate_payload(catalogs, msgs("roxo"))
+
+
+def test_instruction_example_is_valid_for_the_catalog() -> None:
+    from a2ui.utils import validate_payload
+
+    from megabrain.a2ui_catalog import INSTRUCTIONS
+    from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, a2ui_processor
+
+    line = next(ln for ln in INSTRUCTIONS.splitlines() if ln.startswith('[{"version"'))
+    example = json.loads(line)
+    assert example[0]["createSurface"]["catalogId"] == CATALOG
+    validate_payload(a2ui_processor().active_catalogs, example)
+    assert line in ROOT_A2UI_INSTRUCTION  # vai no prompt (texto fixo: não quebra o cache)
+
+
+async def test_repeated_invalid_a2ui_is_cut_off(tmp_path: Path, settings: Settings) -> None:
+    bad = [{"version": "1.0", "updateComponents": {"surfaceId": "x", "components": [{"id": 1}]}}]
+    loop = [call(A2UI_TOOL_NAME, a2ui_payload=json.dumps(bad)) for _ in range(5)]
+    _s, _m, runner, sid = await _setup(tmp_path, settings, [*loop, text("segue em texto")])
+    await enable_web(runner, sid)
+    events = await run(runner, sid, user("x"))
+    resps = responses(events, A2UI_TOOL_NAME)
+    assert len(resps) == 5
+    assert all("error" in r for r in resps)
+    assert "desligado" not in resps[2]["error"]
+    assert "desligado" in resps[3]["error"] and "desligado" in resps[4]["error"]
+
+
+def test_repair_closers_fixes_swapped_brackets_only() -> None:
+    from megabrain.a2ui_support import repair_closers
+
+    good = json.dumps(PAYLOAD)
+    # o erro visto em produção: }]}]}] no lugar de }]}}] no fim
+    broken = good[: -len("}}]")] + "]}]"
+    assert repair_closers(broken) is not None
+    assert json.loads(repair_closers(broken) or "") == json.loads(good)
+    assert repair_closers('[{"a": "x]}"}') == '[{"a": "x]}"}]'  # dentro de string não mexe
+    assert repair_closers('[{"a": 1,}]') is None  # outros erros seguem como erro
+
+
+async def test_swapped_closers_are_repaired_before_validation(
+    tmp_path: Path, settings: Settings
+) -> None:
+    payload = json.dumps(PAYLOAD)
+    broken = payload[: -len("}}]")] + "]}]"
+    _s, _m, runner, sid = await _setup(
+        tmp_path, settings, [call(A2UI_TOOL_NAME, a2ui_payload=broken), text("pronto")]
+    )
+    await enable_web(runner, sid)
+    events = await run(runner, sid, user("mostre"))
+    (resp,) = responses(events, A2UI_TOOL_NAME)
+    assert A2UI_VALIDATED_JSON_KEY in resp
+
+
+async def test_leaked_xml_tool_call_is_rescued(tmp_path: Path, settings: Settings) -> None:
+    leaked = (
+        "Aqui está o painel:\n<send_a2ui_json_to_client>\n<parameter=a2ui_payload>\n"
+        + json.dumps(PAYLOAD)
+        + "\n</parameter>\n</send_a2ui_json_to_client>"
+    )
+    _s, _m, runner, sid = await _setup(tmp_path, settings, [text(leaked), text("pronto")])
+    await enable_web(runner, sid)
+    events = await run(runner, sid, user("mostre"))
+    (resp,) = responses(events, A2UI_TOOL_NAME)
+    assert A2UI_VALIDATED_JSON_KEY in resp
+
+
+async def test_leak_rescue_only_for_web_clients(tmp_path: Path, settings: Settings) -> None:
+    leaked = "<send_a2ui_json_to_client><parameter=a2ui_payload>" + json.dumps(PAYLOAD)
+    _s, _m, runner, sid = await _setup(tmp_path, settings, [text(leaked)])
+    events = await run(runner, sid, user("mostre"))
+    assert responses(events, A2UI_TOOL_NAME) == []

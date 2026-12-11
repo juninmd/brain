@@ -7,6 +7,7 @@ URLs vêm de dados de ferramentas (não confiáveis): a UI só abre http(s) e em
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from a2ui.core.basic_catalog import BasicCatalog
@@ -111,7 +112,77 @@ visual pronto (cores, espaçamento, responsivo no celular):
 - ListItem dentro de List para cada item (pod, PR, notícia, oferta), com status/tone,
   meta e url quando houver link. Prefira ListItem a montar Row+Text+Icon à mão.
 Não use Card em volta de ListItem nem de Metric: eles já são cards.
+
+Formato (siga à risca; os erros mais comuns são estes):
+- O argumento `a2ui_payload` é um array JSON (como string) com 2 mensagens, cada uma com
+  "version": "1.0": primeiro `createSurface` (com surfaceId e o catalogId abaixo), depois
+  `updateComponents` (surfaceId + lista plana `components`).
+- Cada componente tem "id" e "component". O primeiro é "root". Ids e surfaceId em
+  snake_case: letras, números e _ (nunca hífen, ponto ou espaço).
+- Filhos são referenciados por id (`children` em Column/Row/List, `child` em Card/Button,
+  `trailing` em ListItem). Valores vão literais (texto já formatado).
+- Exemplo válido completo:
+__EXAMPLE__
+- Se a ferramenta devolver erro, corrija só o que a mensagem aponta e tente uma vez; se
+  falhar de novo, responda em texto (markdown), sem chamar a ferramenta outra vez.
 """
+
+
+def _pod(n: int, name: str) -> dict[str, Any]:
+    return {
+        "id": f"pod_{n}",
+        "component": "ListItem",
+        "title": name,
+        "subtitle": "namespace megabrain",
+        "status": "Running",
+        "tone": "success",
+        "meta": "0 reinícios",
+        "icon": "deployed_code",
+    }
+
+
+EXAMPLE: list[dict[str, Any]] = [
+    {"version": "1.0", "createSurface": {"surfaceId": "pods_megabrain_1", "catalogId": CATALOG_ID}},
+    {
+        "version": "1.0",
+        "updateComponents": {
+            "surfaceId": "pods_megabrain_1",
+            "components": [
+                {"id": "root", "component": "Column", "children": ["head", "stats", "pods"]},
+                {
+                    "id": "head",
+                    "component": "Header",
+                    "title": "Pods do megabrain",
+                    "subtitle": "namespace megabrain",
+                    "icon": "dns",
+                },
+                {"id": "stats", "component": "Row", "children": ["m_ok", "m_bad"]},
+                {
+                    "id": "m_ok",
+                    "component": "Metric",
+                    "label": "Rodando",
+                    "value": "2",
+                    "tone": "success",
+                    "weight": 1,
+                },
+                {
+                    "id": "m_bad",
+                    "component": "Metric",
+                    "label": "Com problema",
+                    "value": "0",
+                    "tone": "neutral",
+                    "weight": 1,
+                },
+                {"id": "pods", "component": "List", "children": ["pod_1", "pod_2"]},
+                _pod(1, "megabrain-6d9f"),
+                {**_pod(2, "megabrain-oauth-7c1a"), "url": "https://github.com/"},
+            ],
+        },
+    },
+]
+INSTRUCTIONS = INSTRUCTIONS.replace(
+    "__EXAMPLE__", json.dumps(EXAMPLE, ensure_ascii=False, separators=(",", ":"))
+)
 
 
 def devops_catalog() -> Any:

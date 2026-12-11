@@ -15,7 +15,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.models.lite_llm import LiteLlm
 from google.adk.tools.function_tool import FunctionTool
 
-from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, make_a2ui_toolset
+from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a2ui_toolset
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
@@ -296,4 +296,5 @@ def build_app(
     plugins: list[Any] = [guardrails or make_guardrails(settings)]
     if memory is not None:
         plugins.append(memory)
+    plugins.append(A2uiRetryGuard())
     return App(name=APP_NAME, root_agent=root, plugins=plugins)
