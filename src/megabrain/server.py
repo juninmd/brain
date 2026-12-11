@@ -8,6 +8,7 @@ import logging
 from collections.abc import AsyncIterator
 from typing import Any
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from google.adk.apps import App
@@ -74,6 +75,45 @@ def _adk_server(api: FastAPI) -> Any | None:
             ):
                 return obj
     return None
+
+
+def _dir_writable(path: Any) -> bool:
+    """True se dá para criar/escrever/remover um arquivo sonda em `path`."""
+    try:
+        from pathlib import Path
+
+        p = Path(path)
+        p.mkdir(parents=True, exist_ok=True)
+        probe = p / ".health-probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+        return True
+    except OSError:
+        return False
+
+
+async def dependency_checks(settings: Settings) -> dict[str, str]:
+    """Status das dependências para `GET /health` (#5): storage local e LiteLLM.
+
+    Só status, nunca segredo: a chave do LiteLLM vai no header e jamais aparece
+    na resposta. Sem rede configurada, o LiteLLM é `unconfigured`, não erro de
+    sonda.
+    """
+    checks: dict[str, str] = {"storage": "ok" if _dir_writable(settings.audit_dir) else "error"}
+    key = settings.litellm_api_key.get_secret_value() if settings.litellm_api_key else ""
+    if not key:
+        checks["litellm"] = "unconfigured"
+        return checks
+    try:
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            resp = await client.get(
+                f"{settings.litellm_api_base}/models",
+                headers={"Authorization": f"Bearer {key}"},
+            )
+        checks["litellm"] = "ok" if resp.status_code < 500 else f"error:{resp.status_code}"
+    except httpx.HTTPError:
+        checks["litellm"] = "unreachable"
+    return checks
 
 
 def create_server(
@@ -146,6 +186,12 @@ def create_server(
     @api.get("/healthz", include_in_schema=False)
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @api.get("/health", include_in_schema=False)
+    async def health() -> dict[str, Any]:
+        checks = await dependency_checks(runtime.settings)
+        status = "ok" if all(v == "ok" for v in checks.values()) else "degraded"
+        return {"status": status, "checks": checks}
 
     guard = runtime.guardrails
     adk_server = _adk_server(api)

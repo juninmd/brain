@@ -30,6 +30,7 @@ dev = [
   "types-pyyaml",
   "pip-audit>=2.9",
   "respx>=0.22",
+  "pytest-cov>=7.1.0",
 ]
 
 [tool.uv]
