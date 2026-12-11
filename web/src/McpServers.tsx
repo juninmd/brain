@@ -11,10 +11,8 @@ import {
   Lock,
   Pencil,
   Plug,
-  Plus,
   ShieldAlert,
   ShieldCheck,
-  Store,
   Trash2,
   Users,
   X,
@@ -33,7 +31,6 @@ import {
   type ProbeResult,
   type ServerDraft,
 } from './mcpApi';
-import type {MegabrainUser} from './adk';
 import {Marketplace} from './Marketplace';
 
 const USER_CREDS_LABEL: Record<string, string> = {none: 'Não', token: 'Token pessoal', oauth: 'OAuth', both: 'Token ou OAuth'};
@@ -53,14 +50,20 @@ const host = (url: string) => {
   }
 };
 
-export function SettingsPage({
+/** Servidores MCP (instalados ou marketplace) da tela de Integrações. Só admin. */
+export function McpServers({
+  view,
+  onShowInstalled,
   onChanged,
   githubIcon: Github,
-  users = [],
+  addSignal,
 }: {
+  view: 'installed' | 'market';
+  onShowInstalled: () => void;
   onChanged: () => void;
   githubIcon: (p: {size?: number}) => React.ReactNode;
-  users?: MegabrainUser[];
+  /** Muda a cada clique em "Adicionar servidor" no cabeçalho da página. */
+  addSignal: number;
 }) {
   const [servers, setServers] = useState<McpServer[]>([]);
   const [secretsEnabled, setSecretsEnabled] = useState(false);
@@ -69,7 +72,6 @@ export function SettingsPage({
   const [editing, setEditing] = useState<{draft: ServerDraft; isNew: boolean; hasSecret: boolean} | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const [tab, setTab] = useState<'installed' | 'market'>('installed');
 
   const load = useCallback(() => {
     setLoading(true);
@@ -85,6 +87,10 @@ export function SettingsPage({
   useEffect(load, [load]);
 
   useEffect(() => {
+    if (addSignal > 0) setEditing({draft: emptyDraft(), isNew: true, hasSecret: false});
+  }, [addSignal]);
+
+  useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(t);
@@ -92,7 +98,7 @@ export function SettingsPage({
 
   const saved = (msg: string) => {
     setEditing(null);
-    setTab('installed');
+    onShowInstalled();
     setToast(msg);
     load();
     onChanged();
@@ -112,39 +118,18 @@ export function SettingsPage({
   const custom = servers.filter(s => s.source === 'ui');
 
   return (
-    <div className="settings">
-      <header className="settings-head">
-        <div>
-          <h1>Integrações MCP</h1>
-          <p className="muted">
-            Conecte novos servidores MCP ao megabrain. Cada um vira um especialista do agente na hora, sem redeploy.
-          </p>
-        </div>
-        <button className="btn primary" onClick={() => setEditing({draft: emptyDraft(), isNew: true, hasSecret: false})}>
-          <Plus size={16} /> Adicionar servidor
-        </button>
-      </header>
-
+    <>
       {error && (
         <div className="banner"><CircleAlert size={16} /> {error}</div>
       )}
-      {!secretsEnabled && !loading && (
+      {!secretsEnabled && !loading && view === 'installed' && (
         <div className="banner info">
           <KeyRound size={16} /> Para guardar tokens próprios, configure <code>MCP_SECRETS_KEY</code> no ExternalSecret. Sem ela,
           dá para cadastrar servidores sem auth ou com a identidade GitHub.
         </div>
       )}
 
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={tab === 'installed'} className={tab === 'installed' ? 'on' : ''} onClick={() => setTab('installed')}>
-          <Plug size={15} /> Instalados <span className="count">{servers.length}</span>
-        </button>
-        <button role="tab" aria-selected={tab === 'market'} className={tab === 'market' ? 'on' : ''} onClick={() => setTab('market')}>
-          <Store size={15} /> Marketplace
-        </button>
-      </div>
-
-      {tab === 'market' ? (
+      {view === 'market' ? (
         <Marketplace onInstall={draft => setEditing({draft, isNew: true, hasSecret: false})} />
       ) : (
       <>
@@ -190,28 +175,6 @@ export function SettingsPage({
         </div>
       </section>
 
-      <section>
-        <h2 className="section-title">
-          <Users size={16} /> Usuários <span className="count">{users.length}</span>
-        </h2>
-        <p className="muted small section-sub">
-          Só estes logins do GitHub entram. A lista vem de <code>MEGABRAIN_USERS</code> no GitOps e também precisa estar no oauth2-proxy
-          (<code>--github-user</code>). Cada um tem as próprias conversas e memória.
-        </p>
-        <ul className="user-list">
-          {users.map(u => (
-            <li key={u.login} className="glass">
-              <span className="avatar" aria-hidden>{u.name.slice(0, 1).toUpperCase()}</span>
-              <span className="user-text">
-                <strong>{u.name}</strong>
-                <span className="muted small">@{u.login}</span>
-              </span>
-              <span className={`role ${u.role}`}>{u.role === 'admin' ? 'admin' : 'membro'}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       </>
       )}
 
@@ -228,7 +191,7 @@ export function SettingsPage({
         document.body,
       )}
       {toast && createPortal(<div className="toast" role="status"><Check size={16} /> {toast}</div>, document.body)}
-    </div>
+    </>
   );
 }
 

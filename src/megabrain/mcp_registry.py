@@ -464,7 +464,7 @@ def _connect_tool(spec: ServerSpec, reason: str) -> BaseTool:
             "servidor": spec.name,
             "motivo": reason,
             "como_resolver": (
-                f"Abra Configurações > Minhas credenciais no megabrain e conecte {spec.name} "
+                f"Abra Integrações > Minhas contas no megabrain e conecte {spec.name} "
                 f"com {modes}. Depois é só perguntar de novo."
             ),
         }
