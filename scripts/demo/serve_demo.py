@@ -32,6 +32,7 @@ from megabrain.server import create_server
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
+DOCS_QUESTION = re.compile(r"\b(deploy|documenta\w*|gitops)\b", re.I)
 CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
 
 
@@ -208,8 +209,12 @@ def prs_ui(data: dict[str, Any]) -> str:
 def _last(req: LlmRequest) -> types.Part | None:
     for content in reversed(req.contents or []):
         for part in reversed(content.parts or []):
-            if part.text and "<MEMORIAS_DO_ANTONIO>" in part.text:
-                continue  # contexto de memória injetado pelo ADK, não é a última fala
+            if part.text and (
+                "<MEMORIAS_DO_ANTONIO>" in part.text or "<BASE_DE_CONHECIMENTO>" in part.text
+            ):
+                # contexto de memória/conhecimento injetado a cada chamada, não é a última fala
+                # (antes, um trecho da documentação com "como" virava a "pergunta")
+                continue
             if part.text or part.function_response or part.function_call:
                 return part
     return None
@@ -267,7 +272,9 @@ class DemoLlm(BaseLlm):
         last = _last(llm_request)
         docs = _knowledge_link(llm_request)
         text = (last.text or "") if last else ""
-        if docs and "como" in text.lower() and not (last and last.function_response):
+        # Só perguntas sobre deploy/documentação caem na resposta roteirizada da base de
+        # conhecimento ("como" sozinho pegava "Como está o cluster?").
+        if docs and DOCS_QUESTION.search(text) and not (last and last.function_response):
             title, url = docs
             yield _text(
                 "Pela documentação: o deploy é GitOps. O ArgoCD sincroniza os manifests do "

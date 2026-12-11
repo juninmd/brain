@@ -15,7 +15,8 @@ import {
 const when = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString('pt-BR', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
 
-export function CredentialsPage() {
+/** "Minhas contas" na tela de Integrações: credencial própria de cada usuário nos MCPs. */
+export function CredentialsPanel() {
   const [data, setData] = useState<MyCredentials | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -33,7 +34,7 @@ export function CredentialsPage() {
     if (outcome) {
       if (outcome.ok) setToast(`${outcome.server ?? 'Conta'} conectado. As próximas perguntas já usam a sua credencial.`);
       else setError(`Não deu para conectar: ${outcome.error}`);
-      history.replaceState(null, '', '/#credenciais');
+      history.replaceState(null, '', '/#integracoes/contas');
     }
   }, [load]);
 
@@ -47,16 +48,11 @@ export function CredentialsPage() {
   const connected = servers.filter(s => s.connected).length;
 
   return (
-    <div className="settings credentials">
-      <header className="settings-head">
-        <div>
-          <h1>Credenciais</h1>
-          <p className="muted">
-            Conecte a sua própria conta nos servidores que aceitam. As perguntas que você fizer passam a usar a sua credencial, com as
-            suas permissões, e não a do megabrain.
-          </p>
-        </div>
-      </header>
+    <div className="credentials">
+      <p className="muted section-sub">
+        Conecte a sua própria conta nos servidores que aceitam. As perguntas que você fizer passam a usar a sua credencial, com as suas
+        permissões, e não a do megabrain.
+      </p>
 
       <section className="memory-stats">
         <div className="stat glass">

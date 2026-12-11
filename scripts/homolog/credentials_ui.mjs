@@ -20,7 +20,7 @@ async function pageFor(login) {
     extraHTTPHeaders: {'X-Forwarded-Access-Token': `tok-${login}`},
   });
   const page = await ctx.newPage();
-  await page.goto(`${base}/#credenciais`);
+  await page.goto(`${base}/#integracoes/contas`);
   await page.getByRole('heading', {name: 'Credenciais'}).waitFor();
   return page;
 }

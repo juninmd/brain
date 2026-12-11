@@ -5,7 +5,6 @@ import {
   Boxes,
   Check,
   ChevronRight,
-  KeyRound,
   Cloud,
   Activity as ActivityIcon,
   GitBranch,
@@ -15,15 +14,16 @@ import {
   GitPullRequest,
   Newspaper,
   MessageSquare,
-  Plus,
+  Blocks,
+  History,
+  Menu,
+  SquarePen,
   Settings2,
   Brain,
   BookOpen,
   BookMarked,
   Radar,
   ShieldAlert,
-  ShieldCheck,
-  Sparkles,
   Square,
   TriangleAlert,
   Wrench,
@@ -47,9 +47,9 @@ import {
 import {applyEvent, closeTurns, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
-import {SettingsPage} from './Settings';
+import {IntegrationsPage} from './Integrations';
+import {ConfigPage} from './Config';
 import {MemoryPageView} from './Memory';
-import {CredentialsPage} from './Credentials';
 import {KnowledgePage} from './Knowledge';
 import {SkillsPage} from './Skills';
 
@@ -100,26 +100,40 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'knowledge' | 'credentials' | 'skills' | 'settings';
-const VIEW_OF_HASH: Record<string, View> = {
-  '#configuracoes': 'settings',
-  '#memoria': 'memory',
-  '#conhecimento': 'knowledge',
-  '#credenciais': 'credentials',
-  '#skills': 'skills',
+type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'skills' | 'settings';
+export type IntegrationsTab = 'servers' | 'accounts' | 'market';
+const ROUTES: Record<string, [View, IntegrationsTab?]> = {
+  '#configuracoes': ['settings'],
+  '#memoria': ['memory'],
+  '#conhecimento': ['knowledge'],
+  '#skills': ['skills'],
+  '#integracoes': ['integrations', 'servers'],
+  '#integracoes/contas': ['integrations', 'accounts'],
+  '#integracoes/marketplace': ['integrations', 'market'],
+  // Endereço antigo (e volta do OAuth de versões anteriores): agora é uma aba de Integrações.
+  '#credenciais': ['integrations', 'accounts'],
 };
 const HASH_OF_VIEW: Record<View, string> = {
   chat: '#',
   memory: '#memoria',
   knowledge: '#conhecimento',
-  credentials: '#credenciais',
+  integrations: '#integracoes',
   skills: '#skills',
   settings: '#configuracoes',
 };
+const HASH_OF_TAB: Record<IntegrationsTab, string> = {
+  servers: '#integracoes',
+  accounts: '#integracoes/contas',
+  market: '#integracoes/marketplace',
+};
+const RAIL_KEY = 'megabrain.rail';
 
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);
-  const [view, setView] = useState<View>(() => VIEW_OF_HASH[location.hash] ?? 'chat');
+  const [view, setView] = useState<View>(() => ROUTES[location.hash]?.[0] ?? 'chat');
+  const [intTab, setIntTab] = useState<IntegrationsTab>(() => ROUTES[location.hash]?.[1] ?? 'servers');
+  const [railOpen, setRailOpen] = useState(() => localStorage.getItem(RAIL_KEY) !== 'closed');
+  const [activityOpen, setActivityOpen] = useState(false);
   const [overviewTick, setOverviewTick] = useState(0);
   const [authError, setAuthError] = useState<string | null>(null);
   const [session, setSession] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
@@ -131,8 +145,8 @@ export default function App() {
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? 'owner';
   const isAdmin = overview?.user?.role === 'admin';
-  // Membro que abrir #configuracoes cai na conversa (o servidor também recusa a API).
-  const shown: View = (view === 'settings' || view === 'skills') && overview && !isAdmin ? 'chat' : view;
+  // Membro que abrir #skills cai na conversa (o servidor também recusa a API).
+  const shown: View = view === 'skills' && overview && !isAdmin ? 'chat' : view;
 
   const onAction = useCallback((a: ActionPayload) => {
     const text = `${ACTION_PREFIX} ${JSON.stringify({name: a.name, surfaceId: a.surfaceId, context: a.context})}`;
@@ -157,10 +171,32 @@ export default function App() {
     };
   }, [busy, overviewTick]);
 
+  // Links diretos e voltar/avançar do navegador (ex.: #integracoes/contas).
+  useEffect(() => {
+    const onHash = () => {
+      const r = ROUTES[location.hash];
+      setView(r?.[0] ?? 'chat');
+      if (r?.[1]) setIntTab(r[1]);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
   const go = (v: View) => {
     setView(v);
     history.replaceState(null, '', HASH_OF_VIEW[v]);
+    if (v === 'integrations') setIntTab('servers');
   };
+  const goTab = (t: IntegrationsTab) => {
+    setView('integrations');
+    setIntTab(t);
+    history.replaceState(null, '', HASH_OF_TAB[t]);
+  };
+  const toggleRail = () =>
+    setRailOpen(o => {
+      localStorage.setItem(RAIL_KEY, o ? 'closed' : 'open');
+      return !o;
+    });
 
   // Histórico da sessão salva, só na abertura da página (as superfícies A2UI são
   // reconstruídas a partir dos eventos).
@@ -257,189 +293,202 @@ export default function App() {
     setConversation(c => c + 1);
   };
 
-  return (
-    <div className="shell">
-      <div className="aurora" aria-hidden />
-      <Sidebar overview={overview} onNew={() => (newChat(), go('chat'))} view={shown} onView={go} isAdmin={isAdmin} />
-      {shown === 'settings' ? (
-        <main className="main settings-main">
-          <SettingsPage onChanged={() => setOverviewTick(t => t + 1)} githubIcon={Github} users={overview?.users ?? []} />
-        </main>
-      ) : shown === 'skills' ? (
-        <main className="main settings-main">
-          <SkillsPage onChanged={() => setOverviewTick(t => t + 1)} />
-        </main>
-      ) : shown === 'knowledge' ? (
-        <main className="main settings-main">
-          <KnowledgePage onChanged={() => setOverviewTick(t => t + 1)} canReindex={isAdmin} />
-        </main>
-      ) : shown === 'credentials' ? (
-        <main className="main settings-main">
-          <CredentialsPage />
-        </main>
-      ) : shown === 'memory' ? (
-        <main className="main settings-main">
-          <MemoryPageView onChanged={() => setOverviewTick(t => t + 1)} />
-        </main>
+  const changed = () => setOverviewTick(t => t + 1);
+  const empty = shown === 'chat' && turns.length === 0;
+  const composer = (
+    <form className="composer" onSubmit={submit}>
+      <textarea
+        value={draft}
+        onChange={e => setDraft(e.target.value)}
+        onKeyDown={onKey}
+        placeholder="Pergunte ao megabrain"
+        rows={1}
+        aria-label="Mensagem para o megabrain"
+      />
+      {busy ? (
+        <button type="button" className="send stop" onClick={() => abortRef.current?.abort()} aria-label="Parar">
+          <Square size={16} />
+        </button>
       ) : (
-      <main className="main">
+        <button type="submit" className="send" disabled={!draft.trim()} aria-label="Enviar">
+          <ArrowUp size={20} />
+        </button>
+      )}
+    </form>
+  );
+
+  return (
+    <div className={`shell ${railOpen ? '' : 'rail-closed'}`}>
+      <Sidebar
+        overview={overview}
+        open={railOpen}
+        onToggle={toggleRail}
+        onNew={() => (newChat(), go('chat'))}
+        view={shown}
+        onView={go}
+        isAdmin={isAdmin}
+      />
+      <main className={`main ${empty ? 'empty' : ''}`}>
         <header className="topbar">
-          <div className={`orb small ${busy ? 'thinking' : ''}`} aria-hidden />
-          <div className="topbar-title">
-            <strong>megabrain</strong>
-            <span>{busy ? 'pensando…' : overview?.killed ? 'parado (kill switch)' : 'pronto'}</span>
-          </div>
+          <button className="wordmark" onClick={() => (newChat(), go('chat'))} title="Nova conversa">
+            megabrain
+          </button>
+          <span className="model-chip" title="Modelo via LiteLLM">
+            {overview?.model ?? '—'} <span className={`status-dot ${busy ? 'busy' : overview?.killed ? 'killed' : ''}`} />
+          </span>
           <div className="topbar-spacer" />
-          <span className="pill"><Sparkles size={13} /> A2UI 1.0</span>
-          <span className="pill"><Cpu size={13} /> {overview?.model ?? '—'}</span>
+          <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => setActivityOpen(o => !o)} aria-label="Atividade auditada" title="Atividade auditada">
+            <History size={20} />
+          </button>
+          <span className="me" title={overview?.login ?? ''}>{(overview?.user?.name ?? overview?.login ?? '?').slice(0, 1).toUpperCase()}</span>
         </header>
 
         {authError && (
           <div className="banner"><TriangleAlert size={16} /> {authError} Recarregue a página para entrar de novo.</div>
         )}
 
-        <div className="thread" ref={listRef}>
-          {turns.length === 0 ? (
-            <Welcome login={overview?.user?.name ?? overview?.login} integrations={overview?.integrations ?? []} onPick={t => void send(userText(t), t)} />
-          ) : (
-            turns.map(t =>
-              t.role === 'user' ? (
-                <UserBubble key={t.id} turn={t} />
-              ) : (
-                <AgentTurn key={t.id} items={t.items} done={t.done} processor={processor} onAnswer={answer} busy={busy} />
-              ),
-            )
-          )}
-        </div>
-
-        <form className="composer" onSubmit={submit}>
-          <textarea
-            value={draft}
-            onChange={e => setDraft(e.target.value)}
-            onKeyDown={onKey}
-            placeholder="Pergunte sobre o cluster, PRs, notícias, ofertas…"
-            rows={1}
-            aria-label="Mensagem para o megabrain"
+        {shown === 'integrations' ? (
+          <div className="page">
+            <IntegrationsPage
+              tab={!isAdmin && intTab === 'market' ? 'servers' : intTab}
+              onTab={goTab}
+              isAdmin={isAdmin}
+              integrations={overview?.integrations ?? []}
+              githubIcon={Github}
+              kindIcon={kindIcon}
+              onChanged={changed}
+            />
+          </div>
+        ) : shown === 'settings' ? (
+          <div className="page">
+            <ConfigPage overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} />
+          </div>
+        ) : shown === 'skills' ? (
+          <div className="page">
+            <SkillsPage onChanged={changed} />
+          </div>
+        ) : shown === 'knowledge' ? (
+          <div className="page">
+            <KnowledgePage onChanged={changed} canReindex={isAdmin} />
+          </div>
+        ) : shown === 'memory' ? (
+          <div className="page">
+            <MemoryPageView onChanged={changed} />
+          </div>
+        ) : empty ? (
+          <Welcome
+            login={overview?.user?.name ?? overview?.login}
+            integrations={overview?.integrations ?? []}
+            onPick={t => void send(userText(t), t)}
+            composer={composer}
           />
-          {busy ? (
-            <button type="button" className="send stop" onClick={() => abortRef.current?.abort()} aria-label="Parar">
-              <Square size={16} />
-            </button>
-          ) : (
-            <button type="submit" className="send" disabled={!draft.trim()} aria-label="Enviar">
-              <ArrowUp size={18} />
-            </button>
-          )}
-        </form>
-        <p className="fineprint">Somente leitura por padrão · escritas pedem sua aprovação · tudo auditado</p>
+        ) : (
+          <>
+            <div className="thread" ref={listRef}>
+              {turns.map(t =>
+                t.role === 'user' ? (
+                  <UserBubble key={t.id} turn={t} />
+                ) : (
+                  <AgentTurn key={t.id} items={t.items} done={t.done} processor={processor} onAnswer={answer} busy={busy} />
+                ),
+              )}
+            </div>
+            <div className="dock">
+              {composer}
+              <p className="fineprint">Somente leitura por padrão · escritas pedem sua aprovação · tudo auditado</p>
+            </div>
+          </>
+        )}
       </main>
-      )}
-      <Activity overview={overview} />
+      {activityOpen && <Activity overview={overview} onClose={() => setActivityOpen(false)} />}
     </div>
   );
 }
 
 function Sidebar({
   overview,
+  open,
+  onToggle,
   onNew,
   view,
   onView,
   isAdmin,
 }: {
   overview: Overview | null;
+  open: boolean;
+  onToggle: () => void;
   onNew: () => void;
   view: View;
   onView: (v: View) => void;
   isAdmin: boolean;
 }) {
-  const pct = overview ? Math.min(100, (overview.budget.used / Math.max(1, overview.budget.cap)) * 100) : 0;
+  const item = (v: View, Icon: typeof Brain, label: string, badge?: number) => (
+    <button className={view === v ? 'on' : ''} onClick={() => onView(v)} title={open ? undefined : label} aria-current={view === v ? 'page' : undefined}>
+      <Icon size={20} />
+      <span className="label">{label}</span>
+      {badge !== undefined && badge > 0 && <span className="nav-badge">{badge}</span>}
+    </button>
+  );
   return (
-    <aside className="sidebar glass">
-      <div className="brand">
-        <div className="orb" aria-hidden />
-        <div>
-          <div className="brand-name">megabrain</div>
-          <div className="brand-sub">ADK · LiteLLM · MCP</div>
-        </div>
-      </div>
-      <button className="new-chat" onClick={onNew}><Plus size={16} /> Nova conversa</button>
-      <nav className="nav">
-        <button className={view === 'chat' ? 'on' : ''} onClick={() => onView('chat')}><MessageSquare size={16} /> Conversa</button>
-        <button className={view === 'memory' ? 'on' : ''} onClick={() => onView('memory')}><Brain size={16} /> Memória</button>
-        <button className={view === 'knowledge' ? 'on' : ''} onClick={() => onView('knowledge')}><BookOpen size={16} /> Conhecimento</button>
-        <button className={view === 'credentials' ? 'on' : ''} onClick={() => onView('credentials')}><KeyRound size={16} /> Credenciais</button>
-        {isAdmin && (
-          <>
-            <button className={view === 'skills' ? 'on' : ''} onClick={() => onView('skills')}><BookMarked size={16} /> Skills</button>
-            <button className={view === 'settings' ? 'on' : ''} onClick={() => onView('settings')}><Settings2 size={16} /> Configurações</button>
-          </>
-        )}
+    <aside className={`rail ${open ? 'open' : ''}`}>
+      <button className="rail-toggle" onClick={onToggle} aria-label={open ? 'Recolher menu' : 'Abrir menu'} aria-expanded={open}>
+        <Menu size={20} />
+      </button>
+      <button className="new-chat" onClick={onNew} title={open ? undefined : 'Nova conversa'}>
+        <SquarePen size={18} />
+        <span className="label">Nova conversa</span>
+      </button>
+      <nav className="nav" aria-label="Navegação">
+        {item('chat', MessageSquare, 'Conversa')}
+        {item('memory', Brain, 'Memória')}
+        {item('knowledge', BookOpen, 'Conhecimento')}
+        {item('integrations', Blocks, 'Integrações', overview?.integrations.length)}
+        {isAdmin && item('skills', BookMarked, 'Skills')}
       </nav>
-
-      <section>
-        <h3>Integrações MCP</h3>
-        <ul className="integrations">
-          {(overview?.integrations ?? []).map(i => {
-            const Icon = kindIcon(i.kind, i.name);
-            return (
-              <li key={i.name} title={i.description}>
-                <span className={`int-icon ${i.kind}`}><Icon size={16} /></span>
-                <span className="int-text">
-                  <span className="int-name">{i.name.replace(/_/g, '-')}</span>
-                  <span className="int-desc">{i.description}</span>
-                </span>
-                <span className={`mode ${i.mode}`} title={i.mode === 'read_only' ? 'Somente leitura' : 'Escritas pedem aprovação'}>
-                  {i.mode === 'read_only' ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
-                </span>
-              </li>
-            );
-          })}
-          {overview && overview.integrations.length === 0 && <li className="muted">Nenhuma integração habilitada.</li>}
-        </ul>
-      </section>
-
-      <section className="stats">
-        <h3>Hoje</h3>
-        <div className="meter-row">
-          <span>Chamadas ao modelo</span>
-          <span className="mono">{overview?.budget.used ?? 0} / {overview?.budget.cap ?? '—'}</span>
-        </div>
-        <div className="meter"><div style={{width: `${pct}%`}} /></div>
-        <div className={`kill ${overview?.killed ? 'on' : ''}`}>
-          {overview?.killed ? <CircleStop size={14} /> : <Zap size={14} />}
-          {overview?.killed ? 'Kill switch ativo' : 'Operando normalmente'}
-        </div>
-      </section>
-
+      <div className="rail-spacer" />
+      <nav className="nav" aria-label="Sistema">
+        {item('settings', Settings2, 'Configurações')}
+      </nav>
       <footer className="who">
-        <Github size={14} /> {overview?.login ?? '…'}
-        {overview?.user && <span className={`role ${overview.user.role}`}>{overview.user.role === 'admin' ? 'admin' : 'membro'}</span>}
-        <span className="muted">· v{overview?.version ?? '?'}</span>
+        <Github size={16} />
+        <span className="label">
+          {overview?.login ?? '…'}
+          {overview?.user && <span className={`role ${overview.user.role}`}>{overview.user.role === 'admin' ? 'admin' : 'membro'}</span>}
+        </span>
       </footer>
     </aside>
   );
 }
 
-function Welcome({login, integrations, onPick}: {login?: string | null; integrations: Integration[]; onPick: (t: string) => void}) {
+function Welcome({
+  login,
+  integrations,
+  onPick,
+  composer,
+}: {
+  login?: string | null;
+  integrations: Integration[];
+  onPick: (t: string) => void;
+  composer: React.ReactNode;
+}) {
   return (
     <div className="welcome">
-      <div className="orb hero" aria-hidden />
       <h1>
-        {greeting()}, <span className="grad">{login ?? 'Antonio'}</span>
+        <span className="grad">Olá, {login ?? 'Antonio'}</span>
+        <span className="welcome-sub">{greeting()}. Por onde começamos?</span>
       </h1>
-      <p>
-        Sou o seu agente central. Converso com {integrations.length || 'as suas'} integrações via MCP e respondo com interfaces de verdade,
-        geradas na hora com A2UI.
-      </p>
+      {composer}
       <div className="suggestions">
         {SUGGESTIONS.map(s => (
-          <button key={s.title} className="suggestion glass" onClick={() => onPick(s.text)}>
-            <s.icon size={18} />
-            <strong>{s.title}</strong>
-            <span>{s.text}</span>
+          <button key={s.title} className="suggestion" onClick={() => onPick(s.text)} title={s.text}>
+            <s.icon size={16} />
+            {s.title}
           </button>
         ))}
       </div>
+      <p className="fineprint">
+        {integrations.length || 'As'} integrações via MCP · respostas com interfaces A2UI · somente leitura por padrão
+      </p>
     </div>
   );
 }
@@ -565,11 +614,31 @@ const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada'
 const CONFIG_ACTION: Record<string, string> = {create: 'conectou', update: 'alterou', delete: 'removeu', test: 'testou'};
 const SKILL_ACTION: Record<string, string> = {create: 'criou', update: 'editou', delete: 'removeu', enable: 'ligou', disable: 'desligou'};
 
-function Activity({overview}: {overview: Overview | null}) {
-  const events = useMemo(() => (overview?.audit ?? []).slice(0, 28), [overview]);
+function Activity({overview, onClose}: {overview: Overview | null; onClose: () => void}) {
+  const events = useMemo(() => (overview?.audit ?? []).slice(0, 40), [overview]);
+  const pct = overview ? Math.min(100, (overview.budget.used / Math.max(1, overview.budget.cap)) * 100) : 0;
+  useEffect(() => {
+    const onEsc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
   return (
-    <aside className="activity glass">
-      <h3>Atividade auditada</h3>
+    <aside className="activity" aria-label="Atividade auditada">
+      <header className="activity-head">
+        <h3>Atividade</h3>
+        <button className="top-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+      </header>
+      <div className="usage">
+        <div className="meter-row">
+          <span>Chamadas ao modelo hoje</span>
+          <span className="mono">{overview?.budget.used ?? 0} / {overview?.budget.cap ?? '—'}</span>
+        </div>
+        <div className="meter"><div style={{width: `${pct}%`}} /></div>
+        <div className={`kill ${overview?.killed ? 'on' : ''}`}>
+          {overview?.killed ? <CircleStop size={14} /> : <Zap size={14} />}
+          {overview?.killed ? 'Kill switch ativo' : 'Operando normalmente'}
+        </div>
+      </div>
       <p className="muted small">Log com cadeia de hash (SHA-256). Mensagens ficam só como hash.</p>
       <ol className="feed">
         {events.map((e: AuditEvent, idx) => (

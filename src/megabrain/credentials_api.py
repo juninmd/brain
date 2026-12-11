@@ -30,7 +30,7 @@ def _back(ok: bool, detail: str) -> RedirectResponse:
         if ok
         else f"credencial=erro&erro={quote(detail[:120])}"
     )
-    return RedirectResponse(f"/?{query}#credenciais", status_code=303)
+    return RedirectResponse(f"/?{query}#integracoes/contas", status_code=303)
 
 
 def make_credentials_router(

@@ -21,11 +21,12 @@ autenticado com **GitHub**, e com o próprio **cluster K3s** em modo somente lei
 
 | | |
 |---|---|
-| ![Início](docs/img/ui-inicio.png) **Início**: sugestões, integrações MCP, orçamento do dia e auditoria ao vivo. | ![PRs](docs/img/ui-prs.png) **PRs esperando por você**: o agente responde com uma superfície A2UI interativa. |
+| ![Início](docs/img/ui-inicio.png) **Início**: saudação, composer em pílula e atalhos; menu lateral recolhível. | ![PRs](docs/img/ui-prs.png) **PRs esperando por você**: o agente responde com uma superfície A2UI interativa. |
 | ![Aprovação](docs/img/ui-aprovacao.png) **Aprovação humana**: ação de escrita pausa até você aprovar ou negar. | ![Memória](docs/img/ui-memoria.png) **Memória**: fatos e conversas lembradas, busca por significado. |
 | ![Conhecimento](docs/img/ui-conhecimento.png) **Conhecimento**: docs dos repositórios indexadas no pgvector. | ![Resposta com fonte](docs/img/ui-conhecimento-chat.png) **RAG na conversa**: a resposta cita o arquivo e a seção de origem. |
 | ![Skills](docs/img/ui-skills.png) **Skills**: receitas em SKILL.md que o agente carrega sob demanda. | ![Editor de skill](docs/img/ui-skills-editor.png) **Nova skill**: escreva o SKILL.md e o agente usa na próxima mensagem. |
-| ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: conecte MCPs novos sem redeploy. | ![Usuários](docs/img/ui-usuarios.png) **Usuários**: allowlist do GitOps (hoje só `juninmd`, admin). |
+| ![Integrações](docs/img/ui-integracoes.png) **Integrações**: tela única para servidores MCP, as suas contas e o marketplace. | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: modelo, uso do dia e usuários (allowlist do GitOps, hoje só `juninmd`). |
+| ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | |
 
 ## UI web com A2UI
 
@@ -49,15 +50,17 @@ cd web && npm run dev                  # dev com hot reload (proxy para :8080)
 
 ![Aprovação humana de uma ação de escrita](docs/img/ui-aprovacao.png)
 
-### Tela de configurações: novos MCPs sem redeploy
+### Tela de integrações: novos MCPs sem redeploy
 
-Em **Configurações** dá para conectar um servidor MCP novo (Streamable HTTP), testar a conexão
+Tudo o que é integração fica numa tela só, **Integrações**, com três abas: *Servidores*
+(ativos e instalados), *Minhas contas* (credencial de cada usuário) e *Marketplace*. Em
+*Servidores* dá para conectar um servidor MCP novo (Streamable HTTP), testar a conexão
 (lista as ferramentas e mostra quais o modelo vai ver) e salvar. O agente é remontado na hora:
 o próximo pedido já tem o especialista novo, sem reiniciar o pod.
 
 ![Testando a conexão com um MCP novo](docs/img/ui-config-teste.png)
 
-**Marketplace.** A aba "Marketplace" das configurações sugere servidores para instalar:
+**Marketplace.** A aba "Marketplace" de Integrações sugere servidores para instalar:
 - *Recomendados*: curados em [`config/mcp_catalog.yaml`](config/mcp_catalog.yaml) (revisados em PR),
   incluindo os que precisam de deploy no cluster (Grafana, ArgoCD, SearXNG) e os `/mcp` que faltam
   nos seus projetos;
@@ -264,7 +267,8 @@ leitura, ligando pela credencial. Ver [docs/devops-mcp.md](docs/devops-mcp.md).
 login pode usar a própria conta, com token pessoal (cifrado) ou OAuth do MCP
 (registro dinâmico + PKCE, renovação automática). O agente passa a responder com as
 permissões de quem pergunta. O token do servidor vira um fallback opcional, decidido
-pelo admin. Ver [docs/user-credentials.md](docs/user-credentials.md).
+pelo admin. Cada um conecta a sua conta em **Integrações > Minhas contas**. Ver
+[docs/user-credentials.md](docs/user-credentials.md).
 
 | | |
 |---|---|

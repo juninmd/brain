@@ -8,7 +8,7 @@ Dois jeitos, escolhidos por servidor:
 
 | Modo | Como o usuário conecta | Onde fica |
 |---|---|---|
-| `token` | cola um token pessoal (PAT, API key) em **Credenciais** | cifrado com `MCP_SECRETS_KEY` (Fernet) em `USER_CREDENTIALS_FILE` |
+| `token` | cola um token pessoal (PAT, API key) em **Integrações > Minhas contas** | cifrado com `MCP_SECRETS_KEY` (Fernet) em `USER_CREDENTIALS_FILE` |
 | `oauth` | clica em **Conectar com OAuth** e entra no provedor | access + refresh token cifrados no mesmo arquivo, renovados sozinhos |
 
 O token nunca volta ao navegador. A tela mostra só o tipo, os 4 últimos caracteres e a data.
@@ -31,7 +31,7 @@ gitlab:
       scopes: [repo, read:org]
 ```
 
-Servidores adicionados pela tela de Configurações têm o mesmo controle em
+Servidores adicionados pela tela de Integrações têm o mesmo controle em
 **Credencial de cada usuário** (Não / Token pessoal / OAuth / Token ou OAuth).
 
 ### Fallback do servidor

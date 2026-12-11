@@ -51,6 +51,8 @@ export type Overview = {
   integrations: Integration[];
   budget: {used: number; cap: number};
   killed: boolean;
+  /** null quando a memória de longo prazo está desligada. */
+  memory?: {backend: string; embeddings: string | null} | null;
   audit: AuditEvent[];
 };
 
