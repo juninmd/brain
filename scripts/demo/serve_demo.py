@@ -24,6 +24,7 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import SecretStr
 
+from megabrain.a2ui_catalog import CATALOG_ID
 from megabrain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
 from megabrain.config import Settings
 from megabrain.github_auth import GitHubTokenVerifier
@@ -33,7 +34,7 @@ from megabrain.server import create_server
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
 DOCS_QUESTION = re.compile(r"\b(deploy|documenta\w*|gitops)\b", re.I)
-CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
+CATALOG = CATALOG_ID
 
 
 class AnyVerifier(GitHubTokenVerifier):
@@ -75,56 +76,55 @@ def cluster_ui(data: dict[str, Any]) -> str:
     pods = data["pods"]
     bad = [p for p in pods if p["status"] != "Running"]
     comps: list[dict[str, Any]] = [
-        {"id": "root", "component": "Column", "children": ["head", "stats", "div", "list"]},
+        {"id": "root", "component": "Column", "children": ["head", "stats", "cpu", "list"]},
         {
             "id": "head",
-            "component": "Row",
-            "justify": "spaceBetween",
-            "align": "center",
-            "children": ["title", "refresh"],
+            "component": "Header",
+            "title": "Cluster K3s · k3s-main",
+            "subtitle": f"{len(pods)} pods · {len(bad)} com problema",
+            "icon": "dns",
         },
-        {"id": "title", "component": "Text", "text": "### Cluster K3s · k3s-main"},
+        {"id": "stats", "component": "Row", "children": ["s1", "s2", "s3"]},
         {
-            "id": "refresh",
-            "component": "Button",
-            "variant": "borderless",
-            "child": "refresh_l",
-            "action": {"event": {"name": "refresh_cluster", "context": {}}},
+            "id": "cpu",
+            "component": "Progress",
+            "label": "Memória do nó",
+            "value": round(data["node"]["memory"] * 100),
+            "tone": "warning" if data["node"]["memory"] > 0.7 else "success",
         },
-        {
-            "id": "refresh_l",
-            "component": "Row",
-            "align": "center",
-            "children": ["refresh_i", "refresh_t"],
-        },
-        {"id": "refresh_i", "component": "Icon", "name": "refresh"},
-        {"id": "refresh_t", "component": "Text", "text": "Atualizar"},
-        {
-            "id": "stats",
-            "component": "Row",
-            "justify": "spaceBetween",
-            "children": ["s1", "s2", "s3"],
-        },
-        {"id": "div", "component": "Divider"},
-        {"id": "list", "component": "Column", "children": [f"pod{i}" for i in range(len(pods))]},
+        {"id": "list", "component": "List", "children": [f"pod{i}" for i in range(len(pods))]},
     ]
     stats = [
-        ("s1", "CPU", f"{data['node']['cpu']:.0%}"),
-        ("s2", "Memória", f"{data['node']['memory']:.0%}"),
-        ("s3", "Pods com problema", str(len(bad))),
+        ("s1", "CPU", f"{data['node']['cpu']:.0%}", "info", "speed"),
+        ("s2", "Memória", f"{data['node']['memory']:.0%}", "neutral", "memory"),
+        ("s3", "Com problema", str(len(bad)), "danger" if bad else "success", "warning"),
     ]
-    for sid, label, value in stats:
-        comps += [
-            {"id": sid, "component": "Card", "weight": 1, "child": f"{sid}c"},
-            {"id": f"{sid}c", "component": "Column", "children": [f"{sid}v", f"{sid}l"]},
-            {"id": f"{sid}v", "component": "Text", "text": f"## {value}"},
-            {"id": f"{sid}l", "component": "Text", "variant": "caption", "text": label},
-        ]
+    for sid, label, value, tone, icon in stats:
+        comps.append(
+            {
+                "id": sid,
+                "component": "Metric",
+                "label": label,
+                "value": value,
+                "tone": tone,
+                "icon": icon,
+                "weight": 1,
+            }
+        )
     for i, p in enumerate(pods):
         ok = p["status"] == "Running"
-        kids = [f"pod{i}i", f"pod{i}t", f"pod{i}s"]
+        item: dict[str, Any] = {
+            "id": f"pod{i}",
+            "component": "ListItem",
+            "title": p["name"],
+            "subtitle": f"namespace {p['ns']}",
+            "status": p["status"],
+            "tone": "success" if ok else "danger",
+            "meta": f"{p['restarts']} reinícios",
+            "icon": "deployed_code" if ok else "error",
+        }
         if not ok:
-            kids.append(f"pod{i}b")
+            item["trailing"] = f"pod{i}b"
             comps += [
                 {
                     "id": f"pod{i}b",
@@ -140,22 +140,7 @@ def cluster_ui(data: dict[str, Any]) -> str:
                 },
                 {"id": f"pod{i}bl", "component": "Text", "text": "Reiniciar"},
             ]
-        comps += [
-            {"id": f"pod{i}", "component": "Row", "align": "center", "children": kids},
-            {"id": f"pod{i}i", "component": "Icon", "name": "check" if ok else "warning"},
-            {
-                "id": f"pod{i}t",
-                "component": "Text",
-                "weight": 1,
-                "text": f"**{p['name']}**  \n{p['ns']}",
-            },
-            {
-                "id": f"pod{i}s",
-                "component": "Text",
-                "variant": "caption",
-                "text": f"{p['status']} · {p['restarts']} reinícios",
-            },
-        ]
+        comps.append(item)
     return _ui("cluster-saude-1", comps, {})
 
 
@@ -163,7 +148,13 @@ def prs_ui(data: dict[str, Any]) -> str:
     prs = data["prs"]
     comps: list[dict[str, Any]] = [
         {"id": "root", "component": "Column", "children": ["title", "list"]},
-        {"id": "title", "component": "Text", "text": f"### {len(prs)} PRs esperando por você"},
+        {
+            "id": "title",
+            "component": "Header",
+            "title": f"{len(prs)} PRs esperando por você",
+            "subtitle": "ordenados por atualização",
+            "icon": "merge",
+        },
         {
             "id": "list",
             "component": "List",
@@ -172,37 +163,19 @@ def prs_ui(data: dict[str, Any]) -> str:
         },
     ]
     for i, pr in enumerate(prs):
-        icon = "check" if pr["checks"] == "success" else "event"
-        comps += [
-            {"id": f"pr{i}", "component": "Card", "child": f"pr{i}r"},
+        ok = pr["checks"] == "success"
+        comps.append(
             {
-                "id": f"pr{i}r",
-                "component": "Row",
-                "align": "center",
-                "children": [f"pr{i}i", f"pr{i}t", f"pr{i}b"],
-            },
-            {"id": f"pr{i}i", "component": "Icon", "name": icon},
-            {
-                "id": f"pr{i}t",
-                "component": "Text",
-                "weight": 1,
-                "text": (
-                    f"**{pr['repo']}#{pr['number']}** — {pr['title']}  \nchecks: {pr['checks']}"
-                ),
-            },
-            {
-                "id": f"pr{i}b",
-                "component": "Button",
-                "child": f"pr{i}bl",
-                "action": {
-                    "event": {
-                        "name": "open_pr",
-                        "context": {"repo": pr["repo"], "number": pr["number"]},
-                    }
-                },
-            },
-            {"id": f"pr{i}bl", "component": "Text", "text": "Abrir"},
-        ]
+                "id": f"pr{i}",
+                "component": "ListItem",
+                "title": pr["title"],
+                "subtitle": f"{pr['repo']}#{pr['number']}",
+                "status": "checks ok" if ok else f"checks {pr['checks']}",
+                "tone": "success" if ok else "warning",
+                "icon": "merge" if ok else "pending",
+                "url": f"https://github.com/example/{pr['repo']}/pull/{pr['number']}",
+            }
+        )
     return _ui("prs-abertos-1", comps, {})
 
 

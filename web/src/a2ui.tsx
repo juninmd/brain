@@ -4,6 +4,7 @@ import {A2uiSurface, MarkdownContext, type ReactCatalogComponent} from '@a2ui/re
 import {injectStyles} from '@a2ui/react/styles';
 import {MessageProcessor, type ActionPayload, type SurfaceModel} from '@a2ui/web_core';
 import {basicCatalog} from '@a2ui/web_core/catalogs/basic/v1';
+import {devopsCatalog} from './a2uiCatalog';
 import {renderMarkdown} from '@a2ui/markdown-it';
 
 injectStyles();
@@ -52,7 +53,7 @@ export function deliver(processor: Processor, messages: unknown[]): string | nul
 }
 
 export function useProcessor(onAction: (a: ActionPayload) => void, resetKey: string): Processor {
-  return useMemo(() => new MessageProcessor<ReactCatalogComponent>([basicCatalog], onAction), [resetKey]);
+  return useMemo(() => new MessageProcessor<ReactCatalogComponent>([devopsCatalog, basicCatalog], onAction), [resetKey]);
 }
 
 function useSurfaces(processor: Processor): ReadonlyMap<string, SurfaceModel<ReactCatalogComponent>> {
@@ -77,9 +78,6 @@ export function SurfaceBlock({processor, ids}: {processor: Processor; ids: strin
     <MarkdownContext.Provider value={renderMarkdown}>
       {live.map(s => (
         <div className="surface" key={s.id} data-surface={s.id}>
-          <div className="surface-tag">
-            <span className="dot" /> A2UI · {s.id}
-          </div>
           <div className="surface-body a2ui-dark">
             <A2uiSurface surface={s} />
           </div>

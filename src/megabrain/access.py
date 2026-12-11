@@ -24,7 +24,7 @@ from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from megabrain.github_auth import GitHubTokenVerifier
+from megabrain.github_auth import SESSION_IDENTITY, GitHubTokenVerifier
 from megabrain.users import User, UserDirectory
 
 _USER_PATH = re.compile(r"^/apps/[^/]+/users/(?P<user>[^/]+)(?:/|$)")
@@ -119,7 +119,8 @@ class AccessMiddleware:
             await self.app(scope, receive, send)
             return
 
-        login = await self.verifier.login_for(extract_token(Headers(scope=scope)))
+        token = extract_token(Headers(scope=scope))
+        login = await self.verifier.login_for(token)
         user = self.directory.get(login) if login else None
         if user is None:
             challenge = {"WWW-Authenticate": 'Bearer realm="megabrain"'}
@@ -132,6 +133,11 @@ class AccessMiddleware:
         if not path_user_ok(path, user.login):
             await _deny(403, "sessões de outro usuário não são acessíveis")(scope, receive, send)
             return
+
+        if self.verifier.is_identity_token(token):
+            # Token do login web, só com escopos de identidade: os MCPs dos projetos
+            # (auth github_identity) podem usá-lo em nome desta pessoa. Só em memória.
+            SESSION_IDENTITY.remember(user.login, token)
 
         state = scope.setdefault("state", {})
         state["github_login"] = user.login

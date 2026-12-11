@@ -11,11 +11,11 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 
+from megabrain.a2ui_catalog import CATALOG_ID as CATALOG
 from megabrain.a2ui_support import A2UI_TOOL_NAME, A2UI_VALIDATED_JSON_KEY, STATE_KEY
 from megabrain.config import Settings
 from tests.test_agent_flow import _setup, call, declared, run, text, user
 
-CATALOG = "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json"
 PAYLOAD = [
     {"version": "1.0", "createSurface": {"surfaceId": "prs-1", "catalogId": CATALOG}},
     {
@@ -107,3 +107,46 @@ async def test_invalid_a2ui_is_reported_to_model(tmp_path: Path, settings: Setti
     events = await run(runner, sid, user("x"))
     (resp,) = responses(events, A2UI_TOOL_NAME)
     assert "error" in resp and A2UI_VALIDATED_JSON_KEY not in resp
+
+
+def test_devops_catalog_validates_custom_components() -> None:
+    import pytest
+    from a2ui.core import A2uiValidationError
+    from a2ui.utils import validate_payload
+
+    from megabrain.a2ui_support import a2ui_processor
+
+    def msgs(tone: str) -> list[dict[str, Any]]:
+        comps = [
+            {"id": "root", "component": "Column", "children": ["h", "row", "p", "list"]},
+            {"id": "h", "component": "Header", "title": "Cluster", "icon": "dns"},
+            {"id": "row", "component": "Row", "children": ["m1"]},
+            {"id": "m1", "component": "Metric", "label": "CPU", "value": "42%", "tone": tone},
+            {"id": "p", "component": "Progress", "label": "Memória", "value": 63},
+            {"id": "list", "component": "List", "children": ["i1"]},
+            {
+                "id": "i1",
+                "component": "ListItem",
+                "title": "megabrain",
+                "status": "Running",
+                "tone": "success",
+                "url": "https://example.com",
+                "trailing": "b",
+            },
+            {
+                "id": "b",
+                "component": "Button",
+                "child": "bt",
+                "action": {"event": {"name": "abrir", "context": {}}},
+            },
+            {"id": "bt", "component": "Text", "text": "Abrir"},
+        ]
+        return [
+            {"version": "1.0", "createSurface": {"surfaceId": "t", "catalogId": CATALOG}},
+            {"version": "1.0", "updateComponents": {"surfaceId": "t", "components": comps}},
+        ]
+
+    catalogs = a2ui_processor().active_catalogs
+    validate_payload(catalogs, msgs("success"))
+    with pytest.raises(A2uiValidationError):
+        validate_payload(catalogs, msgs("roxo"))

@@ -11,6 +11,7 @@ from megabrain.mcp_registry import (
     _auth_headers,
     build_toolset,
     load_registry,
+    uses_session_identity,
 )
 
 
@@ -64,6 +65,12 @@ async def run_checks(settings: Settings, *, skip_llm: bool = False) -> int:
         origin = " [banco]" if spec.source == "ui" else ""
         if not spec.enabled:
             print(f"[--] {spec.name}{origin}: desabilitado (falta token/variável)")
+            continue
+        if uses_session_identity(spec, settings):
+            print(
+                f"[--] {spec.name}{origin}: usa o token do login web de cada usuário "
+                "(só escopos de identidade); teste pela UI"
+            )
             continue
         if spec.user_creds is not None and spec.auth is not Auth.NONE:
             try:

@@ -32,6 +32,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | Memory | `memory.py` (`BaseMemoryService`), `memory_tools.py` (recall, `remember`, `forget`, plugin), `memory_api.py` |
 | RAG | `knowledge.py` (GitHub docs indexer, chunking, hybrid pgvector + FTS search), `knowledge_tools.py`, `knowledge_api.py` |
 | Skills | `skills.py` (ADK `SkillToolset`, GitOps `skills/` + UI-created in the `mb_skills` table), `skills_api.py` (`/api/skills`, admin only), `skills/` |
+| A2UI catalog | `a2ui_catalog.py` + `web/src/a2uiCatalog.tsx`: basic v1 + DevOps components (Header, Metric, StatusBadge, Progress, ListItem), same `CATALOG_ID`; links/images only http(s) |
 | A2A / A2UI / Telegram | `a2a_support.py` (`/a2a/megabrain`, off unless `A2A_ENABLED`), `a2ui_support.py` (web sessions only), `telegram.py` |
 | Tests | `tests/` (`conftest.py` isolates every path in `tmp_path`; `fixtures/fake_mcp_server.py` is a real stdio MCP server) |
 
@@ -40,6 +41,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 - **Writes need a human admin.** `confirm_writes` uses ADK tool confirmation. Never auto-approve in code or tests. Members, unknown identities and `a2a:` callers are blocked in `guardrails.before_tool_callback`.
 - **Secrets only from env.** No literal `Authorization` headers, no tokens over plain http outside `*.svc.cluster.local`. Stdio MCP children get only `env_passthrough` vars.
 - Project MCP servers get `MCP_GITHUB_IDENTITY_TOKEN` (no repo permissions), never `GITHUB_TOKEN`. Contract: `docs/mcp-auth.md`.
+  - Without that token, `github_identity` servers use the caller's own web-login token (`github_auth.SESSION_IDENTITY`), only when GitHub reports `X-OAuth-Scopes` within `read:user`/`user:email`/`read:org` (missing header = not identity). In memory only, never in the DB or the audit; keyed by login.
 - Cluster access is RBAC `view` + kubernetes-mcp-server `read_only`.
 - **Cloud MCPs** (`kind: cloud`, `docs/cloud-mcp.md`): official servers, read-only twice (server flag `READ_OPERATIONS_ONLY` / `--read-only` / Google annotations + read-only cloud identity). Stdio `env` is literal only (no `${VAR}`); credentials only via `env_passthrough`. GCP tokens (`cloud_auth.py`) go only to `https://*.googleapis.com`. Keep Azure `appservice` out (app settings leak secrets).
 - **API-key MCPs** (`docs/devops-mcp.md`): `auth: env_headers` keeps `${VAR}` templates in `secret_headers` and expands only in `build_toolset` (https/cluster only, all vars required). `read_only_tools` is an explicit allowlist for servers that don't annotate (argocd-mcp); never use it as "trust everything". Keep Azion build/secure/storage out.
