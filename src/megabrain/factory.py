@@ -216,6 +216,18 @@ def make_knowledge(settings: Settings) -> KnowledgeStore | None:
     )
 
 
+def clock_note(timezone: str) -> str:
+    """Data e hora de agora no prompt (a cada mensagem): nem todo modelo chama a tool."""
+    now = current_time(timezone)
+    if "error" in now:
+        return ""
+    return (
+        f"\nAgora: {now['data']}, {now['hora']} ({timezone}, UTC{now['utc_offset']}). "
+        "Para data/hora use exatamente este valor (ou `current_time` para outro fuso); "
+        "nunca chute.\n"
+    )
+
+
 def speaker_note(directory: UserDirectory, user_id: str) -> str:
     """Diz ao modelo quem está falando (o texto do usuário nunca define isso)."""
     user = directory.user_for(user_id)
@@ -274,8 +286,10 @@ def build_app(
     directory = UserDirectory.from_settings(settings)
     full = instruction + ROOT_A2UI_INSTRUCTION
 
+    tz = settings.megabrain_timezone
+
     def root_instruction(ctx: ReadonlyContext) -> str:
-        return full + speaker_note(directory, str(ctx.user_id))
+        return full + clock_note(tz) + speaker_note(directory, str(ctx.user_id))
 
     root = LlmAgent(
         name=APP_NAME,

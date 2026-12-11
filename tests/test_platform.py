@@ -105,6 +105,7 @@ def test_prompt_uses_owner_and_context(psettings: Settings) -> None:
     text = root.instruction(type("Ctx", (), {"user_id": "juninmd"})())  # type: ignore[operator,misc]
     assert "de ACME x." in text and "Use o repo (acme)/gitops." in text
     assert "Antonio" not in text.split("Quem fala agora")[0]
+    assert "\nAgora: " in text and "America/Sao_Paulo, UTC-03:00" in text
 
 
 def test_settings_store_survives_bad_rows(psettings: Settings) -> None:
