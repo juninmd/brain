@@ -19,6 +19,8 @@ const entry: CatalogEntry = {
   reason: '',
   installed: false,
   tags: [],
+  per_user: [],
+  offered: false,
 };
 
 describe('marketplace', () => {

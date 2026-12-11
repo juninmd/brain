@@ -130,7 +130,11 @@ export function McpServers({
       )}
 
       {view === 'market' ? (
-        <Marketplace onInstall={draft => setEditing({draft, isNew: true, hasSecret: false})} />
+        <Marketplace
+          isAdmin
+          onInstall={draft => setEditing({draft, isNew: true, hasSecret: false})}
+          onChanged={() => (load(), onChanged())}
+        />
       ) : (
       <>
       <section>

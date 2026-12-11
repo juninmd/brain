@@ -44,6 +44,28 @@ Para ligar um servidor **só** com credenciais pessoais (sem token do servidor),
 `ENABLE_<X>_MCP=true` (`ENABLE_DATADOG_MCP`, `ENABLE_GITLAB_MCP`,
 `ENABLE_ATLASSIAN_MCP`, `ENABLE_AZION_MCP`) e `fallback: false`.
 
+### Disponibilizar pelo Marketplace (só credencial pessoal)
+
+Os servidores do GitOps que aceitam credencial por usuário (Datadog, GitLab, Atlassian,
+Azion...) aparecem no Marketplace com o selo **conta de cada usuário**. Sem nenhuma variável
+de ambiente, o admin clica em **Disponibilizar**:
+
+- o servidor liga com a configuração revisada do `config/mcp_servers.yaml` (URL, cabeçalhos
+  read-only, allowlists), mas **sem credencial compartilhada**: `fallback` vira `false`;
+- cada usuário (membros inclusive) conecta a própria conta direto no card do Marketplace ou
+  em **Minhas contas**, com token pessoal ou OAuth, e enxerga só o que o próprio acesso no
+  provedor permite;
+- quem não conectou não usa o servidor: o agente só explica onde conectar.
+
+Só a lista de nomes vai para o banco (`mb_settings`, chave `offered_mcp_servers`); a auditoria
+registra `offer`/`unoffer`. Se a credencial do servidor já existe no ambiente, ele já está
+ligado (com `fallback` do YAML) e "Disponibilizar" é recusado. **Retirar** desliga de novo; as
+credenciais salvas pelos usuários continuam cifradas e voltam a valer se o admin
+disponibilizar outra vez.
+
+Membros veem só o catálogo curado (`GET /api/mcp/marketplace`); a busca no registro oficial,
+instalar e disponibilizar continuam só de admin.
+
 ## OAuth (especificação de autorização do MCP)
 
 1. `POST` no MCP sem token → `401` com `WWW-Authenticate: Bearer resource_metadata=...`.

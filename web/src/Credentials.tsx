@@ -78,7 +78,7 @@ export function CredentialsPanel() {
 
       {!data && !error && <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /></div>}
       {data && servers.length === 0 && (
-        <p className="muted">Nenhum servidor aceita credencial por usuário ainda. O admin liga isso no cadastro do servidor.</p>
+        <p className="muted">Nenhum servidor aceita credencial por usuário ainda. O admin disponibiliza no Marketplace (ou no cadastro do servidor).</p>
       )}
 
       <div className="server-grid">
@@ -92,19 +92,43 @@ export function CredentialsPanel() {
   );
 }
 
-function CredentialCard({
-  item: s,
-  disabled,
-  onChanged,
-  onToast,
-  onError,
-}: {
+function CredentialCard(props: ControlsProps) {
+  const s = props.item;
+  return (
+    <article className={`server-card glass ${s.connected ? '' : 'off'}`}>
+      <div className="server-top">
+        <span className="int-icon project"><Plug size={16} /></span>
+        <div className="server-id">
+          <strong>{s.server.replace(/_/g, '-')}</strong>
+          <span className="mono muted">{s.modes.map(m => (m === 'oauth' ? 'OAuth' : 'token pessoal')).join(' · ')}</span>
+        </div>
+        <ConnectionTag item={s} />
+      </div>
+      <p className="server-desc">{s.description}</p>
+      <CredentialControls {...props} />
+    </article>
+  );
+}
+
+/** Situação da conta do usuário neste servidor. */
+export function ConnectionTag({item: s}: {item: MyCredential}) {
+  return s.connected ? (
+    <span className="tag ui"><Check size={12} /> Conectado</span>
+  ) : (
+    <span className="tag">{s.fallback ? 'Usando a do megabrain' : 'Desconectado'}</span>
+  );
+}
+
+type ControlsProps = {
   item: MyCredential;
   disabled: boolean;
   onChanged: () => void;
   onToast: (m: string) => void;
   onError: (m: string) => void;
-}) {
+};
+
+/** Conectar/testar/desconectar a própria conta (em Minhas contas e no card do marketplace). */
+export function CredentialControls({item: s, disabled, onChanged, onToast, onError}: ControlsProps) {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [probe, setProbe] = useState<string | null>(null);
@@ -153,20 +177,7 @@ function CredentialCard({
     });
 
   return (
-    <article className={`server-card glass ${s.connected ? '' : 'off'}`}>
-      <div className="server-top">
-        <span className="int-icon project"><Plug size={16} /></span>
-        <div className="server-id">
-          <strong>{s.server.replace(/_/g, '-')}</strong>
-          <span className="mono muted">{s.modes.map(m => (m === 'oauth' ? 'OAuth' : 'token pessoal')).join(' · ')}</span>
-        </div>
-        {s.connected ? (
-          <span className="tag ui"><Check size={12} /> Conectado</span>
-        ) : (
-          <span className="tag">{s.fallback ? 'Usando a do megabrain' : 'Desconectado'}</span>
-        )}
-      </div>
-      <p className="server-desc">{s.description}</p>
+    <>
       <div className="badges">
         {s.connected && (
           <span className="badge">
@@ -218,6 +229,6 @@ function CredentialCard({
         )}
       </div>
       {probe && <p className="muted small">{probe}</p>}
-    </article>
+    </>
   );
 }

@@ -1,4 +1,4 @@
-"""Marketplace de MCPs: catálogo curado, mapeamento do registro oficial e API só de admin."""
+"""Marketplace de MCPs: catálogo curado, registro oficial e servidores com credencial pessoal."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 import respx
 from fastapi.testclient import TestClient
 
@@ -125,7 +126,10 @@ def _server(settings: Settings, tmp_path: Path) -> Any:
 
 def test_marketplace_api_curated_and_installed(settings: Settings, tmp_path: Path) -> None:
     with TestClient(_server(settings, tmp_path)) as client:
-        assert client.get("/api/mcp/marketplace", headers=MARIA).status_code == 403
+        # Membro vê o catálogo curado (para conectar a própria conta), não o registro oficial.
+        assert client.get("/api/mcp/marketplace", headers=MARIA).status_code == 200
+        registry = client.get("/api/mcp/marketplace", params={"source": "registry"}, headers=MARIA)
+        assert registry.status_code == 403
         data = client.get("/api/mcp/marketplace", headers=ADMIN).json()
         ctx = next(e for e in data["entries"] if e["id"] == "context7")
         assert ctx["installable"] and not ctx["installed"]
@@ -183,3 +187,100 @@ def test_marketplace_api_registry(settings: Settings, tmp_path: Path) -> None:
             "/api/mcp/marketplace", params={"source": "registry", "q": "outro"}, headers=ADMIN
         ).json()
         assert down["entries"] == [] and "indisponível" in down["error"]
+
+
+PER_USER_YAML = """servers:
+  - name: gitlab
+    kind: scm
+    description: GitLab
+    transport: http
+    url: https://gitlab.example.com/api/v4/mcp
+    auth: env_headers
+    secret_headers: {Authorization: "Bearer ${T_GITLAB_TOKEN}"}
+    user_credentials: {modes: [oauth, token], fallback: true}
+    enabled: ${T_ENABLE_GITLAB}${T_GITLAB_TOKEN}
+  - name: plain
+    kind: ops
+    description: sem credencial pessoal
+    transport: http
+    url: https://plain.example.com/mcp
+    enabled: false
+"""
+
+
+def test_admin_offers_gitops_server_for_personal_credentials_only(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for var in ("T_GITLAB_TOKEN", "T_ENABLE_GITLAB"):
+        monkeypatch.delenv(var, raising=False)
+    s = settings.model_copy(
+        update={
+            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "mcp_servers_file": tmp_path / "servers.yaml",
+        }
+    )
+    s.mcp_servers_file.write_text(PER_USER_YAML, encoding="utf-8")
+    runtime = AppRuntime(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    api = create_server(
+        s, runtime, web=False, verifier=MapVerifier(UserDirectory.from_settings(s).logins)
+    )
+
+    def gitlab(headers: dict[str, str]) -> dict[str, Any]:
+        entries = client.get("/api/mcp/marketplace", headers=headers).json()["entries"]
+        return next(e for e in entries if e["name"] == "gitlab")
+
+    def mine(headers: dict[str, str]) -> list[dict[str, Any]]:
+        return client.get("/api/credentials", headers=headers).json()["servers"]
+
+    with TestClient(api) as client:
+        before = gitlab(ADMIN)
+        assert before["per_user"] == ["token", "oauth"]
+        assert not before["offered"] and not before["installed"]
+        assert mine(MARIA) == []
+
+        url = "/api/mcp/offered/gitlab"
+        assert client.put(url, json={"offered": True}, headers=MARIA).status_code == 403
+        no_csrf = {"Authorization": ADMIN["Authorization"]}
+        assert client.put(url, json={"offered": True}, headers=no_csrf).status_code == 403
+        assert client.put(url, json={"offered": "sim"}, headers=ADMIN).status_code == 422
+        plain = client.put("/api/mcp/offered/plain", json={"offered": True}, headers=ADMIN)
+        assert plain.status_code == 404
+        assert client.put(url, json={"offered": True}, headers=ADMIN).json()["offered"] is True
+
+        after = gitlab(MARIA)
+        assert after["offered"] and after["installed"]
+        # Só credencial pessoal: sem fallback para a do servidor.
+        maria = mine(MARIA)
+        assert [(c["server"], c["fallback"], c["connected"]) for c in maria] == [
+            ("gitlab", False, False)
+        ]
+        servers = client.get("/api/mcp/servers", headers=ADMIN).json()["servers"]
+        listed = next(x for x in servers if x["name"] == "gitlab")
+        assert listed["enabled"] and listed["offered"] and listed["user_fallback"] is False
+
+        assert client.put(url, json={"offered": False}, headers=ADMIN).status_code == 200
+        assert mine(MARIA) == []
+        assert not gitlab(ADMIN)["offered"]
+
+    audit = (s.audit_dir / "audit.jsonl").read_text(encoding="utf-8")
+    assert '"offer"' in audit and '"unoffer"' in audit
+
+
+def test_offer_refused_when_server_credential_already_enables_it(
+    settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("T_GITLAB_TOKEN", "glpat-servidor")
+    s = settings.model_copy(
+        update={
+            "megabrain_users": "juninmd:admin:Antonio",
+            "mcp_servers_file": tmp_path / "servers.yaml",
+        }
+    )
+    s.mcp_servers_file.write_text(PER_USER_YAML, encoding="utf-8")
+    runtime = AppRuntime(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    api = create_server(
+        s, runtime, web=False, verifier=MapVerifier(UserDirectory.from_settings(s).logins)
+    )
+    with TestClient(api) as client:
+        r = client.put("/api/mcp/offered/gitlab", json={"offered": True}, headers=ADMIN)
+        assert r.status_code == 409

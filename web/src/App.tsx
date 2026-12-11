@@ -360,7 +360,7 @@ export default function App() {
         {shown === 'integrations' ? (
           <div className="page">
             <IntegrationsPage
-              tab={!isAdmin && intTab === 'market' ? 'servers' : intTab}
+              tab={intTab}
               onTab={goTab}
               isAdmin={isAdmin}
               integrations={overview?.integrations ?? []}

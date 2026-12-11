@@ -29,10 +29,12 @@ from megabrain.mcp_registry import (
     ServerSpec,
     _auth_headers,
     build_toolset,
+    gitops_specs,
     is_read_only_tool,
     load_registry,
 )
 from megabrain.mcp_store import McpStore, ServerInput, StoredServer, StoreError
+from megabrain.offered import can_offer, load_offered, save_offered
 
 CSRF_HEADER = "x-megabrain-request"
 TEST_TIMEOUT_SECONDS = 20.0
@@ -66,7 +68,13 @@ def _gitops_public(spec: ServerSpec) -> dict[str, Any]:
         "source": "gitops",
         "user_credentials": spec.user_creds.modes if spec.user_creds else [],
         "user_fallback": bool(spec.user_creds and spec.user_creds.fallback),
+        "offered": spec.offered,
     }
+
+
+def _is_admin(request: Request) -> bool:
+    user = getattr(request.state, "user", None)
+    return bool(getattr(user, "is_admin", False))
 
 
 async def probe(
@@ -134,7 +142,7 @@ def make_settings_router(
 
     def gitops() -> list[ServerSpec]:
         try:
-            return load_registry(settings.mcp_servers_file)
+            return gitops_specs(settings)
         except RegistryError:
             return []
 
@@ -151,11 +159,18 @@ def make_settings_router(
 
     @router.get("/marketplace")
     async def marketplace(
+        request: Request,
         source: Literal["curated", "registry"] = "curated",
         q: str = Query("", max_length=100),
     ) -> dict[str, Any]:
-        """Sugestões para instalar. Só leitura: instalar = abrir o formulário preenchido."""
+        """Sugestões para instalar. Só leitura: instalar = abrir o formulário preenchido.
+
+        Membros veem só o catálogo curado (para conectar a própria conta nos servidores que
+        o admin disponibilizou); a busca no registro oficial é só de admin.
+        """
         error = None
+        if source == "registry" and not _is_admin(request):
+            raise HTTPException(403, "disponível só para admin")
         if source == "registry":
             if not settings.mcp_registry_enabled:
                 return {"source": source, "entries": [], "error": "registro desligado"}
@@ -176,17 +191,49 @@ def make_settings_router(
                     if needle in f"{e.title} {e.description} {e.category} {e.tags}".lower()
                 ]
         # Só conta como instalado o que está ligado (nuvens sem credencial aparecem para ativar).
-        gitops_specs = [s for s in gitops() if s.enabled]
-        urls = {s.url.rstrip("/") for s in gitops_specs if s.url} | {
+        all_gitops = gitops()
+        enabled = [s for s in all_gitops if s.enabled]
+        urls = {s.url.rstrip("/") for s in enabled if s.url} | {
             s.url.rstrip("/") for s in store.load()
         }
-        names = {s.name for s in gitops_specs} | {s.name for s in store.load()}
+        names = {s.name for s in enabled} | {s.name for s in store.load()}
         mark_installed(entries, urls, names)
+        # Servidores do GitOps que aceitam credencial pessoal: o admin disponibiliza e cada
+        # usuário conecta a própria conta no card.
+        by_name = {s.name: s for s in all_gitops}
+        for entry in entries:
+            spec = by_name.get(entry.name) if entry.source == "curated" else None
+            if spec is not None and can_offer(spec) and spec.user_creds is not None:
+                entry.per_user = list(spec.user_creds.modes)
+                entry.offered = spec.offered
         return {
             "source": source,
             "entries": [e.model_dump() for e in entries],
             "error": error,
         }
+
+    @router.put("/offered/{name}", dependencies=[Depends(require_same_origin)])
+    async def set_offered(name: str, request: Request, body: dict[str, Any]) -> dict[str, Any]:
+        """Disponibiliza (ou retira) um servidor do GitOps só com credenciais pessoais."""
+        on = body.get("offered")
+        if not isinstance(on, bool):
+            raise HTTPException(422, "offered: informe true ou false")
+        try:
+            raw = {s.name: s for s in load_registry(settings.mcp_servers_file)}
+        except RegistryError as e:
+            raise HTTPException(500, str(e)) from e
+        spec = raw.get(name)
+        if spec is None or not can_offer(spec):
+            raise HTTPException(404, "servidor não aceita credencial por usuário")
+        if on and spec.enabled:
+            raise HTTPException(409, "já está ligado com a credencial do servidor (GitOps)")
+        current = load_offered(settings)
+        names = current | {name} if on else current - {name}
+        if names != current:
+            save_offered(settings, names, login=_login(request))
+            record("offer" if on else "unoffer", request, {"name": name})
+            reload()
+        return {"name": name, "offered": on}
 
     @router.get("/servers")
     async def list_servers() -> dict[str, Any]:

@@ -62,6 +62,10 @@ class CatalogEntry(BaseModel):
     reason: str = ""  # por que não dá para instalar direto
     installed: bool = False
     tags: list[str] = Field(default_factory=list)
+    # Servidor do GitOps com credencial pessoal: modos aceitos (token/oauth) e se o admin
+    # já disponibilizou para cada usuário conectar a própria conta.
+    per_user: list[str] = Field(default_factory=list)
+    offered: bool = False
 
 
 def snake(value: str, fallback: str = "mcp") -> str:
