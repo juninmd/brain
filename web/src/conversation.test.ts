@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {A2UI_TOOL, CONFIRM_TOOL, parseSseChunk, type AdkEvent, type Part} from './adk';
-import {applyEvent, closeTurns, replay, resolveApproval, userTurn, type Turn} from './conversation';
+import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, userTurn, type Turn} from './conversation';
 
 const ev = (author: string, parts: Part[], partial = false): AdkEvent => ({
   author,
@@ -78,5 +78,19 @@ describe('mcpApi', () => {
       mode: 'read_only', auth: 'secret', enabled: true, has_secret: true, source: 'ui',
     });
     expect(d.secret).toBe('');
+  });
+});
+
+describe('chamada vazada como texto', () => {
+  it('esconde o XML durante o streaming', () => {
+    expect(hideLeakedCall('Painel:\n<send_a2ui_json_to_client>\n<parameter=a2ui_payload>[')).toBe('Painel:');
+    expect(hideLeakedCall('texto normal')).toBe('texto normal');
+  });
+  it('a resposta final sem texto remove o parcial', () => {
+    let t: Turn[] = [userTurn('oi')];
+    t = applyEvent(t, ev('megabrain', [{text: '<send_a2ui_json_to_client>'}], true));
+    t = applyEvent(t, ev('megabrain', [{functionCall: {id: 'c1', name: A2UI_TOOL, args: {}}}]));
+    const agent = t[1] as Extract<Turn, {role: 'agent'}>;
+    expect(agent.items.some(i => i.type === 'text')).toBe(false);
   });
 });

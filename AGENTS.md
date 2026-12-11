@@ -32,7 +32,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | Memory | `memory.py` (`BaseMemoryService`), `memory_tools.py` (recall, `remember`, `forget`, plugin), `memory_api.py` |
 | RAG | `knowledge.py` (GitHub docs indexer, chunking, hybrid pgvector + FTS search), `knowledge_tools.py`, `knowledge_api.py` |
 | Skills | `skills.py` (ADK `SkillToolset`, GitOps `skills/` + UI-created in the `mb_skills` table), `skills_api.py` (`/api/skills`, admin only), `skills/` |
-| A2UI catalog | `a2ui_catalog.py` + `web/src/a2uiCatalog.tsx`: basic v1 + DevOps components (Header, Metric, StatusBadge, Progress, ListItem), same `CATALOG_ID`; links/images only http(s) |
+| A2UI catalog | `a2ui_catalog.py` + `web/src/a2uiCatalog.tsx`: basic v1 + DevOps components (Header, Metric, StatusBadge, Progress, ListItem), same `CATALOG_ID`; links/images only http(s). `A2uiRetryGuard` (plugin) repairs swapped closing brackets, turns a tool call "leaked" as XML text into a real call (web sessions only) and cuts retries after 3 failures; the instruction example is tested against the validator |
 | A2A / A2UI / Telegram | `a2a_support.py` (`/a2a/megabrain`, off unless `A2A_ENABLED`), `a2ui_support.py` (web sessions only), `telegram.py` |
 | Tests | `tests/` (`conftest.py` isolates every path in `tmp_path`; `fixtures/fake_mcp_server.py` is a real stdio MCP server) |
 

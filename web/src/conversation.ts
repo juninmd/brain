@@ -92,6 +92,12 @@ export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   if (!parts.length) return turns;
 
   const [next, turn] = currentAgentTurn(turns);
+  if (!ev.partial && author === APP && !parts.some(p => !p.thought && p.text)) {
+    // A resposta final manda: se ela não tem texto (ex.: o servidor converteu uma chamada
+    // "vazada" como texto em chamada de ferramenta), o texto parcial do streaming sai.
+    const idx = turn.items.findLastIndex(i => i.type === 'text' && i.author === author && i.streaming);
+    if (idx >= 0) turn.items.splice(idx, 1);
+  }
   for (const part of parts) {
     if (part.thought) continue;
     if (part.text !== undefined && part.text !== '') {
@@ -190,3 +196,9 @@ export function resolveApproval(turns: Turn[], callId: string, approved: boolean
 
 export const replay = (events: AdkEvent[]): Turn[] =>
   closeTurns(events.reduce<Turn[]>((acc, e) => applyEvent(acc, {...e, partial: false}), []));
+
+/** Esconde uma chamada de ferramenta que o modelo "escreveu" como texto (o servidor a executa). */
+export function hideLeakedCall(text: string): string {
+  const i = text.search(/<(?:tool_call>\s*<)?send_a2ui_json_to_client>/);
+  return i >= 0 ? text.slice(0, i).trimEnd() : text;
+}
