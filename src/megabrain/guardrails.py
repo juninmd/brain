@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
+import logging
 import threading
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.invocation_context import InvocationContext
@@ -20,8 +22,14 @@ from google.genai import types
 from megabrain.audit import AuditLog
 from megabrain.users import UserDirectory
 
+if TYPE_CHECKING:
+    from megabrain.usage import SpendTracker, UsageStore
+
+log = logging.getLogger("megabrain.guardrails")
+
 KILL_MESSAGE = "⛔ Kill switch ativo: o megabrain está parado. Remova o arquivo KILL para religar."
 BUDGET_MESSAGE = "⛔ Limite diário de chamadas ao modelo atingido. Volto amanhã (UTC)."
+SPEND_MESSAGE = "⛔ Teto de gasto do dia (US$) atingido. Volto amanhã (UTC) ou ajuste o teto."
 A2A_WRITE_MESSAGE = (
     "⛔ Ação que exige aprovação humana não roda via A2A. Peça pela UI ou pelo Telegram."
 )
@@ -35,13 +43,27 @@ def _text(msg: str) -> types.Content:
 
 
 class DailyBudget:
-    """Contador de chamadas LLM por dia UTC (thread-safe, em memória)."""
+    """Contador de chamadas LLM por dia UTC (thread-safe).
 
-    def __init__(self, cap: int) -> None:
+    Com `store`, o contador do dia é lido do banco na subida e cada chamada é gravada:
+    reiniciar o pod não devolve o orçamento já gasto. Sem `store` (testes), só memória.
+    """
+
+    def __init__(self, cap: int, store: UsageStore | None = None) -> None:
         self.cap = cap
+        self.store = store
         self._day: date = datetime.now(UTC).date()
-        self._used = 0
+        self._used = self._load(self._day)
         self._lock = threading.Lock()
+
+    def _load(self, day: date) -> int:
+        if self.store is None:
+            return 0
+        try:
+            return self.store.calls(day.isoformat())
+        except Exception:  # banco fora do ar: começa do zero, mas segue funcionando
+            log.exception("não consegui ler o uso do dia; contando do zero")
+            return 0
 
     def _roll(self) -> None:
         today = datetime.now(UTC).date()
@@ -55,6 +77,15 @@ class DailyBudget:
                 return False
             self._used += 1
             return True
+
+    def persist(self) -> None:
+        """Grava +1 chamada no dia atual (chamado fora do loop, via to_thread)."""
+        if self.store is None:
+            return
+        try:
+            self.store.add_call(datetime.now(UTC).date().isoformat())
+        except Exception:
+            log.exception("não consegui gravar o uso do dia")
 
     @property
     def used(self) -> int:
@@ -71,11 +102,14 @@ class GuardrailsPlugin(BasePlugin):
         kill_file: Path,
         budget: DailyBudget,
         directory: UserDirectory | None = None,
+        spend: SpendTracker | None = None,
     ) -> None:
         super().__init__(name="megabrain_guardrails")
         self.audit = audit
         self.kill_file = kill_file
         self.budget = budget
+        # Gasto em dólar lido do LiteLLM (teto opcional). Sem ele, só o teto de chamadas.
+        self.spend = spend
         # Sem diretório (testes antigos), só a regra do A2A vale.
         self.directory = directory
 
@@ -108,9 +142,38 @@ class GuardrailsPlugin(BasePlugin):
     ) -> LlmResponse | None:
         if self.killed():
             return LlmResponse(content=_text(KILL_MESSAGE))
+        if self.spend is not None and self.spend.over_cap:
+            self.audit.append("blocked", reason="daily_spend", cap=self.spend.cap)
+            return LlmResponse(content=_text(SPEND_MESSAGE))
         if not self.budget.try_consume():
             self.audit.append("blocked", reason="daily_budget", cap=self.budget.cap)
             return LlmResponse(content=_text(BUDGET_MESSAGE))
+        if self.budget.store is not None:
+            await asyncio.to_thread(self.budget.persist)
+        return None
+
+    async def after_model_callback(
+        self, *, callback_context: CallbackContext, llm_response: LlmResponse
+    ) -> LlmResponse | None:
+        """Tokens por agente (coordenador e especialistas), para a tela de uso."""
+        usage = llm_response.usage_metadata
+        store = self.budget.store
+        if store is None or usage is None or llm_response.partial:
+            return None
+        tokens_in = int(usage.prompt_token_count or 0)
+        tokens_out = int(usage.candidates_token_count or 0)
+        if not tokens_in and not tokens_out:
+            return None
+        try:
+            await asyncio.to_thread(
+                store.add_tokens,
+                datetime.now(UTC).date().isoformat(),
+                str(callback_context.agent_name),
+                tokens_in,
+                tokens_out,
+            )
+        except Exception:
+            log.exception("não consegui gravar os tokens do agente")
         return None
 
     async def before_tool_callback(

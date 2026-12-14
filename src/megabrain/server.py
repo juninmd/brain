@@ -15,9 +15,11 @@ from google.adk.apps import App
 from google.adk.cli.fast_api import get_fast_api_app
 from google.adk.cli.service_registry import get_service_registry
 from google.adk.cli.utils.base_agent_loader import BaseAgentLoader
+from google.adk.sessions import DatabaseSessionService
 
 from megabrain import __version__
 from megabrain.access import AccessMiddleware
+from megabrain.approvals import make_approvals_router
 from megabrain.audit import tail
 from megabrain.config import Settings
 from megabrain.credentials_api import make_credentials_router
@@ -27,10 +29,12 @@ from megabrain.mcp_registry import enabled_specs
 from megabrain.memory import memory_service_factory
 from megabrain.memory_api import make_memory_router
 from megabrain.platform_settings import make_platform_router
+from megabrain.routines import RoutineScheduler, RoutineStore, make_routines_router
 from megabrain.runtime import AppRuntime
 from megabrain.settings_api import make_settings_router, require_same_origin
 from megabrain.skills import library_from_settings
 from megabrain.skills_api import make_skills_router
+from megabrain.usage import SpendTracker, UsageStore, make_usage_router
 from megabrain.users import User, UserDirectory
 
 log = logging.getLogger("megabrain.server")
@@ -127,27 +131,60 @@ def create_server(
     directory = UserDirectory.from_settings(settings)
     data_dir = settings.audit_dir.parent
     data_dir.mkdir(parents=True, exist_ok=True)
+    guard = runtime.guardrails
+    # Sessões lidas pelas nossas rotas (aprovações) e usadas pelas rotinas: o mesmo banco
+    # de sessões da API do ADK e do Telegram.
+    sessions = DatabaseSessionService(db_url=settings.session_db_url)
+    usage_store = guard.budget.store or UsageStore(settings)
+    spend = guard.spend or SpendTracker(runtime.settings, usage_store)
+    routine_store = RoutineStore(settings)
+    scheduler: RoutineScheduler | None = (
+        RoutineScheduler(
+            settings,
+            store=routine_store,
+            session_service=sessions,
+            app=lambda: runtime.app,
+            audit=guard.audit,
+            directory=directory,
+            memory=runtime.memory,
+            timezone=lambda: runtime.settings.megabrain_timezone,
+        )
+        if settings.routines_enabled
+        else None
+    )
+    telegram_on = bool(settings.telegram_bot_token.get_secret_value() and settings.telegram_chat_id)
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         task: asyncio.Task[Any] | None = None
         refresh: asyncio.Task[Any] | None = None
+        background: list[asyncio.Task[Any]] = []
         indexer = runtime.indexer
         # Roda mesmo sem repositórios: eles podem chegar depois pela tela Configurações.
         if indexer is not None and settings.knowledge_refresh_hours > 0:
             refresh = asyncio.create_task(
                 indexer.schedule(settings.knowledge_refresh_hours), name="knowledge-refresh"
             )
-        if settings.telegram_bot_token.get_secret_value() and settings.telegram_chat_id:
+        if telegram_on:
             from megabrain.telegram import TelegramBridge
 
             bridge = TelegramBridge(settings, runtime.app, memory_service=runtime.memory)
             runtime.on_reload(bridge.swap_app)
             task = asyncio.create_task(bridge.run_forever(), name="telegram")
             log.info("ponte Telegram ligada")
+            if scheduler is not None:
+                scheduler.notifier = bridge
+        if scheduler is not None:
+            background.append(asyncio.create_task(scheduler.run_forever(), name="routines"))
+        if settings.litellm_api_key.get_secret_value():
+            background.append(asyncio.create_task(spend.run_forever(), name="litellm-spend"))
         try:
             yield
         finally:
+            for bg in background:
+                bg.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await bg
             if task:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -193,7 +230,6 @@ def create_server(
         status = "ok" if all(v == "ok" for v in checks.values()) else "degraded"
         return {"status": status, "checks": checks}
 
-    guard = runtime.guardrails
     adk_server = _adk_server(api)
     if adk_server is None:
         log.warning("cache de Runners do ADK não encontrado: mudanças de MCP pedem restart")
@@ -212,6 +248,20 @@ def create_server(
         )
     )
     api.include_router(make_credentials_router(settings, guard.audit))
+    api.include_router(
+        make_usage_router(usage_store, spend, lambda: runtime.settings.daily_llm_call_cap)
+    )
+    api.include_router(make_approvals_router(sessions, runtime.app.name))
+    api.include_router(
+        make_routines_router(
+            routine_store,
+            lambda: scheduler,
+            guard.audit,
+            lambda: runtime.settings.megabrain_timezone,
+            require_same_origin,
+            telegram=telegram_on,
+        )
+    )
     if runtime.memory is not None:
         api.include_router(make_memory_router(runtime.memory, runtime.app.name))
     if runtime.knowledge is not None and runtime.indexer is not None:

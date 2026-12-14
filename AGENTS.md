@@ -26,7 +26,9 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | Config DB (MCPs, per-user creds, UI skills, platform settings; sync engine, `mb_*` tables) | `config_db.py`, `platform_settings.py` (`/api/platform`, admin), `offered.py` (GitOps servers the admin offered for personal credentials), CLI `megabrain mcp import/list` |
 | App assembly: root agent + one `LlmAgent(mode="single_turn")` specialist per MCP server | `factory.py`, `runtime.py` (hot reload, evicts ADK's cached Runner), `agent.py` |
 | MCP | `mcp_registry.py` (YAML -> toolsets, read-only filter, confirm-writes, auth headers), `cloud_auth.py` (GCP token refresh), `config/mcp_servers.yaml`, `mcp_store.py` + `settings_api.py` (servers added from the UI), `user_credentials.py` + `credentials_api.py` (per-user token/OAuth, `docs/user-credentials.md`), `marketplace.py` + `config/mcp_catalog.yaml` (curated catalog + official MCP registry search; installing only prefills the form) |
-| Safety | `guardrails.py` (kill switch, daily budget, audit, write blocking), `audit.py` (hash-chained JSONL) |
+| Safety | `guardrails.py` (kill switch, daily budget persisted in `mb_usage`, US$ cap, audit, write blocking), `audit.py` (hash-chained JSONL) |
+| Usage and cost | `usage.py` (`UsageStore`: calls/day + tokens per agent in `mb_usage*`; `SpendTracker`: LiteLLM `/key/info` spend, day delta; `GET /api/usage`, members too) |
+| Routines and approvals | `routines.py` (`mb_routines`, scheduler loop, `/api/routines` admin), `approvals.py` (`GET /api/approvals`: unanswered `adk_request_confirmation` in the caller's own sessions, read-only) |
 | Auth and users | `github_auth.py` (token -> login), `users.py` (`MEGABRAIN_USERS`), `access.py` (pure-ASGI authn/authz, HTTP and WebSocket) |
 | HTTP server | `server.py` (`get_fast_api_app` + our routers, `/api/overview`) |
 | Memory | `memory.py` (`BaseMemoryService`), `memory_tools.py` (recall, `remember`, `forget`, plugin), `memory_api.py` |
@@ -60,11 +62,15 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
   - The audit gets metadata only, never memory text.
   - A2A sessions are memory read-only.
 - **Skills are instructions, treated like code:** no code executor, `run_skill_script` filtered out, `scripts/` dropped. `allowed-tools`, `adk_additional_tools` and `adk_inject_state` are rejected (UI) or stripped (GitOps). Secret-looking text is rejected. Admin only; the audit gets name, size and hash
+- **Routines are instructions, treated like skills:** admin only, secret-looking prompts rejected, audit gets name/size/hash. They run as the admin who last saved them (must still be admin), with every guardrail; a write pauses for approval (Approvals bell / Telegram buttons), never auto-approved. Routine sessions don't become memories; the previous run's session is deleted unless it has a pending approval.
+- **Approvals are read-only from `/api/approvals`.** Answering is the same `functionResponse` on the origin session via `/run_sse`; the Telegram bridge re-sends buttons for unanswered requests on startup.
+- **Spend cap fails open on purpose:** if LiteLLM can't be read, only the call cap applies. Never send the LiteLLM key anywhere but the header of `/key/info`.
 - **Marketplace data is untrusted** (anyone publishes to the registry): only remote streamable-http entries whose URL passes `validate_url` are installable, text is clipped, and nothing is saved without an admin submitting the normal form (test + read-only)
 - **DB-registered MCP servers (UI or `megabrain mcp import`):** HTTP only (never stdio), the CLI refuses literal secrets (`secret_env` only), never `GITHUB_TOKEN`, secrets Fernet-encrypted and never returned by the API, `mode` defaults to `read_only`. Mutating `/api/*` requires the `X-Megabrain-Request: 1` header.
 
 ## Gotchas
 - ADK functionResponse events have role `user`: filter by `author`, not role.
+- Web sessions carry `state.title` (first message) for the Recent list; routine sessions also carry `state.routine`.
 - `llm_request` transient memory/RAG blocks are inserted after the last function response. Scripted test models must skip them.
 - ADK's A2A client only accepts https or loopback card URLs. Tests use `http://127.0.0.1` with `httpx.ASGITransport`.
 - Test fixtures must not write into `./data`. Override paths in `conftest.settings`.

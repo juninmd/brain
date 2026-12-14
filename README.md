@@ -32,7 +32,9 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 | ![Conhecimento](docs/img/ui-conhecimento.png) **Conhecimento**: docs dos repositórios indexadas no pgvector. | ![Resposta com fonte](docs/img/ui-conhecimento-chat.png) **RAG na conversa**: a resposta cita o arquivo e a seção de origem. |
 | ![Skills](docs/img/ui-skills.png) **Skills**: receitas em SKILL.md que o agente carrega sob demanda. | ![Editor de skill](docs/img/ui-skills-editor.png) **Nova skill**: escreva o SKILL.md e o agente usa na próxima mensagem. |
 | ![Integrações](docs/img/ui-integracoes.png) **Integrações**: tela única para servidores MCP, as suas contas e o marketplace. | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: uso do dia, ajustes da plataforma (no banco) e usuários (allowlist do deploy). |
-| ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | |
+| ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o megabrain roda sozinho e entrega no Telegram. |
+| ![Aprovações pendentes](docs/img/ui-aprovacoes-pendentes.png) **Aprovações pendentes**: o sino reúne as escritas paradas de todas as conversas; no menu, as conversas recentes. | ![Custo](docs/img/ui-custo.png) **Custo**: gasto em dólar lido do LiteLLM, por dia e tokens por especialista. |
+| ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | |
 
 ## UI web com A2UI
 
@@ -96,6 +98,33 @@ Regras de segurança (mais rígidas que o YAML do GitOps):
 - padrão **somente leitura**; escrita só no modo com aprovação humana;
 - servidores do GitOps aparecem como somente leitura na tela; toda criação, alteração, teste e
   remoção vai para a auditoria (`mcp_config`), sem segredos.
+
+### Rotinas, conversas, aprovações e custo
+
+O megabrain não espera só você perguntar:
+
+- **Rotinas** (tela *Rotinas*, só admin): uma pergunta com horário fixo (dias da semana, no fuso
+  da instalação) ou intervalo (mínimo 15 min). Na hora, roda como o admin que a salvou, numa
+  sessão nova, e entrega no Telegram (ou só na web). Vigias com "só se mudar" ficam quietas
+  quando o modelo responde `SEM_NOVIDADES`. Atalhos prontos: briefing da manhã, vigia do cluster
+  e PRs esperando por você. Execuções não viram memória e a sessão da execução anterior é
+  apagada (a não ser que tenha aprovação pendente). `ROUTINES_ENABLED=false` desliga o agendador.
+- **Conversas recentes** no menu lateral, agrupadas por dia, com busca e exclusão. O título é a
+  primeira mensagem (`state.title` da sessão do ADK).
+- **Aprovações pendentes**: o sino na barra de cima lista toda ação de escrita parada nas suas
+  conversas e rotinas (`GET /api/approvals`, só leitura). Aprovar ou negar dali manda o mesmo
+  `functionResponse` na sessão de origem. O Telegram reenvia os botões dos pedidos sem resposta
+  quando o pod reinicia.
+- **Custo**: em *Configurações*, o gasto do dia e dos últimos 7 dias em dólar, lido do próprio
+  LiteLLM (`/key/info` da chave do megabrain; gasto do dia = acumulado agora − primeiro valor do
+  dia), e os tokens por especialista. Teto opcional em US$ por dia (`DAILY_SPEND_CAP_USD` ou a
+  tela); se o LiteLLM não responder, só o teto de chamadas vale. O contador de chamadas do dia
+  fica no banco (`mb_usage`), então reiniciar o pod não devolve o orçamento.
+- **Salvar como skill**: numa resposta com chamadas MCP, o botão monta um rascunho de SKILL.md
+  com a pergunta, os passos (especialista e ferramenta) e um exemplo de resposta, e abre o editor
+  de Skills para você revisar. Nada é salvo sem o admin, e as regras de skills continuam valendo.
+
+![Rotinas](docs/img/ui-rotinas.png)
 
 ### Memória de longo prazo
 
@@ -224,7 +253,8 @@ Regras de segurança:
 - **Auditoria imutável.** Toda mensagem (só o hash), chamada e resultado de tool vão para
   `data/audit/audit.jsonl` com hash-chain. `megabrain audit-verify` detecta adulteração.
 - **Kill switch.** Arquivo `data/KILL` ou `/kill` no Telegram param modelo e tools na hora.
-- **Orçamento.** `DAILY_LLM_CALL_CAP` por dia e `MAX_LLM_CALLS_PER_RUN` por pedido.
+- **Orçamento.** `DAILY_LLM_CALL_CAP` por dia (persistido no banco) e `MAX_LLM_CALLS_PER_RUN` por
+  pedido; teto opcional em dólar por dia (`DAILY_SPEND_CAP_USD`, lido do LiteLLM).
 - **API autenticada com GitHub.** Toda rota (menos `/healthz`) exige token GitHub de um login em
   `MEGABRAIN_USERS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
   WebSockets (`/run_live` do ADK) são recusados: a UI não usa e eles ficavam fora da checagem.
@@ -280,6 +310,8 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
 | `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
+| `mb_routines` | rotinas agendadas (pergunta, horário, canal) e o estado da última execução | Rotinas |
+| `mb_usage`, `mb_usage_agents` | chamadas ao modelo e gasto por dia; tokens por agente | (automático; lido em Configurações) |
 
 O ambiente só dá os padrões da primeira subida; o que é salvo na tela passa a valer e o agente é
 remontado na hora. Os arquivos antigos do volume (`CUSTOM_MCP_FILE`, `USER_CREDENTIALS_FILE`,

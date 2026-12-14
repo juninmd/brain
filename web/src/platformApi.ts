@@ -9,6 +9,8 @@ export type PlatformValues = {
   model_long: string;
   daily_llm_call_cap: number;
   max_llm_calls_per_run: number;
+  /** Teto de gasto por dia em dólar (0 = sem teto). */
+  daily_spend_cap_usd: number;
   knowledge_repos: string[];
 };
 

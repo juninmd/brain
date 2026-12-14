@@ -9,6 +9,7 @@ const values: PlatformValues = {
   model_long: 'cloud/auto-long',
   daily_llm_call_cap: 2000,
   max_llm_calls_per_run: 40,
+  daily_spend_cap_usd: 0,
   knowledge_repos: ['org/a'],
 };
 

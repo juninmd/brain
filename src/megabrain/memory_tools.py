@@ -212,6 +212,8 @@ class MemoryPlugin(BasePlugin):
         session = invocation_context.session
         if is_a2a(session.user_id):
             return  # via A2A a memória é só leitura: outro agente não grava lembranças
+        if (session.state or {}).get("routine"):
+            return  # rotina agendada não é conversa: não vira lembrança a cada execução
         current = invocation_context.invocation_id
         events = [e for e in session.events if e.invocation_id == current]
         if not events:

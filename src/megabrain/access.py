@@ -34,6 +34,8 @@ MAX_RUN_BODY = 2_000_000
 # Rotas da API que um membro pode usar (método, regex). Tudo que não é API é a UI estática.
 _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"GET"}), re.compile(r"^/api/overview$")),
+    # Uso do dia (chamadas, tokens por agente e gasto): só números, sem segredo.
+    (frozenset({"GET"}), re.compile(r"^/api/usage$")),
     (frozenset({"GET", "POST", "DELETE"}), re.compile(r"^/api/memory(?:/[^/]+)?$")),
     (frozenset({"GET"}), re.compile(r"^/api/knowledge(?:/search|/documents)?$")),
     # Minhas credenciais: sempre do próprio login (a rota não recebe usuário).

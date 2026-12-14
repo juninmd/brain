@@ -18,8 +18,11 @@ from pathlib import Path
 from typing import Any
 
 from sqlalchemy import (
+    Boolean,
     Column,
     Engine,
+    Float,
+    Integer,
     MetaData,
     String,
     Table,
@@ -66,6 +69,40 @@ platform_settings = Table(
     metadata,
     Column("key", String(64), primary_key=True),
     Column("value", Text, nullable=False),  # JSON
+    Column("updated_by", String(64), nullable=False, default=""),
+    Column("updated_at", String(32), nullable=False, default=""),
+)
+
+# Uso por dia UTC: chamadas ao modelo (o orçamento sobrevive a reinícios) e o gasto
+# acumulado da chave do LiteLLM no primeiro registro do dia (gasto do dia = agora - início).
+usage_days = Table(
+    "mb_usage",
+    metadata,
+    Column("day", String(10), primary_key=True),  # AAAA-MM-DD (UTC)
+    Column("llm_calls", Integer, nullable=False, default=0),
+    Column("spend_start", Float, nullable=True),
+    Column("spend_last", Float, nullable=True),
+)
+
+# Tokens por dia e por agente (coordenador ou especialista).
+usage_agents = Table(
+    "mb_usage_agents",
+    metadata,
+    Column("day", String(10), primary_key=True),
+    Column("agent", String(80), primary_key=True),
+    Column("calls", Integer, nullable=False, default=0),
+    Column("tokens_in", Integer, nullable=False, default=0),
+    Column("tokens_out", Integer, nullable=False, default=0),
+)
+
+# Rotinas agendadas (briefings e vigias), criadas pela tela Rotinas (só admin).
+routines = Table(
+    "mb_routines",
+    metadata,
+    Column("id", String(32), primary_key=True),
+    Column("data", Text, nullable=False),  # JSON da Routine (sem segredos)
+    Column("enabled", Boolean, nullable=False, default=True),
+    Column("state", Text, nullable=False, default="{}"),  # última execução, sessão, status
     Column("updated_by", String(64), nullable=False, default=""),
     Column("updated_at", String(32), nullable=False, default=""),
 )

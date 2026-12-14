@@ -76,6 +76,11 @@ class Settings(BaseSettings):
     webui_dir: Path = Path("./web/dist")
     max_llm_calls_per_run: int = 40
     daily_llm_call_cap: int = 2000
+    # Teto de gasto por dia (US$), lido do LiteLLM (`/key/info` da chave do megabrain).
+    # 0 = sem teto em dólar (vale só o de chamadas).
+    daily_spend_cap_usd: float = 0.0
+    # Rotinas agendadas (briefings e vigias, tela Rotinas). Desligado = nenhuma roda.
+    routines_enabled: bool = True
     session_db_url: str = "sqlite+aiosqlite:///./data/sessions.db"
     # Banco de configuração (MCPs cadastrados, credenciais por usuário, ajustes da
     # plataforma). Vazio = o mesmo de MEMORY_DB_URL. Ver config_db.py.

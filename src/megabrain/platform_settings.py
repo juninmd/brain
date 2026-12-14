@@ -10,7 +10,7 @@ Campos editáveis:
   (owner padrão no GitHub, projetos, convenções). O contexto é instrução para o modelo:
   só admin edita, texto com cara de segredo é recusado e a auditoria leva só tamanho e hash;
 - modelo do LiteLLM (normal e de contexto longo), fuso horário;
-- orçamento: chamadas ao modelo por dia e por pedido;
+- orçamento: chamadas ao modelo por dia e por pedido, e teto de gasto em dólar por dia;
 - base de conhecimento: repositórios `dono/nome` cuja documentação é indexada.
 """
 
@@ -51,6 +51,7 @@ class PlatformSettings(BaseModel):
     model_long: str = "cloud/auto-long"
     daily_llm_call_cap: int = Field(2000, ge=1, le=1_000_000)
     max_llm_calls_per_run: int = Field(40, ge=1, le=500)
+    daily_spend_cap_usd: float = Field(0.0, ge=0, le=100_000)
     knowledge_repos: list[str] = Field(default_factory=list, max_length=200)
 
     @field_validator("owner_name")
@@ -113,6 +114,7 @@ FIELD_MAP: dict[str, str] = {
     "model_long": "megabrain_model_long",
     "daily_llm_call_cap": "daily_llm_call_cap",
     "max_llm_calls_per_run": "max_llm_calls_per_run",
+    "daily_spend_cap_usd": "daily_spend_cap_usd",
     "knowledge_repos": "knowledge_repos",
 }
 

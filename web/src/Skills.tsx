@@ -12,6 +12,7 @@ import {
   updateSkill,
   type SkillInfo,
 } from './skillsApi';
+import {takeDraft} from './skillDraft';
 
 export function SkillsPage({onChanged}: {onChanged: () => void}) {
   const [skills, setSkills] = useState<SkillInfo[]>([]);
@@ -35,6 +36,11 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
       .finally(() => setLoading(false));
   }, []);
   useEffect(load, [load]);
+  // "Salvar como skill" numa conversa: abre o editor já com o rascunho, para revisar.
+  useEffect(() => {
+    const draft = takeDraft();
+    if (draft) setEditing({markdown: draft, name: null});
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
