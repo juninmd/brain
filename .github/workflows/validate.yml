@@ -2,8 +2,8 @@ name: Validate
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  # Push no branch principal ja roda o CI (testes/lint) deste repo; o Validate fica so
+  # no PR para nao instalar e testar tudo duas vezes.
 
 concurrency:
   group: validate-${{ github.ref }}

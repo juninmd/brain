@@ -2,10 +2,10 @@ name: Security Scan
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
   schedule:
-    - cron: '0 0 * * 0'
+    # Varredura do historico completo 1x por mes. Cada PR ja passa pelo
+    # gitleaks do Validate (intervalo do commit), entao rodar aqui tambem era duplicado.
+    - cron: '0 9 1 * *'
 
 jobs:
   scan:
