@@ -104,8 +104,15 @@ class UserCredsPolicy:
     oauth_scopes: tuple[str, ...] = ()
 
     @property
+    def oauth_client_missing(self) -> bool:
+        """OAuth sem registro dinâmico (ex.: GitHub) cujo client não está no ambiente."""
+        return bool(self.oauth_client_id_env) and not os.environ.get(self.oauth_client_id_env)
+
+    @property
     def modes(self) -> list[str]:
-        return [m for m, on in (("token", self.token), ("oauth", self.oauth)) if on]
+        # Sem o client da OAuth App, o OAuth nunca funcionaria: a tela nem oferece.
+        oauth = self.oauth and not self.oauth_client_missing
+        return [m for m, on in (("token", self.token), ("oauth", oauth)) if on]
 
 
 def parse_user_creds(raw: Any, name: str) -> UserCredsPolicy | None:

@@ -511,6 +511,11 @@ class CredentialResolver:
             raise CredentialError(
                 "MCP_SECRETS_KEY não configurada: não dá para guardar credenciais"
             )
+        if policy.oauth_client_missing:
+            raise CredentialError(
+                "OAuth indisponível: este provedor não tem registro dinâmico e o admin ainda "
+                f"não definiu {policy.oauth_client_id_env}. Use um token pessoal."
+            )
         server = await self.oauth.discover(spec.url)
         redirect_uri = self.redirect_uri()
         client_id = (

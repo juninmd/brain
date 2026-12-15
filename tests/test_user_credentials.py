@@ -27,7 +27,7 @@ from megabrain.config import Settings
 from megabrain.credentials_api import make_credentials_router
 from megabrain.factory import build_app
 from megabrain.mcp_registry import RegistryError, load_registry
-from megabrain.user_credentials import CredentialResolver
+from megabrain.user_credentials import CredentialError, CredentialResolver
 from tests.conftest import ScriptedLlm, dump_config_db
 from tests.fixtures.oauth_mcp_server import RunningServer
 from tests.test_agent_flow import call, text, user
@@ -305,3 +305,30 @@ def test_policy_validation(tmp_path: Path) -> None:
     )
     with pytest.raises(RegistryError, match="modes"):
         load_registry(p, {})
+
+
+async def test_oauth_sem_client_da_oauth_app_nao_e_oferecido(
+    tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Provedor sem registro dinâmico (GitHub): sem o client no ambiente, só token pessoal.
+    monkeypatch.delenv("GH_OAUTH_ID", raising=False)
+    p = tmp_path / "r.yaml"
+    p.write_text(
+        "servers:\n  - {name: gh, transport: http, url: 'https://a.b/mcp',"
+        " user_credentials: {modes: [token, oauth],"
+        " oauth: {client_id_env: GH_OAUTH_ID, client_secret_env: GH_OAUTH_SECRET}}}\n",
+        encoding="utf-8",
+    )
+    spec = load_registry(p, {})[0]
+    assert spec.user_creds is not None and spec.user_creds.modes == ["token"]
+    s = settings.model_copy(
+        update={
+            "mcp_servers_file": p,
+            "mcp_secrets_key": SecretStr(Fernet.generate_key().decode()),
+        }
+    )
+    resolver = CredentialResolver.for_settings(s)
+    with pytest.raises(CredentialError, match="GH_OAUTH_ID"):
+        await resolver.start_oauth(spec, "juninmd")
+    monkeypatch.setenv("GH_OAUTH_ID", "Iv1.x")
+    assert spec.user_creds.modes == ["token", "oauth"]
