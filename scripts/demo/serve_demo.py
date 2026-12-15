@@ -261,6 +261,8 @@ class DemoLlm(BaseLlm):
         fr = last.function_response if last else None
         text = (last.text or "") if last else ""
         if "cluster_agent" in tools or "github_agent" in tools:  # coordenador
+            if text.startswith("[Rotina agendada"):
+                return _text(ROUTINE_ANSWER)
             if fr and fr.name == "cluster_agent":
                 data = _json_in(fr.response)
                 if "pods" not in data:
@@ -323,6 +325,116 @@ class DemoLlm(BaseLlm):
         if "github_list_pull_requests" in tools:
             return _call("github_list_pull_requests", owner="juninmd")
         return _text("{}")
+
+
+ROUTINE_ANSWER = (
+    "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **nerd-watch-worker** "
+    "reiniciou 7 vezes (CrashLoopBackOff).\n"
+    "- **PRs**: 3 esperando sua revisão, todos com CI verde.\n"
+    "- **CI**: nada vermelho desde ontem."
+)
+
+
+async def seed_extras(runtime: AppRuntime) -> None:
+    """Conversas, uma aprovação pendente, rotinas e uso de exemplo para as telas novas."""
+    from datetime import UTC, date, datetime, timedelta
+
+    import httpx
+    from google.adk.runners import Runner
+    from google.adk.sessions import DatabaseSessionService
+
+    from megabrain.config_db import get_engine, usage_agents, usage_days
+    from megabrain.routines import Routine, RoutineStore
+
+    settings = runtime.settings
+    service = DatabaseSessionService(db_url=settings.session_db_url)
+    runner = Runner(app=runtime.app, session_service=service, auto_create_session=False)
+    convs = [
+        ("Como está o cluster agora?", "Como está o cluster agora?"),
+        ("PRs que precisam de mim", "Quais PRs abertos estão esperando por mim?"),
+        ("Reiniciar o nerd-watch-worker", None),
+    ]
+    for title, question in convs:
+        session = await service.create_session(
+            app_name=runtime.app.name,
+            user_id="juninmd",
+            state={"a2ui_client": True, "title": title},
+        )
+        if question is None:
+            action = {
+                "name": "restart_deployment",
+                "surfaceId": "cluster",
+                "context": {"namespace": "nerd-watch", "name": "nerd-watch-worker"},
+            }
+            question = f"{ACTION_PREFIX} {json.dumps(action)}"
+        msg = types.Content(role="user", parts=[types.Part(text=question)])
+        async for _ in runner.run_async(user_id="juninmd", session_id=session.id, new_message=msg):
+            pass
+    await runner.close()
+
+    today = date.fromisoformat(datetime.now(UTC).date().isoformat())
+    spend = [0.92, 1.31, 0.4, 2.08, 1.12, 0.77]
+    calls = [96, 140, 51, 230, 118, 83]
+    with get_engine(settings).begin() as conn:
+        base = 30.0
+        for i, (v, c) in enumerate(zip(spend, calls, strict=True)):
+            day = (today - timedelta(days=6 - i)).isoformat()
+            conn.execute(
+                usage_days.insert().values(
+                    day=day, llm_calls=c, spend_start=base, spend_last=base + v
+                )
+            )
+            base += v
+        # As conversas semeadas acima já contaram chamadas hoje: troca pela linha de exemplo.
+        conn.execute(usage_days.delete().where(usage_days.c.day == today.isoformat()))
+        conn.execute(usage_agents.delete().where(usage_agents.c.day == today.isoformat()))
+        conn.execute(
+            usage_days.insert().values(day=today.isoformat(), llm_calls=37, spend_start=base)
+        )
+        for agent, tin, tout in [
+            ("megabrain", 410_000, 52_000),
+            ("cluster_agent", 260_000, 31_000),
+            ("github_agent", 190_000, 22_000),
+            ("fast_news_agent", 70_000, 9_000),
+        ]:
+            conn.execute(
+                usage_agents.insert().values(
+                    day=today.isoformat(), agent=agent, calls=40, tokens_in=tin, tokens_out=tout
+                )
+            )
+    total = base + 1.84
+
+    def key_info(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"info": {"spend": total}})
+
+    if runtime.guardrails.spend is not None:
+        runtime.guardrails.spend._client = httpx.AsyncClient(
+            transport=httpx.MockTransport(key_info)
+        )
+        runtime.guardrails.spend.cap = 5.0
+
+    store = RoutineStore(settings)
+    store.create(
+        Routine(
+            name="Briefing da manhã",
+            prompt="Resumo da noite: saúde do cluster, PRs esperando minha revisão e CI vermelho.",
+            time="08:00",
+            weekdays=[0, 1, 2, 3, 4],
+            channel="web",
+        ),
+        login="juninmd",
+    )
+    store.create(
+        Routine(
+            name="Vigia do cluster",
+            prompt="Algum pod em CrashLoopBackOff, OOMKilled ou Pending há mais de 10 minutos?",
+            kind="interval",
+            every_minutes=15,
+            only_on_change=True,
+            channel="web",
+        ),
+        login="juninmd",
+    )
 
 
 async def seed_memory(runtime: AppRuntime) -> None:
@@ -511,6 +623,7 @@ servers:
     )
     runtime = AppRuntime(settings, {}, model=DemoLlm())
     asyncio.run(seed_memory(runtime))
+    asyncio.run(seed_extras(runtime))
     api = create_server(settings, runtime, web=False, verifier=AnyVerifier())
     # loop asyncio (não uvloop): o DNS passa pelo socket.getaddrinfo do start_evo_http.
     uvicorn.run(api, host="127.0.0.1", port=8080, log_level="warning", loop="asyncio")

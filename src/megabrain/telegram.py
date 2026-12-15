@@ -3,6 +3,10 @@
 * Só o chat do dono (`TELEGRAM_CHAT_ID`) é atendido; o resto é ignorado e auditado.
 * `/kill` liga o kill switch, `/status` mostra integrações e orçamento, `/new` abre sessão nova.
 * Pedidos de confirmação do ADK (`adk_request_confirmation`) viram botões Aprovar/Negar.
+  Os pendentes não vivem só em memória: ao subir, a ponte varre as sessões dela e manda de
+  novo os botões dos pedidos sem resposta (um reinício do pod não perde a aprovação).
+* As rotinas agendadas (routines.py) entregam a resposta por `send` e pedem aprovação por
+  `offer_confirmation`, na sessão do admin dono da rotina.
 """
 
 from __future__ import annotations
@@ -49,6 +53,7 @@ class PendingConfirmation:
     session_id: str
     call_id: str
     tool: str
+    user_id: str | None = None  # None = o usuário da própria ponte
 
 
 def confirmation_requests(event: Event) -> list[tuple[str, str, dict[str, Any]]]:
@@ -125,7 +130,61 @@ class TelegramBridge:
         for chunk in split_message(text):
             await self._call("sendMessage", chat_id=self.chat_id, text=chunk, **extra)
 
+    async def offer_confirmation(
+        self,
+        *,
+        user_id: str,
+        session_id: str,
+        call_id: str,
+        tool: str,
+        args: dict[str, Any],
+        note: str = "",
+    ) -> None:
+        """Manda os botões Aprovar/Negar de um pedido (de uma conversa daqui ou de uma rotina)."""
+        if any(p.call_id == call_id for p in self.pending.values()):
+            return
+        key = secrets.token_urlsafe(8)
+        owner = None if user_id == self.user_id else user_id
+        self.pending[key] = PendingConfirmation(session_id, call_id, tool, owner)
+        preview = json.dumps(args, ensure_ascii=False)[:1500]
+        await self.send(
+            f"⚠️ Aprovação necessária{note}\nTool: {tool}\nArgs: {preview}",
+            reply_markup={
+                "inline_keyboard": [
+                    [
+                        {"text": "✅ Aprovar", "callback_data": f"ok:{key}"},
+                        {"text": "🚫 Negar", "callback_data": f"no:{key}"},
+                    ]
+                ]
+            },
+        )
+
+    async def restore_pending(self) -> int:
+        """Reenvia os botões dos pedidos sem resposta das sessões da ponte (após reinício)."""
+        from megabrain.approvals import pending_for_user
+
+        try:
+            items = await pending_for_user(self.runner.session_service, self.app.name, self.user_id)
+        except Exception:
+            log.exception("não consegui recuperar as aprovações pendentes do Telegram")
+            return 0
+        for item in items:
+            try:
+                args = json.loads(item["args"])
+            except ValueError:
+                args = {"args": item["args"]}
+            await self.offer_confirmation(
+                user_id=self.user_id,
+                session_id=item["session_id"],
+                call_id=item["call_id"],
+                tool=item["tool"],
+                args=args if isinstance(args, dict) else {"args": args},
+                note=" (pedido de antes do reinício)",
+            )
+        return len(items)
+
     async def run_forever(self) -> None:
+        await self.restore_pending()
         while True:
             try:
                 updates = await self._call(
@@ -208,29 +267,19 @@ class TelegramBridge:
                 )
             ],
         )
-        await self._run(reply, session_id=pending.session_id)
+        await self._run(reply, session_id=pending.session_id, user_id=pending.user_id)
 
-    async def _run(self, content: types.Content, session_id: str | None = None) -> None:
+    async def _run(
+        self, content: types.Content, session_id: str | None = None, user_id: str | None = None
+    ) -> None:
         sid = session_id or self.session_id
+        uid = user_id or self.user_id
         await self._call("sendChatAction", chat_id=self.chat_id, action="typing")
         final: list[str] = []
-        async for event in self.runner.run_async(
-            user_id=self.user_id, session_id=sid, new_message=content
-        ):
+        async for event in self.runner.run_async(user_id=uid, session_id=sid, new_message=content):
             for call_id, tool, args in confirmation_requests(event):
-                key = secrets.token_urlsafe(8)
-                self.pending[key] = PendingConfirmation(sid, call_id, tool)
-                preview = json.dumps(args, ensure_ascii=False)[:1500]
-                await self.send(
-                    f"⚠️ Aprovação necessária\nTool: {tool}\nArgs: {preview}",
-                    reply_markup={
-                        "inline_keyboard": [
-                            [
-                                {"text": "✅ Aprovar", "callback_data": f"ok:{key}"},
-                                {"text": "🚫 Negar", "callback_data": f"no:{key}"},
-                            ]
-                        ]
-                    },
+                await self.offer_confirmation(
+                    user_id=uid, session_id=sid, call_id=call_id, tool=tool, args=args
                 )
             if event.author == self.root.name and event.is_final_response() and event.content:
                 final.extend(p.text for p in event.content.parts or [] if p.text and not p.thought)

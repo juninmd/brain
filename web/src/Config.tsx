@@ -1,7 +1,8 @@
-import {Blocks, Check, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Loader2, SlidersHorizontal, Users, Zap} from 'lucide-react';
+import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Loader2, SlidersHorizontal, Users, Zap} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import type {Overview} from './adk';
 import {getPlatform, parseRepos, savePlatform, type PlatformValues, type PlatformView} from './platformApi';
+import {UsageSection} from './Usage';
 
 /** Configurações gerais: uso, ajustes da plataforma (banco) e usuários. Integrações têm a tela própria. */
 export function ConfigPage({
@@ -59,6 +60,11 @@ export function ConfigPage({
             <div><strong>{overview?.memory?.backend ?? 'desligada'}</strong><span>memória · v{overview?.version ?? '?'}</span></div>
           </div>
         </div>
+      </section>
+
+      <section>
+        <h2 className="section-title"><DollarSign size={16} /> Custo</h2>
+        <UsageSection tick={overview?.budget.used ?? 0} />
       </section>
 
       {isAdmin && <PlatformForm onSaved={onSaved} />}
@@ -200,6 +206,17 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
                 value={d.daily_llm_call_cap}
                 onChange={e => set('daily_llm_call_cap', Number(e.target.value))}
               />
+            </label>
+            <label className="field grow">
+              <span>Teto em US$ por dia {fromDb('daily_spend_cap_usd')}</span>
+              <input
+                type="number"
+                min={0}
+                step={0.5}
+                value={d.daily_spend_cap_usd}
+                onChange={e => set('daily_spend_cap_usd', Number(e.target.value))}
+              />
+              <small>0 = sem teto. Lido do LiteLLM; se ele estiver fora do ar, não bloqueia.</small>
             </label>
             <label className="field grow">
               <span>Por pedido {fromDb('max_llm_calls_per_run')}</span>

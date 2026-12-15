@@ -1,7 +1,13 @@
 import {useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from 'react';
 import type {ActionPayload} from '@a2ui/web_core';
 import {
+  AlarmClock,
   ArrowUp,
+  Bell,
+  BookmarkPlus,
+  ExternalLink,
+  Search,
+  Trash2,
   Boxes,
   Check,
   ChevronRight,
@@ -35,7 +41,10 @@ import {
   HttpError,
   confirmation,
   createSession,
+  deleteSession,
   getOverview,
+  groupSessions,
+  listSessions,
   getSessionEvents,
   runSse,
   userText,
@@ -43,7 +52,11 @@ import {
   type Content,
   type Integration,
   type Overview,
+  type SessionMeta,
 } from './adk';
+import {getApprovals, type PendingApproval} from './approvalsApi';
+import {RoutinesPage} from './Routines';
+import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
@@ -100,13 +113,14 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'skills' | 'settings';
+type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'skills' | 'routines' | 'settings';
 export type IntegrationsTab = 'servers' | 'accounts' | 'market';
 const ROUTES: Record<string, [View, IntegrationsTab?]> = {
   '#configuracoes': ['settings'],
   '#memoria': ['memory'],
   '#conhecimento': ['knowledge'],
   '#skills': ['skills'],
+  '#rotinas': ['routines'],
   '#integracoes': ['integrations', 'servers'],
   '#integracoes/contas': ['integrations', 'accounts'],
   '#integracoes/marketplace': ['integrations', 'market'],
@@ -119,6 +133,7 @@ const HASH_OF_VIEW: Record<View, string> = {
   knowledge: '#conhecimento',
   integrations: '#integracoes',
   skills: '#skills',
+  routines: '#rotinas',
   settings: '#configuracoes',
 };
 const HASH_OF_TAB: Record<IntegrationsTab, string> = {
@@ -147,8 +162,14 @@ export default function App() {
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? 'owner';
   const isAdmin = overview?.user?.role === 'admin';
-  // Membro que abrir #skills cai na conversa (o servidor também recusa a API).
-  const shown: View = view === 'skills' && overview && !isAdmin ? 'chat' : view;
+  // Membro que abrir #skills ou #rotinas cai na conversa (o servidor também recusa a API).
+  const shown: View = (view === 'skills' || view === 'routines') && overview && !isAdmin ? 'chat' : view;
+  const [sessions, setSessions] = useState<SessionMeta[]>([]);
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  // Conversa a abrir (do menu, de uma aprovação ou a salva na abertura da página).
+  const [pendingOpen, setPendingOpen] = useState<string | null>(null);
 
   const onAction = useCallback((a: ActionPayload) => {
     const text = `${ACTION_PREFIX} ${JSON.stringify({name: a.name, surfaceId: a.surfaceId, context: a.context})}`;
@@ -207,34 +228,70 @@ export default function App() {
       return !o;
     });
 
-  // Histórico da sessão salva, só na abertura da página (as superfícies A2UI são
-  // reconstruídas a partir dos eventos).
+  // Conversa salva no navegador: reabre na abertura da página.
   const restoredRef = useRef(false);
   useEffect(() => {
-    const login = overview?.login;
-    if (restoredRef.current || !login) return;
+    if (restoredRef.current || !overview?.login) return;
     restoredRef.current = true;
     const saved = localStorage.getItem(SESSION_KEY);
-    if (!saved) return;
-    getSessionEvents(login, saved)
+    if (saved) setPendingOpen(saved);
+  }, [overview?.login]);
+
+  // Abre uma conversa: as superfícies A2UI são reconstruídas a partir dos eventos, no
+  // processador novo (um por conversa).
+  useEffect(() => {
+    const login = overview?.login;
+    if (!pendingOpen || !login) return;
+    const id = pendingOpen;
+    setPendingOpen(null);
+    getSessionEvents(login, id)
       .then(events => {
         const restored = replay(events);
         for (const t of restored) if (t.role === 'agent') for (const i of t.items) if (i.type === 'surface') deliver(processor, i.messages);
+        localStorage.setItem(SESSION_KEY, id);
+        setSession(id);
         setTurns(restored);
       })
       .catch(() => {
-        localStorage.removeItem(SESSION_KEY);
+        if (localStorage.getItem(SESSION_KEY) === id) localStorage.removeItem(SESSION_KEY);
         setSession(null);
+        setToast('Não consegui abrir essa conversa.');
       });
-  }, [overview?.login, processor]);
+  }, [pendingOpen, overview?.login, processor]);
+
+  // Conversas recentes (menu) e aprovações pendentes (sino).
+  const refreshSessions = useCallback(() => {
+    const login = overview?.login;
+    if (!login) return;
+    listSessions(login)
+      .then(setSessions)
+      .catch(() => {});
+  }, [overview?.login]);
+  useEffect(refreshSessions, [refreshSessions]);
+  const refreshApprovals = useCallback(() => {
+    if (!isAdmin) return;
+    getApprovals()
+      .then(setApprovals)
+      .catch(() => {});
+  }, [isAdmin]);
+  useEffect(() => {
+    refreshApprovals();
+    const t = setInterval(refreshApprovals, 20000);
+    return () => clearInterval(t);
+  }, [refreshApprovals, overviewTick]);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(t);
+  }, [toast]);
 
   useEffect(() => {
     listRef.current?.scrollTo({top: listRef.current.scrollHeight, behavior: 'smooth'});
   }, [turns]);
 
-  const ensureSession = useCallback(async () => {
+  const ensureSession = useCallback(async (title?: string) => {
     if (session) return session;
-    const id = await createSession(user);
+    const id = await createSession(user, title);
     localStorage.setItem(SESSION_KEY, id);
     setSession(id);
     return id;
@@ -248,7 +305,7 @@ export default function App() {
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       try {
-        const sid = await ensureSession();
+        const sid = await ensureSession(label && !label.startsWith(ACTION_PREFIX) ? label : undefined);
         await runSse(
           user,
           sid,
@@ -268,9 +325,11 @@ export default function App() {
         setTurns(t => closeTurns(t));
         setBusy(false);
         abortRef.current = null;
+        refreshSessions();
+        refreshApprovals();
       }
     },
-    [busy, ensureSession, processor, user],
+    [busy, ensureSession, processor, user, refreshSessions, refreshApprovals],
   );
   sendRef.current = send;
 
@@ -300,6 +359,62 @@ export default function App() {
     setSession(null);
     setTurns([]);
     setConversation(c => c + 1);
+  };
+
+  const openConversation = (id: string) => {
+    setApprovalsOpen(false);
+    go('chat');
+    if (id === session && turns.length > 0) return;
+    abortRef.current?.abort();
+    setTurns([]);
+    setConversation(c => c + 1);
+    setPendingOpen(id);
+  };
+
+  const removeConversation = async (id: string) => {
+    try {
+      await deleteSession(user, id);
+      if (id === session) newChat();
+      setSessions(list => list.filter(s => s.id !== id));
+    } catch (e) {
+      setToast(`Não consegui apagar: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  // Aprovar/negar pelo sino: na conversa aberta usa o card dela; nas outras, responde na
+  // sessão de origem (mesmo functionResponse) e a resposta fica guardada lá.
+  const [deciding, setDeciding] = useState<string | null>(null);
+  const decide = async (a: PendingApproval, ok: boolean) => {
+    if (a.session_id === session && view === 'chat') {
+      answer(a.call_id, ok);
+      setApprovals(list => list.filter(x => x.call_id !== a.call_id));
+      return;
+    }
+    setDeciding(a.call_id);
+    try {
+      let error: string | undefined;
+      await runSse(user, a.session_id, confirmation(a.call_id, ok), ev => {
+        if (ev.errorMessage) error = ev.errorMessage;
+      });
+      setToast(
+        error
+          ? `Falhou: ${error}`
+          : `${ok ? 'Aprovado' : 'Negado'}: ${a.tool}. A resposta ficou na conversa "${a.session_title || 'sem título'}".`,
+      );
+    } catch (e) {
+      setToast(`Não consegui responder: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setDeciding(null);
+      refreshApprovals();
+      refreshSessions();
+    }
+  };
+
+  const saveAsSkill = (turnId: string) => {
+    const ctx = turnContext(turns, turnId);
+    if (!ctx) return;
+    stashDraft(draftSkill(ctx.question, ctx.steps, ctx.answer));
+    go('skills');
   };
 
   const changed = () => setOverviewTick(t => t + 1);
@@ -339,6 +454,10 @@ export default function App() {
         view={shown}
         onView={go}
         isAdmin={isAdmin}
+        sessions={sessions}
+        current={shown === 'chat' ? session : null}
+        onOpen={id => (setNavOpen(false), openConversation(id))}
+        onDelete={id => void removeConversation(id)}
       />
       <main className={`main ${empty ? 'empty' : ''}`}>
         <header className="topbar">
@@ -352,12 +471,36 @@ export default function App() {
             {overview?.model ?? '—'} <span className={`status-dot ${busy ? 'busy' : overview?.killed ? 'killed' : ''}`} />
           </span>
           <div className="topbar-spacer" />
+          {isAdmin && (
+            <div className="bell-wrap">
+              <button
+                className={`top-btn ${approvalsOpen ? 'on' : ''}`}
+                onClick={() => (setApprovalsOpen(o => !o), refreshApprovals())}
+                aria-label={`Aprovações pendentes: ${approvals.length}`}
+                aria-expanded={approvalsOpen}
+                title="Aprovações pendentes"
+              >
+                <Bell size={20} />
+                {approvals.length > 0 && <span className="bell-badge">{approvals.length}</span>}
+              </button>
+              {approvalsOpen && (
+                <ApprovalsPanel
+                  items={approvals}
+                  deciding={deciding}
+                  onDecide={(a, ok) => void decide(a, ok)}
+                  onOpen={openConversation}
+                  onClose={() => setApprovalsOpen(false)}
+                />
+              )}
+            </div>
+          )}
           <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => setActivityOpen(o => !o)} aria-label="Atividade auditada" title="Atividade auditada">
             <History size={20} />
           </button>
           <span className="me" title={overview?.login ?? ''}>{(overview?.user?.name ?? overview?.login ?? '?').slice(0, 1).toUpperCase()}</span>
         </header>
 
+        {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (
           <div className="banner"><TriangleAlert size={16} /> {authError} Recarregue a página para entrar de novo.</div>
         )}
@@ -377,6 +520,10 @@ export default function App() {
         ) : shown === 'settings' ? (
           <div className="page">
             <ConfigPage overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
+          </div>
+        ) : shown === 'routines' ? (
+          <div className="page">
+            <RoutinesPage onOpenConversation={openConversation} onChanged={() => (changed(), refreshSessions())} />
           </div>
         ) : shown === 'skills' ? (
           <div className="page">
@@ -404,7 +551,15 @@ export default function App() {
                 t.role === 'user' ? (
                   <UserBubble key={t.id} turn={t} />
                 ) : (
-                  <AgentTurn key={t.id} items={t.items} done={t.done} processor={processor} onAnswer={answer} busy={busy} />
+                  <AgentTurn
+                    key={t.id}
+                    items={t.items}
+                    done={t.done}
+                    processor={processor}
+                    onAnswer={answer}
+                    busy={busy}
+                    onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
+                  />
                 ),
               )}
             </div>
@@ -430,7 +585,15 @@ function Sidebar({
   view,
   onView,
   isAdmin,
+  sessions,
+  current,
+  onOpen,
+  onDelete,
 }: {
+  sessions: SessionMeta[];
+  current: string | null;
+  onOpen: (id: string) => void;
+  onDelete: (id: string) => void;
   mobileOpen: boolean;
   onClose: () => void;
   overview: Overview | null;
@@ -473,7 +636,9 @@ function Sidebar({
         {item('knowledge', BookOpen, 'Conhecimento')}
         {item('integrations', Blocks, 'Integrações', overview?.integrations.length)}
         {isAdmin && item('skills', BookMarked, 'Skills')}
+        {isAdmin && item('routines', AlarmClock, 'Rotinas')}
       </nav>
+      {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} />}
       <div className="rail-spacer" />
       <nav className="nav" aria-label="Sistema">
         {item('settings', Settings2, 'Configurações')}
@@ -543,12 +708,14 @@ function AgentTurn({
   processor,
   onAnswer,
   busy,
+  onSaveSkill,
 }: {
   items: Item[];
   done: boolean;
   processor: Processor;
   onAnswer: (callId: string, ok: boolean) => void;
   busy: boolean;
+  onSaveSkill?: () => void;
 }) {
   const tools = items.filter((i): i is ToolStep => i.type === 'tool');
   const rest = items.filter(i => i.type !== 'tool');
@@ -592,7 +759,129 @@ function AgentTurn({
               return null;
           }
         })}
+        {done && onSaveSkill && tools.length > 0 && (
+          <button className="turn-action" onClick={onSaveSkill} title="Transforma os passos desta resposta num rascunho de skill para você revisar">
+            <BookmarkPlus size={14} /> Salvar como skill
+          </button>
+        )}
       </div>
+    </div>
+  );
+}
+
+function Recent({
+  sessions,
+  current,
+  onOpen,
+  onDelete,
+}: {
+  sessions: SessionMeta[];
+  current: string | null;
+  onOpen: (id: string) => void;
+  onDelete: (id: string) => void;
+}) {
+  const [q, setQ] = useState('');
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const filtered = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return term ? sessions.filter(s => (s.title || 'conversa sem título').toLowerCase().includes(term)) : sessions;
+  }, [q, sessions]);
+  const groups = useMemo(() => groupSessions(filtered.slice(0, 80)), [filtered]);
+  if (sessions.length === 0) return null;
+  return (
+    <section className="recent" aria-label="Conversas recentes">
+      <div className="recent-head">Recentes</div>
+      {sessions.length > 6 && (
+        <label className="recent-search">
+          <Search size={14} aria-hidden />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar conversas" aria-label="Buscar conversas" />
+        </label>
+      )}
+      <div className="recent-list">
+        {groups.map(([label, items]) => (
+          <div key={label}>
+            <div className="recent-group">{label}</div>
+            {items.map(s => (
+              <div key={s.id} className={`recent-item ${s.id === current ? 'on' : ''}`}>
+                <button className="recent-open" onClick={() => onOpen(s.id)} aria-current={s.id === current ? 'page' : undefined} title={s.title || undefined}>
+                  {s.routine && <AlarmClock size={13} aria-label="rotina" />}
+                  <span>{s.title || 'Conversa sem título'}</span>
+                </button>
+                {confirm === s.id ? (
+                  <button className="recent-del sure" onClick={() => (setConfirm(null), onDelete(s.id))} aria-label="Confirmar exclusão">
+                    <Check size={14} />
+                  </button>
+                ) : (
+                  <button className="recent-del" onClick={() => setConfirm(s.id)} aria-label={`Apagar ${s.title || 'conversa'}`}>
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+        {groups.length === 0 && <p className="muted small recent-group">Nada encontrado.</p>}
+      </div>
+    </section>
+  );
+}
+
+function ApprovalsPanel({
+  items,
+  deciding,
+  onDecide,
+  onOpen,
+  onClose,
+}: {
+  items: PendingApproval[];
+  deciding: string | null;
+  onDecide: (a: PendingApproval, ok: boolean) => void;
+  onOpen: (sessionId: string) => void;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const onEsc = (e: globalThis.KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onEsc);
+    return () => window.removeEventListener('keydown', onEsc);
+  }, [onClose]);
+  return (
+    <div className="approvals-panel glass" role="dialog" aria-label="Aprovações pendentes">
+      <header>
+        <strong>Aprovações pendentes</strong>
+        <button className="top-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+      </header>
+      {items.length === 0 ? (
+        <p className="muted small">Nada esperando por você.</p>
+      ) : (
+        <ul>
+          {items.map(a => {
+            let args = a.args;
+            try {
+              args = JSON.stringify(JSON.parse(a.args), null, 2);
+            } catch {
+              /* já é texto */
+            }
+            return (
+              <li key={a.call_id}>
+                <div className="approval-tool mono">{a.tool}</div>
+                <p className="small">{hintText(a.hint, a.tool)}</p>
+                <div className="muted small">
+                  {a.routine ? <AlarmClock size={12} /> : <MessageSquare size={12} />} {a.session_title || 'Conversa sem título'}
+                  {a.ts ? ` · ${new Date(a.ts * 1000).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}` : ''}
+                </div>
+                <pre className="mono">{args}</pre>
+                <div className="approval-actions">
+                  <button className="btn ok" disabled={deciding !== null} onClick={() => onDecide(a, true)}>
+                    {deciding === a.call_id ? <span className="spin-dot" /> : <Check size={15} />} Aprovar
+                  </button>
+                  <button className="btn no" disabled={deciding !== null} onClick={() => onDecide(a, false)}><X size={15} /> Negar</button>
+                  <button className="btn" onClick={() => onOpen(a.session_id)}><ExternalLink size={15} /> Abrir conversa</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -635,6 +924,8 @@ const AUDIT_LABEL: Record<string, string> = {
   memory_delete: 'esqueceu',
   knowledge_index: 'conhecimento',
   skill_config: 'skill',
+  routine_run: 'rotina',
+  routine_config: 'rotina',
   credential_config: 'credenciais',
 };
 
@@ -686,6 +977,9 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
                 {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
                   `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? 'apagada' : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${String(e.data.chars)} caracteres` : ''}`}
                 {e.kind === 'knowledge_index' && `reindexado por ${String(e.data.by ?? '?')} · ${String(e.data.seconds ?? '?')}s`}
+                {e.kind === 'routine_run' && `${String(e.data.name ?? '')} · ${String(e.data.status ?? '')}`}
+                {e.kind === 'routine_config' &&
+                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}`}
                 {e.kind === 'skill_config' &&
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.skill ?? '')}`}
                 {e.kind === 'mcp_config' &&

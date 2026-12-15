@@ -192,11 +192,15 @@ def make_specialist(spec: ServerSpec, settings: Settings, model: BaseLlm | None 
 
 
 def make_guardrails(settings: Settings) -> GuardrailsPlugin:
+    from megabrain.usage import SpendTracker, UsageStore
+
+    store = UsageStore(settings)
     return GuardrailsPlugin(
         audit=AuditLog(settings.audit_dir),
         kill_file=settings.kill_file,
-        budget=DailyBudget(settings.daily_llm_call_cap),
+        budget=DailyBudget(settings.daily_llm_call_cap, store=store),
         directory=UserDirectory.from_settings(settings),
+        spend=SpendTracker(settings, store),
     )
 
 

@@ -84,14 +84,68 @@ const opts: RequestInit = {credentials: 'same-origin'};
 
 export const getOverview = () => fetch('/api/overview', opts).then(r => json<Overview>(r));
 
-export async function createSession(user: string): Promise<string> {
+/** Título da conversa: a primeira mensagem, numa linha, curta. */
+export const titleFrom = (text: string, max = 80) => {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+};
+
+export async function createSession(user: string, title?: string): Promise<string> {
+  const state = title ? {...A2UI_STATE, title: titleFrom(title)} : A2UI_STATE;
   const res = await fetch(`/apps/${APP}/users/${encodeURIComponent(user)}/sessions`, {
     ...opts,
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify({state: A2UI_STATE}),
+    body: JSON.stringify({state}),
   });
   return (await json<{id: string}>(res)).id;
+}
+
+export type SessionMeta = {id: string; title: string; updated: number; routine: string | null};
+
+type RawSession = {id: string; state?: Record<string, unknown>; lastUpdateTime?: number};
+
+/** Conversas do próprio login, da mais recente para a mais antiga (sem os eventos). */
+export function toSessionMeta(raw: RawSession[]): SessionMeta[] {
+  return raw
+    .map(s => ({
+      id: s.id,
+      title: typeof s.state?.title === 'string' ? s.state.title : '',
+      updated: Number(s.lastUpdateTime ?? 0),
+      routine: typeof s.state?.routine === 'string' ? s.state.routine : null,
+    }))
+    .sort((a, b) => b.updated - a.updated);
+}
+
+export async function listSessions(user: string): Promise<SessionMeta[]> {
+  const res = await fetch(`/apps/${APP}/users/${encodeURIComponent(user)}/sessions`, opts);
+  return toSessionMeta(await json<RawSession[]>(res));
+}
+
+export async function deleteSession(user: string, session: string): Promise<void> {
+  const res = await fetch(`/apps/${APP}/users/${encodeURIComponent(user)}/sessions/${encodeURIComponent(session)}`, {
+    ...opts,
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new HttpError(res.status, `${res.status} ${res.statusText}`);
+}
+
+/** Agrupa por "Hoje", "Ontem", "Últimos 7 dias" e "Mais antigas". */
+export function groupSessions(list: SessionMeta[], now = Date.now()): [string, SessionMeta[]][] {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  const today = start.getTime() / 1000;
+  const groups: [string, SessionMeta[]][] = [
+    ['Hoje', []],
+    ['Ontem', []],
+    ['Últimos 7 dias', []],
+    ['Mais antigas', []],
+  ];
+  for (const s of list) {
+    const i = s.updated >= today ? 0 : s.updated >= today - 86400 ? 1 : s.updated >= today - 6 * 86400 ? 2 : 3;
+    groups[i][1].push(s);
+  }
+  return groups.filter(([, items]) => items.length > 0);
 }
 
 export async function getSessionEvents(user: string, session: string): Promise<AdkEvent[]> {

@@ -95,6 +95,8 @@ class AppRuntime:
             self._app = new
             self.version += 1
             self.guardrails.budget.cap = self.settings.daily_llm_call_cap
+            if self.guardrails.spend is not None:
+                self.guardrails.spend.cap = self.settings.daily_spend_cap_usd
             if self.indexer is not None:
                 self.indexer.repos = list(self.settings.knowledge_repos)
         for listener in list(self._listeners):
