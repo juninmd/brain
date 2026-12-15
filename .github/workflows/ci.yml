@@ -96,6 +96,9 @@ jobs:
           push: false
           load: true
           tags: megabrain:ci
+          # Le o cache que o docker.yml grava a cada push no main (mesmo scope do
+          # base-actions/docker-build-push). So leitura: o PR nao suja o cache do main.
+          cache-from: type=gha,scope=Build and Push Docker Image-${{ github.repository }}
       - name: Smoke test
         run: |
           docker run --rm --entrypoint kubernetes-mcp-server megabrain:ci --version
