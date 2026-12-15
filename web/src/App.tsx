@@ -164,7 +164,12 @@ export default function App() {
     const load = () =>
       getOverview()
         .then(o => alive && (setOverview(o), setAuthError(null)))
-        .catch(e => alive && setAuthError(e instanceof HttpError && e.status === 401 ? 'Sessão GitHub expirada.' : String(e)));
+        .catch(e => {
+          if (!alive) return;
+          // Token do GitHub revogado: sai da sessão do oauth2-proxy e entra de novo.
+          if (e instanceof HttpError && e.reauth) location.assign(e.reauth);
+          setAuthError(e instanceof HttpError && e.status === 401 ? 'Sessão GitHub expirada.' : String(e));
+        });
     load();
     const t = setInterval(load, busy ? 3000 : 12000);
     return () => {

@@ -74,7 +74,8 @@ class GitHubTokenVerifier:
         self.allowed = {s.lower() for s in allowed_logins}
         self._client = client
         self._clock = clock
-        self._cache: dict[str, tuple[float, str | None, bool]] = {}
+        # hash do token -> (expira, login autorizado, só identidade, recusado pelo GitHub)
+        self._cache: dict[str, tuple[float, str | None, bool, bool]] = {}
 
     async def login_for(self, token: str) -> str | None:
         """Retorna o login autorizado ou None. Cacheia pelo hash do token (nunca o token)."""
@@ -85,10 +86,11 @@ class GitHubTokenVerifier:
         hit = self._cache.get(key)
         if hit and hit[0] > now:
             return hit[1]
-        login, scopes = await self._fetch_identity(token)
+        status, login, scopes = await self._fetch(token)
         allowed = login if login and login.lower() in self.allowed else None
         ttl = _OK_TTL if allowed else _DENY_TTL
-        self._cache[key] = (now + ttl, allowed, bool(allowed) and identity_only(scopes))
+        identity = bool(allowed) and identity_only(scopes)
+        self._cache[key] = (now + ttl, allowed, identity, status == 401)
         if len(self._cache) > 1024:
             self._cache = {k: v for k, v in self._cache.items() if v[0] > now}
         return allowed
@@ -98,10 +100,19 @@ class GitHubTokenVerifier:
         hit = self._cache.get(hashlib.sha256(token.encode()).hexdigest()) if token else None
         return bool(hit and hit[0] > self._clock() and hit[2])
 
-    async def _fetch_login(self, token: str) -> str | None:
-        return (await self._fetch_identity(token))[0]
+    def is_revoked(self, token: str) -> bool:
+        """True se o GitHub recusou o token (401: revogado ou expirado), já checado por login_for.
 
-    async def _fetch_identity(self, token: str) -> tuple[str | None, str | None]:
+        Diferente de "login fora da allowlist" e de falha de rede: só aqui vale a pena
+        mandar o navegador entrar de novo.
+        """
+        hit = self._cache.get(hashlib.sha256(token.encode()).hexdigest()) if token else None
+        return bool(hit and hit[0] > self._clock() and hit[3])
+
+    async def _fetch_login(self, token: str) -> str | None:
+        return (await self._fetch(token))[1]
+
+    async def _fetch(self, token: str) -> tuple[int | None, str | None, str | None]:
         headers = {
             "Authorization": f"Bearer {token}",
             "Accept": "application/vnd.github+json",
@@ -112,11 +123,12 @@ class GitHubTokenVerifier:
         try:
             resp = await client.get(GITHUB_USER_URL, headers=headers)
         except httpx.HTTPError:
-            return None, None
+            return None, None, None
         finally:
             if self._client is None:
                 await client.aclose()
         if resp.status_code != 200:
-            return None, None
+            return resp.status_code, None, None
         login = resp.json().get("login")
-        return (login if isinstance(login, str) else None), resp.headers.get("x-oauth-scopes")
+        scopes = resp.headers.get("x-oauth-scopes")
+        return 200, (login if isinstance(login, str) else None), scopes
