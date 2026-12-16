@@ -10,13 +10,17 @@ COPY web ./
 RUN npm run build
 
 FROM python:3.13-slim-trixie AS build
-ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
+# Sem UV_COMPILE_BYTECODE: os .pyc somavam ~134MB no venv. O Python compila em
+# memória no import (a partida fica ~3,5s mais lenta; o startupProbe dá 180s).
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_PROJECT_ENVIRONMENT=/app/.venv
 RUN pip install --no-cache-dir uv==0.11.32
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY src ./src
-RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable
+# Tira a UI de admin do proxy do LiteLLM (~20MB de estáticos): o megabrain só usa o SDK.
+RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable \
+    && rm -rf /app/.venv/lib/python3.13/site-packages/litellm/proxy/_experimental/out
 
 # kubernetes-mcp-server (binário Go estático), conferido por sha256.
 FROM debian:trixie-slim AS kmcp
@@ -48,22 +52,23 @@ RUN set -eu; \
     npm install --no-save --ignore-scripts --no-audit --no-fund "@azure/mcp-${plat}@${AZURE_MCP_VERSION}"; \
     cp -r "node_modules/@azure/mcp-${plat}/dist" /azmcp
 
-# Grafana: binário Go estático oficial, conferido por sha256.
+# Grafana: binário Go estático oficial, conferido por sha256. Baixado com ADD
+# (como o kubernetes-mcp-server), sem apt nem curl no estágio.
 FROM debian:trixie-slim AS grafanamcp
 ARG TARGETARCH
 ARG GRAFANA_MCP_VERSION=2.6.0
 ARG GRAFANA_MCP_SHA256_amd64=08c3bacc3e2ad38bc2f14400caac06b5dfe52d855f3420120bf35863e0cadda2
 ARG GRAFANA_MCP_SHA256_arm64=dba7a1333e1dfbc74e8660cecbb2e1bd4121f15b56825e58dfe3f7d1430cd92a
+ADD https://github.com/grafana/mcp-grafana/releases/download/v${GRAFANA_MCP_VERSION}/mcp-grafana_Linux_x86_64.tar.gz /tmp/g-amd64.tgz
+ADD https://github.com/grafana/mcp-grafana/releases/download/v${GRAFANA_MCP_VERSION}/mcp-grafana_Linux_arm64.tar.gz /tmp/g-arm64.tgz
 RUN set -eu; \
     case "${TARGETARCH}" in \
-      amd64) arch=x86_64; sum="${GRAFANA_MCP_SHA256_amd64}";; \
-      arm64) arch=arm64; sum="${GRAFANA_MCP_SHA256_arm64}";; \
+      amd64) sum="${GRAFANA_MCP_SHA256_amd64}";; \
+      arm64) sum="${GRAFANA_MCP_SHA256_arm64}";; \
       *) echo "arch sem checksum"; exit 1;; \
     esac; \
-    apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl >/dev/null; \
-    curl -fsSL -o /tmp/g.tgz "https://github.com/grafana/mcp-grafana/releases/download/v${GRAFANA_MCP_VERSION}/mcp-grafana_Linux_${arch}.tar.gz"; \
-    echo "${sum}  /tmp/g.tgz" | sha256sum -c -; \
-    tar -xzf /tmp/g.tgz -C /usr/local/bin mcp-grafana
+    echo "${sum}  /tmp/g-${TARGETARCH}.tgz" | sha256sum -c -; \
+    tar -xzf "/tmp/g-${TARGETARCH}.tgz" -C /usr/local/bin mcp-grafana
 
 # PagerDuty: pacote Python oficial num venv isolado (como o da AWS).
 FROM python:3.13-slim-trixie AS pdmcp
