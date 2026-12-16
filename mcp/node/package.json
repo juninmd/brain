@@ -3,7 +3,7 @@
   "private": true,
   "description": "Servidores MCP oficiais em Node empacotados na imagem do megabrain (versões fixas).",
   "dependencies": {
-    "@sentry/mcp-server": "4.7.0",
+    "@sentry/mcp-server": "4.8.0",
     "argocd-mcp": "0.9.0"
   }
 }
