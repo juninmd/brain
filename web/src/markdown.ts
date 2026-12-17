@@ -14,4 +14,10 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
 };
 
 export const renderMd = (text: string): string =>
-  DOMPurify.sanitize(md.render(text), {ADD_ATTR: ['target']});
+  DOMPurify.sanitize(
+    md
+      .render(text)
+      .replace(/<table>/g, '<div class="table-wrap"><table>')
+      .replace(/<\/table>/g, '</table></div>'),
+    {ADD_ATTR: ['target']},
+  );

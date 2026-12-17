@@ -131,6 +131,20 @@ def content_text(content: types.Content | None) -> str:
     return "".join(p.text or "" for p in content.parts if not getattr(p, "thought", False))
 
 
+def is_tool_continuation(llm_request: Any) -> bool:
+    """True quando o modelo está retomando após uma functionResponse (tool loop).
+
+    Inserir memória/RAG depois da functionResponse (como o helper transitório do ADK faz)
+    faz modelos OpenAI-compatible (LiteLLM) tratarem o bloco antigo como a mensagem nova e
+    ignorarem o resultado da ferramenta. No turno inicial a injeção continua normal.
+    """
+    contents = getattr(llm_request, "contents", None) or []
+    if not contents:
+        return False
+    parts = getattr(contents[-1], "parts", None) or []
+    return any(getattr(p, "function_response", None) for p in parts)
+
+
 def _clip(text: str, limit: int) -> str:
     text = text.strip()
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"

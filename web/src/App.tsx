@@ -681,7 +681,7 @@ function Welcome({
         ))}
       </div>
       <p className="fineprint">
-        {integrations.length || 'As'} integrações via MCP · respostas com interfaces A2UI · somente leitura por padrão
+        {integrations.length === 1 ? '1 integração' : `${integrations.length || 'As'} integrações`} via MCP · respostas com interfaces A2UI · somente leitura por padrão
       </p>
     </div>
   );

@@ -158,7 +158,7 @@ def next_run(item: StoredRoutine, tz: ZoneInfo, now: datetime | None = None) -> 
     if r.kind == "interval":
         base = last or _parse(item.state.get("created_at")) or now
         nxt = base + timedelta(minutes=r.every_minutes)
-        return max(nxt, now) if last is None else nxt
+        return max(nxt, now)
     hour, minute = (int(x) for x in r.time.split(":"))
     local = now.astimezone(tz)
     for offset in range(0, 8):

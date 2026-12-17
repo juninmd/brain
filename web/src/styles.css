@@ -158,7 +158,10 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 .md pre { padding: 14px 16px; border-radius: 16px; background: var(--surface); overflow: auto; }
 .md pre code { background: none; padding: 0; }
 .md table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
-.md th, .md td { padding: 8px 12px; border-bottom: 1px solid var(--line-2); text-align: left; }
+.md .table-wrap { margin: 0 0 12px; max-width: 100%; overflow-x: auto; border: 1px solid var(--line-2); border-radius: 12px; }
+.md .table-wrap table { width: max-content; min-width: 100%; margin: 0; }
+.md th, .md td { padding: 8px 12px; border-bottom: 1px solid var(--line-2); text-align: left; white-space: nowrap; }
+.md .table-wrap tr:last-child td { border-bottom: 0; }
 .md.streaming > :last-child::after { content: '▍'; margin-left: 2px; color: var(--accent); animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
@@ -727,7 +730,8 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
   .row { gap: 10px; margin: 18px 0; }
   .row.agent .avatar { width: 22px; height: 22px; }
   .bubble { max-width: 88%; padding: 10px 14px; border-radius: 20px 4px 20px 20px; }
-  .md table { display: block; overflow-x: auto; }
+  .md .table-wrap { border-radius: 10px; }
+  .md .table-wrap table { width: max-content; }
   .md pre { max-width: calc(100vw - 60px); }
   .trace-steps .args { display: none; }
   .surface-body { padding: 16px 14px; border-radius: 20px; }

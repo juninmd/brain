@@ -31,6 +31,7 @@ from megabrain.memory import (
     content_text,
     drain,
     grounded_in,
+    is_tool_continuation,
 )
 
 if TYPE_CHECKING:
@@ -184,6 +185,8 @@ class MemoryRecallTool(BaseTool):
     async def process_llm_request(
         self, *, tool_context: ToolContext, llm_request: LlmRequest
     ) -> None:
+        if is_tool_continuation(llm_request):
+            return
         block = await self._block_for(tool_context)
         if block:
             llm_request._insert_transient_user_content(  # API do próprio ADK (PreloadMemoryTool)

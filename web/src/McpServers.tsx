@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useState, type FormEvent} from 'react';
+import {useCallback, useEffect, useRef, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {
   Boxes,
@@ -286,6 +286,10 @@ function ServerForm({
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const probeRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (probe) probeRef.current?.scrollIntoView({block: 'nearest'});
+  }, [probe]);
   const set = <K extends keyof ServerDraft>(k: K, v: ServerDraft[K]) => {
     setD(prev => ({...prev, [k]: v}));
     setProbe(null);
@@ -479,7 +483,7 @@ function ServerForm({
           </label>
 
           {probe && (
-            <div className={`probe ${probe.ok ? 'ok' : 'fail'}`}>
+            <div ref={probeRef} className={`probe ${probe.ok ? 'ok' : 'fail'}`}>
               {probe.ok ? (
                 <>
                   <div className="probe-head">
