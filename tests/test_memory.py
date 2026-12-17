@@ -393,3 +393,26 @@ def test_memory_api_crud_csrf_and_scoping(settings: Settings) -> None:
 
         assert client.delete(f"/api/memory/{mid}", headers=OK).status_code == 200
         assert client.delete(f"/api/memory/{mid}", headers=OK).status_code == 404
+
+
+def test_tool_continuation_detection() -> None:
+    from types import SimpleNamespace
+
+    from google.genai import types
+
+    from megabrain.memory import is_tool_continuation
+
+    user = SimpleNamespace(role="user", parts=[types.Part(text="oi")])
+    tool_response = SimpleNamespace(
+        role="user",
+        parts=[
+            types.Part(
+                function_response=types.FunctionResponse(
+                    id="c1", name="cluster_pods_list", response={"ok": True}
+                )
+            )
+        ],
+    )
+    assert not is_tool_continuation(SimpleNamespace(contents=[user]))
+    assert is_tool_continuation(SimpleNamespace(contents=[user, tool_response]))
+    assert not is_tool_continuation(SimpleNamespace(contents=[]))

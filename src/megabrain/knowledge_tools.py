@@ -12,7 +12,7 @@ from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
 from megabrain.knowledge import KnowledgeStore, Passage
-from megabrain.memory import content_text
+from megabrain.memory import content_text, is_tool_continuation
 
 if TYPE_CHECKING:
     from google.adk.models.llm_request import LlmRequest
@@ -78,6 +78,8 @@ class KnowledgeRecallTool(BaseTool):
     async def process_llm_request(
         self, *, tool_context: ToolContext, llm_request: LlmRequest
     ) -> None:
+        if is_tool_continuation(llm_request):
+            return
         block = await self._block_for(tool_context)
         if block:
             llm_request._insert_transient_user_content(

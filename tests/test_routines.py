@@ -78,6 +78,7 @@ def test_interval_schedule_and_validation() -> None:
     assert not is_due(item, SP, now)
     item.state["last_run"] = (now - timedelta(minutes=15)).isoformat()
     assert is_due(item, SP, now)
+    assert next_run(item, SP, now + timedelta(hours=1)) == now + timedelta(hours=1)
     with pytest.raises(ValueError):
         Routine(name="x", prompt="abc", kind="interval", every_minutes=5)
     with pytest.raises(ValueError, match="segredo"):

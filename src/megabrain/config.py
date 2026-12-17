@@ -6,6 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
+from dotenv import load_dotenv
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
@@ -156,4 +157,8 @@ class Settings(BaseSettings):
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
+    # `Settings` lê o `.env` para os campos daqui, mas o registro MCP (`${VAR}` em
+    # mcp_servers.yaml), `env_passthrough` e `secret_headers` consultam `os.environ`.
+    # Carregar no boot faz o `.env` documentado no README valer também para eles.
+    load_dotenv(".env", override=False)
     return Settings()
