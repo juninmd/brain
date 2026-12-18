@@ -109,6 +109,8 @@ class Routine(BaseModel):
     def _ok(self) -> Routine:
         if not self.name:
             raise ValueError("dê um nome à rotina")
+        if not self.prompt:
+            raise ValueError("escreva a pergunta da rotina")
         return self
 
 

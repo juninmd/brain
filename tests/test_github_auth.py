@@ -54,6 +54,17 @@ async def test_verifier_network_error_fails_closed() -> None:
     assert await v.login_for("tok") is None
 
 
+@respx.mock
+async def test_verifier_malformed_success_response_fails_closed() -> None:
+    for response in (
+        httpx.Response(200, text="<html>proxy</html>"),
+        httpx.Response(200, json=["not", "an", "object"]),
+    ):
+        respx.get(GITHUB_USER_URL).mock(return_value=response)
+        v = GitHubTokenVerifier(["juninmd"], client=httpx.AsyncClient())
+        assert await v.login_for("tok") is None
+
+
 class StaticVerifier(GitHubTokenVerifier):
     def __init__(self) -> None:
         super().__init__(["juninmd"])

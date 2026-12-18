@@ -133,7 +133,10 @@ class ServerInput(BaseModel):
     def _description(cls, v: str) -> str:
         # Vai para o prompt do coordenador: uma linha só, sem `{}` (o ADK trataria
         # `{chave}` como variável de estado da sessão).
-        return re.sub(r"\s+", " ", re.sub(r"[{}]", "", v)).strip()
+        cleaned = re.sub(r"\s+", " ", re.sub(r"[{}]", "", v)).strip()
+        if not cleaned:
+            raise ValueError("informe o que o servidor sabe fazer")
+        return cleaned
 
     @field_validator("url")
     @classmethod

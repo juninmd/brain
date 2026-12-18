@@ -85,6 +85,8 @@ def test_interval_schedule_and_validation() -> None:
         Routine(name="x", prompt="use o token ghp_" + "a" * 36)
     with pytest.raises(ValueError):
         Routine(name="x", prompt="abc", time="25:00")
+    with pytest.raises(ValueError, match="pergunta"):
+        Routine(name="x", prompt="   ")
 
 
 class FakeNotifier:

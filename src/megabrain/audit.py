@@ -74,9 +74,19 @@ def verify(path: Path) -> tuple[bool, int, str]:
         for n, line in enumerate(fh, start=1):
             if not line.strip():
                 continue
-            rec = json.loads(line)
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                return False, count, f"cadeia quebrada na linha {n}"
+            if (
+                not isinstance(rec, dict)
+                or not isinstance(rec.get("data"), dict)
+                or not isinstance(rec.get("hash"), str)
+                or any(k not in rec for k in ("ts", "kind", "data"))
+            ):
+                return False, count, f"cadeia quebrada na linha {n}"
             event = {k: rec[k] for k in ("ts", "kind", "data")}
-            if rec.get("prev") != prev or _digest(prev, event) != rec.get("hash"):
+            if rec.get("prev") != prev or _digest(prev, event) != rec["hash"]:
                 return False, count, f"cadeia quebrada na linha {n}"
             prev = rec["hash"]
             count += 1
