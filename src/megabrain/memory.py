@@ -102,7 +102,7 @@ _STOP = frozenset((
     "meus", "minhas", "voce", "voces", "ele", "ela", "eles", "elas", "nos", "nao", "sim",
     "tem", "ter", "ser", "foi", "sao", "era", "quando", "onde", "qual", "quais", "quem",
     "porque", "pois", "tambem", "muito", "pouco", "the", "and", "for", "lembra", "lembre",
-    "lembrar", "guarda", "guarde", "anota", "anote", "salva", "salve", "sempre", "antonio",
+    "lembrar", "guarda", "guarde", "anota", "anote", "salva", "salve", "sempre",
 ))
 # fmt: on
 

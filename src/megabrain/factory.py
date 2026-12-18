@@ -45,7 +45,7 @@ um servidor MCP:
 
 Regras:
 - Delegue ao especialista certo e combine as respostas. Para perguntas que cruzam domínios
-  (ex.: "o deploy do fast-news está saudável e o CI passou?"), consulte cada especialista.
+  (ex.: "o deploy do meu-app está saudável e o CI passou?"), consulte cada especialista.
 - Ao delegar ao github_agent sobre "meus" repositórios, PRs, issues ou CI, informe o login
   GitHub de quem fala (campo "Quem fala agora") no pedido; nunca use o nome da pessoa como
   owner e nunca peça o nome do repositório: o especialista pode usar search_repositories e

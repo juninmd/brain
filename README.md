@@ -92,9 +92,9 @@ Regras de segurança (mais rígidas que o YAML do GitOps):
   na URL são recusados;
 - auth `github_identity` (token sem acesso a repositórios), `secret` (token próprio) ou nenhuma.
   O `GITHUB_TOKEN` nunca vai para servidores cadastrados aqui;
-- segredos cifrados com Fernet (`MCP_SECRETS_KEY`, vinda do ExternalSecret), arquivo `0600` no
-  volume; a API nunca devolve o segredo, nem cifrado. Se a chave mudar, o servidor sai do agente
-  (fail-closed) até você informar o token de novo;
+- segredos cifrados com Fernet (`MCP_SECRETS_KEY`, vinda do ExternalSecret) no banco de
+  configuração (`mb_mcp_servers`); a API nunca devolve o segredo, nem cifrado. Se a chave mudar,
+  o servidor sai do agente (fail-closed) até você informar o token de novo;
 - padrão **somente leitura**; escrita só no modo com aprovação humana;
 - servidores do GitOps aparecem como somente leitura na tela; toda criação, alteração, teste e
   remoção vai para a auditoria (`mcp_config`), sem segredos.
