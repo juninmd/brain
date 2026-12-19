@@ -14,7 +14,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 - Live check against real services: `uv run megabrain check`. Audit chain: `uv run megabrain audit-verify`.
 
 ## Stack
-- Python 3.13, uv, google-adk 2.16 `[mcp,a2a]`, LiteLLM (pinned to ADK's range), pydantic-settings, SQLAlchemy async (asyncpg / aiosqlite).
+- Python 3.13, uv, google-adk 2.17 `[mcp,a2a]`, LiteLLM (pinned to ADK's range), pydantic-settings, SQLAlchemy async (asyncpg / aiosqlite).
 - Model: `LiteLlm("litellm_proxy/<MEGABRAIN_MODEL>")`, default `cloud/auto`. Never call a provider directly. Embeddings: `local/nomic-embed` (768 dims) via LiteLLM.
 - Postgres + pgvector in the cluster (memory + RAG). SQLite fallback locally and in tests.
 - UI: React 19 + Vite in `web/`, A2UI 1.0 (`@a2ui/react`), served at `/` and talking to ADK `/run_sse`.

@@ -64,7 +64,7 @@ class SingleAppLoader(BaseAgentLoader):
 def _adk_server(api: FastAPI) -> Any | None:
     """Acha o ApiServer do ADK (dono do cache de Runners) pelas closures das rotas.
 
-    O ADK 2.16 não expõe o servidor, mas guarda `runners_to_clean`: um nome posto ali faz
+    O ADK 2.17 não expõe o servidor, mas guarda `runners_to_clean`: um nome posto ali faz
     o próximo pedido fechar o Runner antigo (e seus MCPs) e criar um novo.
     """
     for route in api.routes:
