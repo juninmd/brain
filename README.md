@@ -1,6 +1,6 @@
 # megabrain
 
-Plataforma de **DevOps/GitOps com IA**: um agente central sobre o **Google ADK 2.16**, com
+Plataforma de **DevOps/GitOps com IA**: um agente central sobre o **Google ADK 2.17**, com
 modelos servidos por um **LiteLLM** seu. Ele conversa com seus projetos, nuvens e ferramentas
 através de **MCP**, sempre autenticado com **GitHub**, e com o **cluster Kubernetes** onde roda,
 em modo somente leitura.
@@ -178,7 +178,7 @@ mais relevantes entram no contexto, com o link da fonte; o agente também tem
 
 Skills no formato [Agent Skills](https://agentskills.io) (`SKILL.md` = frontmatter com `name` e
 `description` + instruções, com `references/` e `assets/` opcionais), sobre o `SkillToolset`
-nativo do ADK 2.16. O agente vê só o catálogo (nome + descrição) no prompt e chama
+nativo do ADK 2.17. O agente vê só o catálogo (nome + descrição) no prompt e chama
 `load_skill` quando a pergunta combina; anexos vêm com `load_skill_resource`. Assim o passo a
 passo de tarefas recorrentes não pesa em toda conversa.
 
