@@ -112,7 +112,7 @@ export function KnowledgePage({onChanged, canReindex = true}: {onChanged: () => 
       <div className="memory-tools">
         <label className="memory-search glass">
           <Search size={16} />
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Teste a busca: como é o deploy do fast-news?" aria-label="Buscar na documentação" />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Teste a busca: como é feito o deploy?" aria-label="Buscar na documentação" />
           {searching ? <Loader2 size={15} className="spin muted" /> : query && (
             <button type="button" className="icon-btn" onClick={() => setQuery('')} aria-label="Limpar busca"><X size={14} /></button>
           )}

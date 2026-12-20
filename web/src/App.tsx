@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from 'react';
 import type {ActionPayload} from '@a2ui/web_core';
 import {
   AlarmClock,
@@ -28,7 +28,6 @@ import {
   Brain,
   BookOpen,
   BookMarked,
-  Radar,
   ShieldAlert,
   Square,
   TriangleAlert,
@@ -55,16 +54,18 @@ import {
   type SessionMeta,
 } from './adk';
 import {getApprovals, type PendingApproval} from './approvalsApi';
-import {RoutinesPage} from './Routines';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
-import {IntegrationsPage} from './Integrations';
-import {ConfigPage} from './Config';
-import {MemoryPageView} from './Memory';
-import {KnowledgePage} from './Knowledge';
-import {SkillsPage} from './Skills';
+
+// Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
+const IntegrationsPage = lazy(() => import('./Integrations').then(m => ({default: m.IntegrationsPage})));
+const ConfigPage = lazy(() => import('./Config').then(m => ({default: m.ConfigPage})));
+const MemoryPageView = lazy(() => import('./Memory').then(m => ({default: m.MemoryPageView})));
+const KnowledgePage = lazy(() => import('./Knowledge').then(m => ({default: m.KnowledgePage})));
+const SkillsPage = lazy(() => import('./Skills').then(m => ({default: m.SkillsPage})));
+const RoutinesPage = lazy(() => import('./Routines').then(m => ({default: m.RoutinesPage})));
 
 function Github({size = 16}: {size?: number}) {
   return (
@@ -76,22 +77,39 @@ function Github({size = 16}: {size?: number}) {
 
 const SESSION_KEY = 'megabrain.session';
 
-const SUGGESTIONS = [
-  {icon: Boxes, title: 'Saúde do cluster', text: 'Como está o cluster agora? Algum pod reiniciando ou em erro?'},
-  {icon: GitPullRequest, title: 'PRs que precisam de mim', text: 'Quais PRs abertos nos meus repositórios estão esperando por mim?'},
-  {icon: Newspaper, title: 'Briefing do fast-news', text: 'Me dá as principais notícias de hoje do fast-news.'},
-  {icon: Radar, title: 'Ofertas do radar', text: 'Quais são as melhores ofertas que o radar-ofertas achou hoje?'},
-];
+function suggestionsFor(integrations: Integration[]) {
+  const out: {icon: typeof Boxes; title: string; text: string}[] = [];
+  const kinds = new Set(integrations.map(i => i.kind));
+  if (kinds.has('cluster')) {
+    out.push({icon: Boxes, title: 'Saúde do cluster', text: 'Como está o cluster agora? Algum pod reiniciando ou em erro?'});
+  }
+  if (kinds.has('github')) {
+    out.push({icon: GitPullRequest, title: 'PRs que precisam de mim', text: 'Quais PRs abertos nos meus repositórios estão esperando por mim?'});
+  }
+  const project = integrations.find(i => i.kind === 'project');
+  if (project) {
+    const name = project.name.replace(/_/g, '-');
+    out.push({icon: Cpu, title: `Status do ${name}`, text: `O que está acontecendo com o ${name} agora?`});
+  }
+  if (kinds.has('cloud') || kinds.has('ops')) {
+    out.push({icon: ActivityIcon, title: 'Saúde da infraestrutura', text: 'Algum alerta ou problema aberto na infraestrutura?'});
+  }
+  if (out.length < 3) {
+    out.push({icon: BookOpen, title: 'Buscar na documentação', text: 'O que está documentado sobre o deploy dos meus projetos?'});
+  }
+  if (out.length < 4) {
+    out.push({icon: Newspaper, title: 'Resumo do dia', text: 'Me dê um resumo do que precisa da minha atenção hoje.'});
+  }
+  return out.slice(0, 4);
+}
 
-function kindIcon(kind: Integration['kind'], name: string) {
+function kindIcon(kind: Integration['kind']) {
   if (kind === 'github') return Github;
   if (kind === 'cluster') return Boxes;
   if (kind === 'cloud') return Cloud;
   if (kind === 'ops') return ActivityIcon;
   if (kind === 'scm') return GitBranch;
   if (kind === 'docs') return Library;
-  if (name.includes('news')) return Newspaper;
-  if (name.includes('radar') || name.includes('oferta')) return Radar;
   return Cpu;
 }
 
@@ -160,7 +178,7 @@ export default function App() {
   const abortRef = useRef<AbortController | null>(null);
   const sendRef = useRef<(c: Content, label?: string) => void>(() => {});
   const listRef = useRef<HTMLDivElement>(null);
-  const user = overview?.login ?? 'owner';
+  const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
   // Membro que abrir #skills ou #rotinas cai na conversa (o servidor também recusa a API).
   const shown: View = (view === 'skills' || view === 'routines') && overview && !isAdmin ? 'chat' : view;
@@ -299,7 +317,7 @@ export default function App() {
 
   const send = useCallback(
     async (content: Content, label?: string) => {
-      if (busy) return;
+      if (busy || !user) return;
       setBusy(true);
       if (label !== undefined) setTurns(t => [...closeTurns(t), userTurn(label)]);
       const ctrl = new AbortController();
@@ -336,7 +354,7 @@ export default function App() {
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     const text = draft.trim();
-    if (!text) return;
+    if (!text || !user) return;
     setDraft('');
     void send(userText(text), text);
   };
@@ -434,7 +452,7 @@ export default function App() {
           <Square size={16} />
         </button>
       ) : (
-        <button type="submit" className="send" disabled={!draft.trim()} aria-label="Enviar">
+        <button type="submit" className="send" disabled={!draft.trim() || !user} aria-label="Enviar">
           <ArrowUp size={20} />
         </button>
       )}
@@ -505,70 +523,72 @@ export default function App() {
           <div className="banner"><TriangleAlert size={16} /> {authError} Recarregue a página para entrar de novo.</div>
         )}
 
-        {shown === 'integrations' ? (
-          <div className="page">
-            <IntegrationsPage
-              tab={intTab}
-              onTab={goTab}
-              isAdmin={isAdmin}
+        <Suspense fallback={<div className="page"><p className="muted page-loading">carregando…</p></div>}>
+          {shown === 'integrations' ? (
+            <div className="page">
+              <IntegrationsPage
+                tab={intTab}
+                onTab={goTab}
+                isAdmin={isAdmin}
+                integrations={overview?.integrations ?? []}
+                githubIcon={Github}
+                kindIcon={kindIcon}
+                onChanged={changed}
+              />
+            </div>
+          ) : shown === 'settings' ? (
+            <div className="page">
+              <ConfigPage overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
+            </div>
+          ) : shown === 'routines' ? (
+            <div className="page">
+              <RoutinesPage onOpenConversation={openConversation} onChanged={() => (changed(), refreshSessions())} />
+            </div>
+          ) : shown === 'skills' ? (
+            <div className="page">
+              <SkillsPage onChanged={changed} />
+            </div>
+          ) : shown === 'knowledge' ? (
+            <div className="page">
+              <KnowledgePage onChanged={changed} canReindex={isAdmin} />
+            </div>
+          ) : shown === 'memory' ? (
+            <div className="page">
+              <MemoryPageView onChanged={changed} />
+            </div>
+          ) : empty ? (
+            <Welcome
+              login={overview?.user?.name ?? overview?.login}
               integrations={overview?.integrations ?? []}
-              githubIcon={Github}
-              kindIcon={kindIcon}
-              onChanged={changed}
+              onPick={t => void send(userText(t), t)}
+              composer={composer}
             />
-          </div>
-        ) : shown === 'settings' ? (
-          <div className="page">
-            <ConfigPage overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
-          </div>
-        ) : shown === 'routines' ? (
-          <div className="page">
-            <RoutinesPage onOpenConversation={openConversation} onChanged={() => (changed(), refreshSessions())} />
-          </div>
-        ) : shown === 'skills' ? (
-          <div className="page">
-            <SkillsPage onChanged={changed} />
-          </div>
-        ) : shown === 'knowledge' ? (
-          <div className="page">
-            <KnowledgePage onChanged={changed} canReindex={isAdmin} />
-          </div>
-        ) : shown === 'memory' ? (
-          <div className="page">
-            <MemoryPageView onChanged={changed} />
-          </div>
-        ) : empty ? (
-          <Welcome
-            login={overview?.user?.name ?? overview?.login}
-            integrations={overview?.integrations ?? []}
-            onPick={t => void send(userText(t), t)}
-            composer={composer}
-          />
-        ) : (
-          <>
-            <div className="thread" ref={listRef}>
-              {turns.map(t =>
-                t.role === 'user' ? (
-                  <UserBubble key={t.id} turn={t} />
-                ) : (
-                  <AgentTurn
-                    key={t.id}
-                    items={t.items}
-                    done={t.done}
-                    processor={processor}
-                    onAnswer={answer}
-                    busy={busy}
-                    onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
-                  />
-                ),
-              )}
-            </div>
-            <div className="dock">
-              {composer}
-              <p className="fineprint">Somente leitura por padrão · escritas pedem sua aprovação · tudo auditado</p>
-            </div>
-          </>
-        )}
+          ) : (
+            <>
+              <div className="thread" ref={listRef}>
+                {turns.map(t =>
+                  t.role === 'user' ? (
+                    <UserBubble key={t.id} turn={t} />
+                  ) : (
+                    <AgentTurn
+                      key={t.id}
+                      items={t.items}
+                      done={t.done}
+                      processor={processor}
+                      onAnswer={answer}
+                      busy={busy}
+                      onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
+                    />
+                  ),
+                )}
+              </div>
+              <div className="dock">
+                {composer}
+                <p className="fineprint">Somente leitura por padrão · escritas pedem sua aprovação · tudo auditado</p>
+              </div>
+            </>
+          )}
+        </Suspense>
       </main>
       {activityOpen && <Activity overview={overview} onClose={() => setActivityOpen(false)} />}
     </div>
@@ -668,12 +688,12 @@ function Welcome({
   return (
     <div className="welcome">
       <h1>
-        <span className="grad">Olá, {login ?? 'Antonio'}</span>
+        <span className="grad">Olá, {login ?? 'você'}</span>
         <span className="welcome-sub">{greeting()}. Por onde começamos?</span>
       </h1>
       {composer}
       <div className="suggestions">
-        {SUGGESTIONS.map(s => (
+        {suggestionsFor(integrations).map(s => (
           <button key={s.title} className="suggestion" onClick={() => onPick(s.text)} title={s.text}>
             <s.icon size={16} />
             {s.title}

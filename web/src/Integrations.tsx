@@ -26,7 +26,7 @@ export function IntegrationsPage({
   isAdmin: boolean;
   integrations: Integration[];
   githubIcon: Icon;
-  kindIcon: (kind: Integration['kind'], name: string) => Icon;
+  kindIcon: (kind: Integration['kind']) => Icon;
   onChanged: () => void;
 }) {
   const [addSignal, setAddSignal] = useState(0);
@@ -55,7 +55,7 @@ export function IntegrationsPage({
         <h2 className="section-title">Ativas agora <span className="count">{integrations.length}</span></h2>
         <ul className="int-tiles">
           {integrations.map(i => {
-            const KIcon = kindIcon(i.kind, i.name);
+            const KIcon = kindIcon(i.kind);
             return (
               <li key={i.name} title={i.description}>
                 <span className={`int-icon ${i.kind}`}><KIcon size={18} /></span>
