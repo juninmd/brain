@@ -74,6 +74,8 @@ def test_input_rejects_stdio_like_and_strips_braces() -> None:
         ServerInput(name="x", description="xxx", url="https://a.b/m", auth="github_token")
     with pytest.raises(ValueError, match="cabeçalho"):
         ServerInput(name="ok_name", description="xxx", url="https://a.b/m", secret_header="Cookie")
+    with pytest.raises(ValueError, match="sabe fazer"):
+        ServerInput(name="ok_name", description="   ", url="https://a.b/m")
 
 
 # ---------------------------------------------------------------- store

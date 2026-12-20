@@ -129,6 +129,12 @@ class GitHubTokenVerifier:
                 await client.aclose()
         if resp.status_code != 200:
             return resp.status_code, None, None
-        login = resp.json().get("login")
+        try:
+            payload = resp.json()
+        except ValueError:
+            return resp.status_code, None, None
+        if not isinstance(payload, dict):
+            return resp.status_code, None, None
+        login = payload.get("login")
         scopes = resp.headers.get("x-oauth-scopes")
         return 200, (login if isinstance(login, str) else None), scopes
