@@ -92,6 +92,18 @@ def _sections(markdown: str) -> list[tuple[str, str]]:
     return [(h, "\n".join(body).strip()) for h, body in sections if "\n".join(body).strip()]
 
 
+def _word_start(text: str, start: int, limit: int) -> int:
+    """Avança `start` até o começo da próxima linha (ou palavra) antes de `limit`, para a
+    sobreposição não começar no meio de uma palavra ("aixo são..." em vez de "Abaixo são...")."""
+    if start == 0 or text[start - 1].isspace():
+        return start
+    for sep in ("\n", " "):
+        cut = text.find(sep, start, limit)
+        if cut != -1:
+            return cut + 1
+    return start
+
+
 def chunk_markdown(
     markdown: str, *, size: int = CHUNK_CHARS, overlap: int = CHUNK_OVERLAP
 ) -> list[Chunk]:
@@ -116,7 +128,7 @@ def chunk_markdown(
             chunks.append(Chunk(heading, body[start:end].strip()))
             if end >= len(body):
                 break
-            start = max(end - overlap, start + 1)
+            start = _word_start(body, max(end - overlap, start + 1), end)
     if pending:
         chunks.append(Chunk(pending_heading, pending.strip()))
     return [c for c in chunks if c.text]

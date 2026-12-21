@@ -202,3 +202,16 @@ export function hideLeakedCall(text: string): string {
   const i = text.search(/<(?:tool_call>\s*<)?send_a2ui_json_to_client>/);
   return i >= 0 ? text.slice(0, i).trimEnd() : text;
 }
+
+/**
+ * Tempo de relógio das chamadas MCP de uma resposta: do primeiro início ao último fim.
+ * Somar cada passo contava duas vezes a chamada ao especialista e a ferramenta dele,
+ * que acontecem uma dentro da outra.
+ */
+export function traceMs(steps: ToolStep[]): number {
+  const done = steps.filter(s => s.finishedAt !== undefined);
+  if (done.length === 0) return 0;
+  const start = Math.min(...done.map(s => s.startedAt));
+  const end = Math.max(...done.map(s => s.finishedAt as number));
+  return Math.max(0, end - start);
+}

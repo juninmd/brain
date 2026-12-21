@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type FormEvent} from 
 import {createPortal} from 'react-dom';
 import {Brain, Check, CircleAlert, Database, History, Lightbulb, Loader2, Plus, Search, ShieldCheck, Trash2, X} from 'lucide-react';
 import {addMemory, deleteMemory, listMemories, relativeDay, splitEpisode, type Memory, type MemoryKind, type MemoryPage} from './memoryApi';
+import {renderMdInline} from './markdown';
 
 const FILTERS: {id: MemoryKind | ''; label: string}[] = [
   {id: '', label: 'Tudo'},
@@ -210,7 +211,7 @@ function MemoryCard({
         {episode ? (
           <>
             <p className="memory-q">{episode.question}</p>
-            <p className="memory-a">{episode.answer}</p>
+            <p className="memory-a" dangerouslySetInnerHTML={{__html: renderMdInline(episode.answer)}} />
           </>
         ) : (
           <p className="memory-fact">{m.text}</p>

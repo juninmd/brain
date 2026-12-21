@@ -83,6 +83,14 @@ def test_chunker_splits_long_sections_with_overlap() -> None:
     assert all(c.heading == "Longo" for c in chunks)
 
 
+def test_chunker_overlap_starts_on_a_word_boundary() -> None:
+    words = " ".join(f"palavra{i:03d}" for i in range(400))
+    chunks = chunk_markdown(f"# Longo\n\n{words}", size=500, overlap=120)
+    assert len(chunks) > 3
+    for c in chunks[1:]:
+        assert c.text.startswith("palavra"), c.text[:20]
+
+
 @pytest.mark.parametrize(
     ("path", "ok"),
     [

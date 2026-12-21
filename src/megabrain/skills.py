@@ -122,7 +122,8 @@ def parse_custom(markdown: str) -> Skill:
     except ValidationError as e:
         first = e.errors()[0]
         field = ".".join(str(p) for p in first.get("loc", ()))
-        raise SkillError(f"SKILL.md inválido: {field}: {first.get('msg', '')}"[:300]) from e
+        msg = str(first.get("msg", "")).removeprefix("Value error, ")
+        raise SkillError(f"SKILL.md inválido: {field}: {msg}"[:300]) from e
     except Exception as e:  # YAML quebrado, frontmatter ausente...
         raise SkillError(f"SKILL.md inválido: {str(e).splitlines()[0][:300]}") from e
     if not _NAME.match(skill.name):

@@ -52,7 +52,13 @@ def _audit_verify(_: argparse.Namespace) -> int:
 def _mcp_list(_: argparse.Namespace) -> int:
     from megabrain.mcp_store import McpStore
 
-    for item in McpStore(get_settings()).load():
+    items = McpStore(get_settings()).load()
+    if not items:
+        print(
+            "Nenhum servidor MCP no banco. "
+            "Cadastre na tela Integrações ou com `megabrain mcp import`."
+        )
+    for item in items:
         state = "ligado" if item.enabled else "desligado"
         print(f"{item.name:24} {item.mode.value:15} {item.auth:16} {state:9} {item.url}")
     return 0

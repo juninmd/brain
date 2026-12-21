@@ -152,7 +152,8 @@ def make_settings_router(
         except ValidationError as e:
             first = e.errors()[0]
             field = ".".join(str(p) for p in first.get("loc", ()))
-            raise HTTPException(422, f"{field}: {first.get('msg', 'inválido')}") from e
+            msg = str(first.get("msg", "inválido")).removeprefix("Value error, ")
+            raise HTTPException(422, f"{field}: {msg}") from e
 
     def record(action: str, request: Request, data: dict[str, Any]) -> None:
         audit.append("mcp_config", action=action, by=_login(request), **data)

@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {A2UI_TOOL, CONFIRM_TOOL, parseSseChunk, type AdkEvent, type Part} from './adk';
-import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, userTurn, type Turn} from './conversation';
+import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type ToolStep, type Turn} from './conversation';
 
 const ev = (author: string, parts: Part[], partial = false): AdkEvent => ({
   author,
@@ -92,5 +92,18 @@ describe('chamada vazada como texto', () => {
     t = applyEvent(t, ev('megabrain', [{functionCall: {id: 'c1', name: A2UI_TOOL, args: {}}}]));
     const agent = t[1] as Extract<Turn, {role: 'agent'}>;
     expect(agent.items.some(i => i.type === 'text')).toBe(false);
+  });
+});
+
+describe('traceMs', () => {
+  const step = (id: string, startedAt: number, finishedAt?: number): ToolStep => ({
+    type: 'tool', id, name: id, agent: 'a', args: {}, status: 'done', startedAt, finishedAt,
+  });
+  it('conta o tempo de relógio, sem somar chamadas aninhadas', () => {
+    // coordenador -> especialista (0..600ms) com a ferramenta dentro (100..500ms)
+    expect(traceMs([step('cluster_agent', 0, 600), step('pods_list', 100, 500)])).toBe(600);
+  });
+  it('ignora passos sem fim (pausados ou cortados)', () => {
+    expect(traceMs([step('x', 0)])).toBe(0);
   });
 });

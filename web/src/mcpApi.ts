@@ -174,3 +174,12 @@ export const draftFromEntry = (e: CatalogEntry): ServerDraft => ({
   user_fallback: true,
   user_scheme: 'Bearer',
 });
+
+/** Nome digitado -> snake_case aceito pelo servidor: tira acentos ("Notícias" -> "noticias"), não só troca por `_`. */
+export const toServerName = (raw: string): string =>
+  raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]/g, '_')
+    .slice(0, 31);

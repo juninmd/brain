@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest';
-import {draftFromEntry, type CatalogEntry} from './mcpApi';
+import {draftFromEntry, toServerName, type CatalogEntry} from './mcpApi';
 
 const entry: CatalogEntry = {
   id: 'registry:io.github.upstash/context7',
@@ -38,5 +38,13 @@ describe('marketplace', () => {
       user_fallback: true,
       user_scheme: 'Bearer',
     });
+  });
+});
+
+describe('toServerName', () => {
+  it('tira acentos em vez de virar _', () => {
+    expect(toServerName('Notícias Ótimas')).toBe('noticias_otimas');
+    expect(toServerName('evo-agent')).toBe('evo_agent');
+    expect(toServerName('x'.repeat(40))).toHaveLength(31);
   });
 });

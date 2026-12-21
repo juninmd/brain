@@ -21,3 +21,7 @@ export const renderMd = (text: string): string =>
       .replace(/<\/table>/g, '</table></div>'),
     {ADD_ATTR: ['target']},
   );
+
+/** Uma linha de markdown (negrito, itálico, código, links) sem blocos: para resumos e listas. */
+export const renderMdInline = (text: string): string =>
+  DOMPurify.sanitize(md.renderInline(text.replace(/\s*\n+\s*/g, ' ')), {ADD_ATTR: ['target']});
