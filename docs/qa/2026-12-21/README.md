@@ -6,7 +6,7 @@ apagar), Memória, Conhecimento, Skills (incluindo "Salvar como skill"), Rotinas
 (Servidores, Minhas contas, Marketplace e registro oficial), Configurações, celular (iPhone 13) e CLI.
 As APIs também foram exercitadas com entradas inválidas (curl).
 
-Antes de mexer: ruff, mypy, 187 testes Python e 34 testes web verdes.
+Antes de mexer: ruff, mypy, 187 testes Python e 33 testes web verdes (agora 188 e 36).
 
 ## Bugs encontrados e corrigidos
 
