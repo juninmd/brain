@@ -24,6 +24,8 @@ import {
   Blocks,
   History,
   Menu,
+  Moon,
+  PanelLeft,
   SquarePen,
   Settings2,
   Brain,
@@ -31,6 +33,7 @@ import {
   BookMarked,
   ShieldAlert,
   Square,
+  Sun,
   TriangleAlert,
   Wrench,
   X,
@@ -59,6 +62,7 @@ import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
+import {applyTheme, savedTheme, type Theme} from './theme';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
 const IntegrationsPage = lazy(() => import('./Integrations').then(m => ({default: m.IntegrationsPage})));
@@ -128,7 +132,7 @@ const short = (v: unknown, max = 80) => {
 // O ADK manda um texto técnico em inglês quando a ferramenta não define um hint próprio.
 const hintText = (hint: string, tool: string) =>
   !hint || hint.startsWith('Please approve or reject')
-    ? `O megabrain quer executar ${tool}, uma ação de escrita. Nada roda sem a sua aprovação.`
+    ? `O Brain quer executar ${tool}, uma ação de escrita. Nada roda sem a sua aprovação.`
     : hint;
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
@@ -170,6 +174,7 @@ export default function App() {
   const [view, setView] = useState<View>(() => ROUTES[location.hash]?.[0] ?? 'chat');
   const [intTab, setIntTab] = useState<IntegrationsTab>(() => ROUTES[location.hash]?.[1] ?? 'servers');
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem(RAIL_KEY) !== 'closed');
+  const [theme, setTheme] = useState<Theme>(savedTheme);
   const [activityOpen, setActivityOpen] = useState(false);
   // Celular: o menu lateral vira gaveta (fechada por padrão, fecha ao navegar).
   const [navOpen, setNavOpen] = useState(false);
@@ -243,6 +248,11 @@ export default function App() {
     setView('integrations');
     setIntTab(t);
     history.replaceState(null, '', HASH_OF_TAB[t]);
+  };
+  const toggleTheme = () => {
+    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+    applyTheme(next);
+    setTheme(next);
   };
   const toggleRail = () =>
     setRailOpen(o => {
@@ -447,9 +457,9 @@ export default function App() {
         value={draft}
         onChange={e => setDraft(e.target.value)}
         onKeyDown={onKey}
-        placeholder="Pergunte ao megabrain"
+        placeholder="Pergunte ao Brain"
         rows={1}
-        aria-label="Mensagem para o megabrain"
+        aria-label="Mensagem para o Brain"
       />
       {busy ? (
         <button type="button" className="send stop" onClick={() => abortRef.current?.abort()} aria-label="Parar">
@@ -486,13 +496,14 @@ export default function App() {
           <button className="top-btn mobile-menu" onClick={() => setNavOpen(true)} aria-label="Abrir menu" aria-expanded={navOpen}>
             <Menu size={22} />
           </button>
-          <button className="wordmark" onClick={() => (newChat(), go('chat'))} title="Nova conversa">
-            megabrain
-          </button>
           <span className="model-chip" title="Modelo via LiteLLM">
-            {overview?.model ?? '—'} <span className={`status-dot ${busy ? 'busy' : overview?.killed ? 'killed' : ''}`} />
+            <span className={`status-dot ${busy ? 'busy' : overview?.killed ? 'killed' : ''}`} />
+            {overview?.model ?? '—'}
           </span>
           <div className="topbar-spacer" />
+          <button className="top-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}>
+            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
           {isAdmin && (
             <div className="bell-wrap">
               <button
@@ -502,7 +513,7 @@ export default function App() {
                 aria-expanded={approvalsOpen}
                 title="Aprovações pendentes"
               >
-                <Bell size={20} />
+                <Bell size={18} />
                 {approvals.length > 0 && <span className="bell-badge">{approvals.length}</span>}
               </button>
               {approvalsOpen && (
@@ -517,9 +528,8 @@ export default function App() {
             </div>
           )}
           <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => setActivityOpen(o => !o)} aria-label="Atividade auditada" title="Atividade auditada">
-            <History size={20} />
+            <History size={18} />
           </button>
-          <span className="me" title={overview?.login ?? ''}>{(overview?.user?.name ?? overview?.login ?? '?').slice(0, 1).toUpperCase()}</span>
         </header>
 
         {toast && <div className="toast" role="status">{toast}</div>}
@@ -592,7 +602,6 @@ export default function App() {
               </div>
               <div className="dock">
                 {composer}
-                <p className="fineprint">Somente leitura por padrão · escritas pedem sua aprovação · tudo auditado</p>
               </div>
             </>
           )}
@@ -638,31 +647,33 @@ function Sidebar({
     window.addEventListener('keydown', onEsc);
     return () => window.removeEventListener('keydown', onEsc);
   }, [mobileOpen, onClose]);
-  const item = (v: View, Icon: typeof Brain, label: string, badge?: number) => (
+  const item = (v: View, Icon: typeof Brain, label: string, extra?: string) => (
     <button className={view === v ? 'on' : ''} onClick={() => onView(v)} title={open ? undefined : label} aria-current={view === v ? 'page' : undefined}>
-      <Icon size={20} />
+      <Icon size={17} />
       <span className="label">{label}</span>
-      {badge !== undefined && badge > 0 && <span className="nav-badge">{badge}</span>}
+      {extra && <span className="label who">{extra}</span>}
     </button>
   );
   return (
     <aside className={`rail ${open || mobileOpen ? 'open' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
-      <button className="rail-toggle desktop-only" onClick={onToggle} aria-label={open ? 'Recolher menu' : 'Abrir menu'} aria-expanded={open}>
-        <Menu size={20} />
-      </button>
-      <div className="rail-mobile-head">
-        <span className="wordmark">megabrain</span>
-        <button className="top-btn" onClick={onClose} aria-label="Fechar menu"><X size={20} /></button>
+      <div className="rail-head">
+        <button className="wordmark" onClick={onNew} title="Nova conversa">
+          <span className="orb" aria-hidden /> Brain
+        </button>
+        <button className="top-btn desktop-only" onClick={onToggle} aria-label={open ? 'Recolher menu' : 'Abrir menu'} aria-expanded={open}>
+          <PanelLeft size={17} />
+        </button>
+        <button className="top-btn mobile-only" onClick={onClose} aria-label="Fechar menu"><X size={18} /></button>
       </div>
-      <button className="new-chat" onClick={onNew} title={open ? undefined : 'Nova conversa'}>
-        <SquarePen size={18} />
+      <button className="nav-item" onClick={onNew} title={open ? undefined : 'Nova conversa'}>
+        <SquarePen size={17} />
         <span className="label">Nova conversa</span>
       </button>
       <nav className="nav" aria-label="Navegação">
         {item('chat', MessageSquare, 'Conversa')}
         {item('memory', Brain, 'Memória')}
         {item('knowledge', BookOpen, 'Conhecimento')}
-        {item('integrations', Blocks, 'Integrações', overview?.integrations.length)}
+        {item('integrations', Blocks, 'Integrações')}
         {isAdmin && item('skills', BookMarked, 'Skills')}
         {isAdmin && item('plugins', Puzzle, 'Plugins')}
         {isAdmin && item('routines', AlarmClock, 'Rotinas')}
@@ -670,15 +681,8 @@ function Sidebar({
       {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} />}
       <div className="rail-spacer" />
       <nav className="nav" aria-label="Sistema">
-        {item('settings', Settings2, 'Configurações')}
+        {item('settings', Settings2, 'Configurações', overview?.login ?? undefined)}
       </nav>
-      <footer className="who">
-        <Github size={16} />
-        <span className="label">
-          {overview?.login ?? '…'}
-          {overview?.user && <span className={`role ${overview.user.role}`}>{overview.user.role === 'admin' ? 'admin' : 'membro'}</span>}
-        </span>
-      </footer>
     </aside>
   );
 }
@@ -696,22 +700,21 @@ function Welcome({
 }) {
   return (
     <div className="welcome">
-      <h1>
-        <span className="grad">Olá, {login ?? 'você'}</span>
-        <span className="welcome-sub">{greeting()}. Por onde começamos?</span>
-      </h1>
+      <span className="orb" aria-hidden />
+      <h1>{greeting()}{login ? `, ${login}` : ''}</h1>
+      <p>Por onde começamos?</p>
       {composer}
-      <div className="suggestions">
+      <div className="starters">
         {suggestionsFor(integrations).map(s => (
-          <button key={s.title} className="suggestion" onClick={() => onPick(s.text)} title={s.text}>
-            <s.icon size={16} />
-            {s.title}
+          <button key={s.title} onClick={() => onPick(s.text)}>
+            <s.icon size={17} />
+            <span>
+              <strong>{s.title}</strong>
+              <span>{s.text}</span>
+            </span>
           </button>
         ))}
       </div>
-      <p className="fineprint">
-        {integrations.length === 1 ? '1 integração' : `${integrations.length || 'As'} integrações`} via MCP · respostas com interfaces A2UI · somente leitura por padrão
-      </p>
     </div>
   );
 }
@@ -751,7 +754,6 @@ function AgentTurn({
   const thinking = !done && rest.length === 0;
   return (
     <div className="row agent">
-      <div className={`avatar ${!done ? 'thinking' : ''}`} aria-hidden />
       <div className="agent-body">
         {tools.length > 0 && <Trace steps={tools} done={done} />}
         {thinking && (

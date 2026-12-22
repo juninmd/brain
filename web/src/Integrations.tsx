@@ -41,7 +41,7 @@ export function IntegrationsPage({
         <div>
           <h1>Integrações</h1>
           <p className="muted">
-            Tudo o que liga o megabrain ao resto: servidores MCP, as suas contas pessoais em cada um e o catálogo para conectar novos.
+            Tudo o que liga o Brain ao resto: servidores MCP, as suas contas pessoais em cada um e o catálogo para conectar novos.
           </p>
         </div>
         {isAdmin && tab !== 'accounts' && (

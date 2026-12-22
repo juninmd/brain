@@ -139,7 +139,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
       <section>
         <h2 className="section-title">Do repositório (GitOps) <span className="count">{gitops.length}</span></h2>
         <p className="muted small section-sub">
-          Pastas em <code>skills/</code> no repositório do megabrain. Para mudar, abra um PR; aqui dá para ligar e desligar.
+          Pastas em <code>skills/</code> no repositório do Brain. Para mudar, abra um PR; aqui dá para ligar e desligar.
         </p>
         <div className="server-grid">{gitops.map(card)}</div>
       </section>
