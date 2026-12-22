@@ -5,9 +5,10 @@ Markdown, e opcionalmente `references/` e `assets/`. O modelo vê só o catálog
 descrição) e carrega o corpo sob demanda com `load_skill` (`load_skill_resource` para os
 anexos). Isso dá ao agente "receitas" de como fazer tarefas recorrentes sem inflar o prompt.
 
-Duas origens:
+Três origens:
 - GitOps: `skills/<nome>/SKILL.md` no repositório (revisadas em PR).
 - Tela de configurações: só admin, só o texto do SKILL.md, salvas no banco (`mb_skills`).
+- Agent plugins: instaladas em pacote pela tela Plugins, já filtradas (ver plugins.py).
 
 Segurança (skills são instruções para o modelo, então são tratadas como código):
 - **Scripts nunca rodam.** O toolset é criado sem code executor; `scripts/` é descartado.
@@ -70,12 +71,13 @@ class SkillError(ValueError):
 class SkillInfo:
     name: str
     description: str
-    source: str  # "gitops" | "custom"
+    source: str  # "gitops" | "custom" | "plugin"
     enabled: bool
     markdown: str
     resources: list[str]
     error: str | None = None
     updated_by: str | None = None
+    plugin: str | None = None
 
     def public(self) -> dict[str, Any]:
         return {
@@ -87,6 +89,7 @@ class SkillInfo:
             "resources": self.resources,
             "error": self.error,
             "updated_by": self.updated_by,
+            "plugin": self.plugin,
         }
 
 
@@ -278,18 +281,40 @@ class SkillLibrary:
                 out.append((name, None, md, str(e)))
         return out
 
+    def _plugins(self) -> tuple[list[tuple[str, Skill | None, str, str | None]], dict[str, str]]:
+        """Skills dos plugins ligados e o plugin de cada uma."""
+        from megabrain.plugin_store import PluginStore  # import tardio: usa este módulo
+
+        out: list[tuple[str, Skill | None, str, str | None]] = []
+        owner: dict[str, str] = {}
+        for plugin in PluginStore(self.settings).load():
+            for item in plugin.data.skills if plugin.enabled else ():
+                if item.name in owner:  # prefixos parecidos ("a.b" e "a-b"): vale o primeiro
+                    continue
+                owner[item.name] = plugin.data.name
+                try:
+                    out.append((item.name, _sanitize(item.to_skill()), item.markdown, None))
+                except Exception as e:
+                    out.append((item.name, None, item.markdown, str(e).splitlines()[0][:300]))
+        return out, owner
+
     def catalog(self) -> list[SkillInfo]:
         disabled = self._disabled()
+        from_plugins, owner = self._plugins()
         authors = {name: by for name, _, by in self._rows()}
         infos: list[SkillInfo] = []
-        gitops_names: set[str] = set()
-        for source, rows in (("gitops", self._gitops()), ("custom", self._custom())):
+        taken: dict[str, str] = {}
+        for source, rows in (
+            ("gitops", self._gitops()),
+            ("custom", self._custom()),
+            ("plugin", from_plugins),
+        ):
             for name, skill, md, error in rows:
-                if source == "custom" and name in gitops_names:
-                    error = error or "já existe uma skill do GitOps com esse nome"
+                if name in taken:
+                    where = "do GitOps" if taken[name] == "gitops" else "criada na tela"
+                    error = error or f"já existe uma skill {where} com esse nome"
                     skill = None
-                if source == "gitops":
-                    gitops_names.add(name)
+                taken.setdefault(name, source)
                 infos.append(
                     SkillInfo(
                         name=name,
@@ -300,6 +325,7 @@ class SkillLibrary:
                         resources=_rel_resources(skill) if skill else [],
                         error=error,
                         updated_by=(authors.get(name) or None) if source == "custom" else None,
+                        plugin=owner.get(name) if source == "plugin" else None,
                     )
                 )
         return infos
@@ -307,7 +333,7 @@ class SkillLibrary:
     def active_skills(self) -> list[Skill]:
         disabled = self._disabled()
         skills: dict[str, Skill] = {}
-        for rows in (self._gitops(), self._custom()):
+        for rows in (self._gitops(), self._custom(), self._plugins()[0]):
             for name, skill, _, _ in rows:
                 if skill is not None and name not in disabled and name not in skills:
                     skills[name] = skill
@@ -323,6 +349,8 @@ class SkillLibrary:
         current = self.get(skill.name)
         if current and current.source == "gitops":
             raise SkillError("já existe uma skill do GitOps com esse nome; mude pelo repositório")
+        if current and current.source == "plugin":
+            raise SkillError(f"já existe uma skill do plugin {current.plugin} com esse nome")
         if create and current:
             raise SkillError(f"a skill {skill.name} já existe")
         if not create:
@@ -346,9 +374,17 @@ class SkillLibrary:
             raise KeyError(name)
         if info.source == "gitops":
             raise SkillError("skills do GitOps só saem pelo repositório (dá para desabilitar)")
+        if info.source == "plugin":
+            raise SkillError(f"vem do plugin {info.plugin}; desligue aqui ou remova o plugin")
         with get_engine(self.settings).begin() as conn:
             conn.execute(delete(skills_table).where(skills_table.c.name == name))
         self._save_disabled([n for n in self._disabled() if n != name])
+
+    def forget(self, names: set[str]) -> None:
+        """Esquece o estado ligado/desligado de skills que deixaram de existir."""
+        disabled = self._disabled()
+        if disabled & names:
+            self._save_disabled(list(disabled - names))
 
     def set_enabled(self, name: str, enabled: bool) -> None:
         if self.get(name) is None:

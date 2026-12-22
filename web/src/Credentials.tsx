@@ -51,7 +51,7 @@ export function CredentialsPanel() {
     <div className="credentials">
       <p className="muted section-sub">
         Conecte a sua própria conta nos servidores que aceitam. As perguntas que você fizer passam a usar a sua credencial, com as suas
-        permissões, e não a do megabrain.
+        permissões, e não a do Brain.
       </p>
 
       <section className="memory-stats">
@@ -115,7 +115,7 @@ export function ConnectionTag({item: s}: {item: MyCredential}) {
   return s.connected ? (
     <span className="tag ui"><Check size={12} /> Conectado</span>
   ) : (
-    <span className="tag">{s.fallback ? 'Usando a do megabrain' : 'Desconectado'}</span>
+    <span className="tag">{s.fallback ? 'Usando a do Brain' : 'Desconectado'}</span>
   );
 }
 

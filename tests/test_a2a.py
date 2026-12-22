@@ -86,7 +86,7 @@ def test_agent_card_declares_bearer_and_specialists(tmp_path: Path, settings: Se
     )
     with client:
         card = client.get(CARD, headers=AUTH).json()
-    assert card["name"] == "megabrain"
+    assert card["name"] == "Brain"
     assert card["supportedInterfaces"][0]["url"] == "https://megabrain.example/a2a/megabrain"
     assert card["securitySchemes"]["github"]["httpAuthSecurityScheme"]["scheme"] == "bearer"
     assert card["securityRequirements"] == [{"schemes": {"github": {}}}]

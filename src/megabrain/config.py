@@ -70,6 +70,10 @@ class Settings(BaseSettings):
     # Skills cadastradas pela tela de configurações (só admin). No cluster: PVC.
     custom_skills_dir: Path = Path("./data/skills")
 
+    # --- Agent plugins (agent-plugins.org, ver plugins.py) ---
+    # Marketplaces sugeridos na tela Plugins (a tela aceita qualquer repositório do GitHub).
+    plugin_marketplaces_file: Path = _REPO_ROOT / "config" / "plugin_marketplaces.yaml"
+
     # --- Segurança / operação ---
     audit_dir: Path = Path("./data/audit")
     kill_file: Path = Path("./data/KILL")

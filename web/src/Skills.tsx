@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {BookMarked, Check, CircleAlert, FileText, Lock, Pencil, Plus, ShieldCheck, Sparkles, Trash2, TriangleAlert, X} from 'lucide-react';
+import {BookMarked, Check, CircleAlert, FileText, Lock, Pencil, Plus, Puzzle, ShieldCheck, Sparkles, Trash2, TriangleAlert, X} from 'lucide-react';
 import {
   SKILL_TEMPLATE,
   createSkill,
@@ -67,6 +67,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
 
   const custom = skills.filter(s => s.source === 'custom');
   const gitops = skills.filter(s => s.source === 'gitops');
+  const fromPlugins = skills.filter(s => s.source === 'plugin');
   const active = skills.filter(s => s.enabled).length;
 
   const card = (s: SkillInfo) => (
@@ -125,10 +126,20 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
         )}
       </section>
 
+      {fromPlugins.length > 0 && (
+        <section>
+          <h2 className="section-title">De plugins <span className="count">{fromPlugins.length}</span></h2>
+          <p className="muted small section-sub">
+            Vieram de <a href="#plugins">plugins instalados</a>. Dá para desligar uma a uma; para tirar todas, remova o plugin.
+          </p>
+          <div className="server-grid">{fromPlugins.map(card)}</div>
+        </section>
+      )}
+
       <section>
         <h2 className="section-title">Do repositório (GitOps) <span className="count">{gitops.length}</span></h2>
         <p className="muted small section-sub">
-          Pastas em <code>skills/</code> no repositório do megabrain. Para mudar, abra um PR; aqui dá para ligar e desligar.
+          Pastas em <code>skills/</code> no repositório do Brain. Para mudar, abra um PR; aqui dá para ligar e desligar.
         </p>
         <div className="server-grid">{gitops.map(card)}</div>
       </section>
@@ -175,10 +186,12 @@ function SkillCard({
         <span className="int-icon skill"><BookMarked size={16} /></span>
         <div className="server-id">
           <strong>{s.name}</strong>
-          <span className="mono muted">{s.source === 'gitops' ? `skills/${s.name}` : `por @${s.updated_by ?? '?'}`}</span>
+          <span className="mono muted">{s.source === 'gitops' ? `skills/${s.name}` : s.plugin ? `plugin ${s.plugin}` : `por @${s.updated_by ?? '?'}`}</span>
         </div>
         {s.source === 'gitops' ? (
           <span className="tag" title="Gerenciada pelo GitOps"><Lock size={12} /> GitOps</span>
+        ) : s.source === 'plugin' ? (
+          <span className="tag ui"><Puzzle size={12} /> Plugin</span>
         ) : (
           <span className="tag ui">UI</span>
         )}

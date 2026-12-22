@@ -78,7 +78,7 @@ export function SurfaceBlock({processor, ids}: {processor: Processor; ids: strin
     <MarkdownContext.Provider value={renderMarkdown}>
       {live.map(s => (
         <div className="surface" key={s.id} data-surface={s.id}>
-          <div className="surface-body a2ui-dark">
+          <div className="surface-body">
             <A2uiSurface surface={s} />
           </div>
         </div>

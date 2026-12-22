@@ -94,7 +94,7 @@ export function UsageSection({tick = 0}: {tick?: number}) {
       )}
       {period === 1 && (
         <p className="muted small">
-          O gasto vem do próprio LiteLLM (chave do megabrain). Veja "7 dias" para o histórico e os tokens por especialista.
+          O gasto vem do próprio LiteLLM (chave do Brain). Veja "7 dias" para o histórico e os tokens por especialista.
         </p>
       )}
     </div>

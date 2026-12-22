@@ -27,14 +27,14 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("megabrain.guardrails")
 
-KILL_MESSAGE = "⛔ Kill switch ativo: o megabrain está parado. Remova o arquivo KILL para religar."
+KILL_MESSAGE = "⛔ Kill switch ativo: o Brain está parado. Remova o arquivo KILL para religar."
 BUDGET_MESSAGE = "⛔ Limite diário de chamadas ao modelo atingido. Volto amanhã (UTC)."
 SPEND_MESSAGE = "⛔ Teto de gasto do dia (US$) atingido. Volto amanhã (UTC) ou ajuste o teto."
 A2A_WRITE_MESSAGE = (
     "⛔ Ação que exige aprovação humana não roda via A2A. Peça pela UI ou pelo Telegram."
 )
 MEMBER_WRITE_MESSAGE = (
-    "⛔ Só um admin aprova ações de escrita. Peça a um admin do megabrain para fazer isso."
+    "⛔ Só um admin aprova ações de escrita. Peça a um admin do Brain para fazer isso."
 )
 
 

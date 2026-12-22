@@ -29,6 +29,7 @@ from megabrain.mcp_registry import enabled_specs
 from megabrain.memory import memory_service_factory
 from megabrain.memory_api import make_memory_router
 from megabrain.platform_settings import make_platform_router
+from megabrain.plugins_api import make_plugins_router
 from megabrain.routines import RoutineScheduler, RoutineStore, make_routines_router
 from megabrain.runtime import AppRuntime
 from megabrain.settings_api import make_settings_router, require_same_origin
@@ -246,6 +247,9 @@ def create_server(
         make_skills_router(
             library_from_settings(settings), guard.audit, reload, settings.skills_enabled
         )
+    )
+    api.include_router(
+        make_plugins_router(settings, library_from_settings(settings), guard.audit, reload)
     )
     api.include_router(make_credentials_router(settings, guard.audit))
     api.include_router(

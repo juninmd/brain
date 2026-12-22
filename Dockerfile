@@ -108,6 +108,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
     MCP_SERVERS_FILE=/app/config/mcp_servers.yaml \
     MCP_CATALOG_FILE=/app/config/mcp_catalog.yaml \
+    PLUGIN_MARKETPLACES_FILE=/app/config/plugin_marketplaces.yaml \
     KUBERNETES_MCP_CONFIG=/app/config/kubernetes-mcp.toml \
     AUDIT_DIR=/app/data/audit \
     KILL_FILE=/app/data/KILL \

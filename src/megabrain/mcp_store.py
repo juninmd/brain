@@ -170,6 +170,8 @@ class StoredServer(BaseModel):
     created_by: str = ""
     updated_by: str = ""
     updated_at: str = ""
+    # Agent plugin que trouxe este servidor ("" = cadastrado à mão). Ver plugin_store.py.
+    plugin: str = ""
 
     def public(self) -> dict[str, Any]:
         """Visão para a UI: nunca inclui o segredo (nem cifrado)."""
@@ -315,6 +317,8 @@ class McpStore:
                 raise StoreError(f"já existe um servidor chamado {data.name}")
             if not create and current is None:
                 raise StoreError(f"servidor {data.name} não encontrado")
+            if current and current.plugin and data.url != current.url:
+                raise StoreError(f"a URL vem do plugin {current.plugin}; atualize o plugin")
 
             secret_enc = current.secret_enc if current else None
             new_secret = data.secret.get_secret_value().strip() if data.secret else ""
@@ -342,6 +346,7 @@ class McpStore:
                 created_by=current.created_by if current else login,
                 updated_by=login,
                 updated_at=now,
+                plugin=current.plugin if current else "",
             )
             self._write(item, exists=current is not None)
             return item
@@ -374,9 +379,13 @@ class McpStore:
 
     def runtime_specs(self) -> list[ServerSpec]:
         """Specs ativos. Se um segredo não decifra (chave trocada), o servidor fica de fora."""
+        from megabrain.plugin_store import enabled_plugins  # import tardio: usa este módulo
+
+        servers = self.load()
+        active = enabled_plugins(self.settings) if any(s.plugin for s in servers) else set()
         specs: list[ServerSpec] = []
-        for s in self.load():
-            if not s.enabled:
+        for s in servers:
+            if not s.enabled or (s.plugin and s.plugin not in active):
                 continue
             spec = self.to_spec(s)
             if spec.auth is Auth.SECRET and spec.secret is None:

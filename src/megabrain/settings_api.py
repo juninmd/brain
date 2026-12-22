@@ -280,6 +280,9 @@ def make_settings_router(
     async def delete(name: str, request: Request) -> dict[str, Any]:
         if any(s.name == name for s in gitops()):
             raise HTTPException(403, "servidor gerenciado pelo GitOps (config/mcp_servers.yaml)")
+        current = store.get(name)
+        if current and current.plugin:
+            raise HTTPException(409, f"faz parte do plugin {current.plugin}; remova em Plugins")
         if not store.delete(name):
             raise HTTPException(404, "servidor não encontrado")
         record("delete", request, {"name": name})

@@ -237,6 +237,23 @@ async def test_indexer_is_incremental_and_audited(tmp_path: Path, settings: Sett
     await store.close()
 
 
+@respx.mock
+async def test_indexer_follows_renamed_repo(tmp_path: Path, settings: Settings) -> None:
+    """Repositório renomeado no GitHub: o nome antigo responde 301 e a indexação continua."""
+    store = KnowledgeStore(f"sqlite+aiosqlite:///{tmp_path / 'k.db'}", dim=DIM)
+    _mock_github("juninmd/novo", {"README.md": ("s1", FAST_NEWS_README)})
+    respx.get(url__startswith=f"{GITHUB_API}/repos/juninmd/antigo").mock(
+        side_effect=lambda req: httpx.Response(
+            301, headers={"location": str(req.url).replace("/antigo", "/novo")}
+        )
+    )
+    indexer = KnowledgeIndexer(store, repos=["juninmd/antigo"], token="ghp_x")
+
+    status = await indexer.run()
+    assert status.repos["juninmd/antigo"]["updated"] == 1
+    await store.close()
+
+
 # ---------------------------------------------------------------- agente
 
 

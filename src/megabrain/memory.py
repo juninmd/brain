@@ -90,6 +90,17 @@ def redact(text: str) -> str:
     return out
 
 
+def redact_tokens(text: str) -> str:
+    """Como `redact`, mas só com formatos de token conhecidos (texto técnico de terceiros).
+
+    A regra genérica (`token: xyz`) estragaria a documentação que vem em plugins.
+    """
+    for pattern in _SECRET_PATTERNS:
+        if pattern.groups < 3:
+            text = pattern.sub(REDACTED, text)
+    return text
+
+
 def _fold(text: str) -> str:
     norm = unicodedata.normalize("NFKD", text.lower())
     return "".join(c for c in norm if not unicodedata.combining(c))
@@ -597,7 +608,7 @@ class MegabrainMemoryService(BaseMemoryService):
         source_id, text, ts = question
         if text.startswith(UI_ACTION_PREFIX) or len(text) < MIN_QUESTION:
             return (source_id, "", None)
-        body = f"{who} perguntou: {_clip(text, 600)}\nmegabrain respondeu: "
+        body = f"{who} perguntou: {_clip(text, 600)}\nBrain respondeu: "
         body += _clip(answer, MAX_ANSWER)
         when = datetime.fromtimestamp(ts, UTC) if ts else None
         return (source_id, _clip(redact(body), MAX_TEXT), when)
