@@ -14,7 +14,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_parse_none_str="")
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
 
     # --- LiteLLM do cluster (único caminho para modelos; regra do app-charts) ---
     litellm_base_url: str = "http://litellm.ai.svc.cluster.local:4000"

@@ -12,20 +12,31 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from google.adk.models.llm_response import LlmResponse
+from google.adk.runners import InMemoryRunner
+from google.adk.tools.function_tool import FunctionTool
+from google.genai import types
 
-from megabrain import plugin_source, plugins_api
+from megabrain import plugin_agents, plugin_source, plugins_api
 from megabrain.config import Settings
-from megabrain.mcp_registry import enabled_specs
+from megabrain.factory import build_app, current_time
+from megabrain.mcp_registry import ServerSpec, enabled_specs, uses_session_identity
 from megabrain.mcp_store import McpStore, ServerInput
 from megabrain.plugin_source import PluginFetcher, load_suggestions, parse_source, read_tarball
 from megabrain.plugin_store import PluginStore
-from megabrain.plugins import PluginData, PluginError, PluginSource, read_plugin
+from megabrain.plugins import (
+    PluginData,
+    PluginError,
+    PluginSource,
+    allowed_servers,
+    read_plugin,
+)
 from megabrain.runtime import AppRuntime
 from megabrain.server import create_server
 from megabrain.skills import library_from_settings
 from megabrain.user_credentials import UserCredentialStore
 from megabrain.users import UserDirectory
-from tests.conftest import dump_config_db
+from tests.conftest import ScriptedLlm, dump_config_db
 from tests.test_users import ADMIN, MARIA, MapVerifier
 
 SCHEMAS = "https://agent-plugins.org/schemas"
@@ -183,6 +194,123 @@ def test_reads_the_claude_code_format() -> None:
     assert (api.secret_header, api.user_scheme, api.user_credentials) == ("X-Api-Key", "", "token")
     assert {s.original for s in data.servers} == {"docs", "deploy-api"}
     assert {"hooks", "commands", "agents", "skill"} <= {i.kind for i in data.ignored}
+
+
+def agent_md(name: str, extra: str = "", body: str = "Analise com {cuidado}.") -> str:
+    return f"---\nname: {name}\ndescription: Use para {name}.\n{extra}---\n\n{body}\n"
+
+
+TOML = 'name = "revisor"\ndescription = "Revisa."\ndeveloper_instructions = """Revise."""\n'
+REVISOR = agent_md("revisor")
+
+
+@pytest.mark.parametrize(
+    ("fmt", "files"),
+    [
+        (
+            "agent-plugins 1.0.0",
+            {
+                "plugin.json": manifest("1.0.0", name="kit"),
+                "com.github.copilot/agents/r.agent.md": REVISOR,
+            },
+        ),
+        (
+            "agent-plugins 1.1.0",
+            {
+                "plugin.json": manifest(name="kit"),
+                "com.google.antigravity/agents/revisor/agent.md": REVISOR,
+            },
+        ),
+        ("agent-plugins 1.1.0", {"plugin.json": manifest(name="kit"), "agents/r.md": REVISOR}),
+        ("claude", {".claude-plugin/plugin.json": {"name": "kit"}, "agents/time/r.md": REVISOR}),
+        (
+            "cursor",
+            {".cursor-plugin/plugin.json": {"name": "kit", "agents": "./x"}, "x/r.mdc": REVISOR},
+        ),
+        ("copilot", {"plugin.json": {"name": "kit"}, "agents/r.agent.md": REVISOR}),
+        (
+            "copilot",
+            {
+                ".github/plugin/plugin.json": {"name": "kit", "agents": ["a/r.agent.md"]},
+                "a/r.agent.md": REVISOR,
+            },
+        ),
+        (
+            "antigravity",
+            {"plugin.json": {"name": "kit"}, "mcp_config.json": {}, "agents/r.md": REVISOR},
+        ),
+        ("open-plugin", {".plugin/plugin.json": {"name": "kit"}, "agents/r.md": REVISOR}),
+        ("codex", {".codex-plugin/plugin.json": {"name": "kit"}, "agents/r.toml": TOML}),
+    ],
+)
+def test_reads_subagents_from_every_client(fmt: str, files: dict[str, Any]) -> None:
+    data = read_plugin(pack(files))
+    assert data.format == fmt
+    assert [(a.name, a.original) for a in data.agents] == [("kit_revisor_subagent", "revisor")]
+    assert data.ignored == []
+
+
+@pytest.mark.parametrize(
+    ("client", "path"),
+    [(".cursor-plugin/plugin.json", "mcp.json"), ("plugin.json", "mcp_config.json")],
+)
+def test_reads_the_mcp_file_of_each_client(client: str, path: str) -> None:
+    config = {"mcpServers": {"docs": {"url": "https://docs.dev/mcp"}}}
+    data = read_plugin(pack({client: {"name": "kit"}, path: config}))
+    assert [s.url for s in data.servers] == ["https://docs.dev/mcp"]
+
+
+def test_subagents_that_cannot_run_are_listed() -> None:
+    loose = (
+        "---\nname: solto\ndescription: Use quando: <example>user: oi</example>\n"
+        "tools: Read, Bash\n---\nAja."
+    )
+    data = read_plugin(
+        pack(
+            {
+                "plugin.json": manifest(name="kit"),
+                "agents/a.md": agent_md("Revisor Agent", "model: opus\nhooks: {}\n", FAKE_TOKEN),
+                "agents/b.md": loose,
+                "agents/README.md": "# Leia-me",
+                "agents/c.md": "---\nname: c\n---\nx",
+                "agents/d.md": agent_md("d", "disable-model-invocation: true\n"),
+                "agents/e.md": agent_md("revisor"),
+                "com.github.copilot/hooks/hooks.json": {},
+            }
+        )
+    )
+    assert [a.name for a in data.agents] == ["kit_revisor_subagent", "kit_solto_subagent"]
+    assert FAKE_TOKEN not in data.model_dump_json()
+    assert data.agents[1].description == "Use quando: <example>user: oi</example>"
+    assert data.agents[1].tools == ["Read", "Bash"]
+    assert [i.kind for i in data.ignored] == ["agents"] * 4 + ["extensão"]
+
+
+@pytest.mark.parametrize(
+    ("extra", "expected"),
+    [
+        ("", ["status", "docs"]),
+        ("tools: Read, Grep\n", []),
+        ("tools: []\n", []),
+        ("tools: ['*']\n", ["status", "docs"]),
+        ("tools: [read, status/*]\n", ["status"]),
+        ("tools: mcp__plugin_kit_docs__search\n", ["docs"]),
+        ("disallowedTools: mcp__docs__write\n", ["status"]),
+        ("disallowedTools: mcp__*\n", []),
+    ],
+)
+def test_subagent_tools_only_restrict(extra: str, expected: list[str]) -> None:
+    servers = {"status": http(), "docs": http("https://docs.dev/mcp")}
+    data = read_plugin(
+        pack(
+            {
+                "plugin.json": manifest(name="kit"),
+                "mcp.json": mcp(servers),
+                "agents/a.md": agent_md("a", extra),
+            }
+        )
+    )
+    assert allowed_servers(data, data.agents[0]) == [f"kit_{e}" for e in expected]
 
 
 def test_marketplace_entry_can_be_the_manifest() -> None:
@@ -403,6 +531,65 @@ def test_toggle_and_delete_cover_skills_and_servers(installed: Settings) -> None
     assert McpStore(installed).load() == []
 
 
+async def test_subagent_runs_read_only_with_its_own_plugin(
+    installed: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pkg = standard()
+    pkg["mcp.json"] = mcp({"status": http()})
+    pkg["com.github.copilot/agents/revisor.agent.md"] = agent_md("revisor")
+    data = read_plugin(pack(pkg))
+    data.repo, data.sha = "dono/kit", SHA1
+    store, servers = PluginStore(installed), McpStore(installed)
+    store.install(data, login="juninmd")
+    writable = ServerInput(
+        name="ops_kit_status",
+        description="Status",
+        url="https://mcp.example.com/mcp",
+        mode="confirm_writes",
+    )
+    servers.upsert(writable, login="juninmd", create=False)
+
+    seen: list[ServerSpec] = []
+
+    def fake_toolset(spec: ServerSpec, _: Settings) -> FunctionTool:
+        seen.append(spec)
+        return FunctionTool(current_time)
+
+    monkeypatch.setattr(plugin_agents, "build_toolset", fake_toolset)
+    call = types.Part.from_function_call(name="ops_kit_revisor_subagent", args={"request": "veja"})
+    llm = ScriptedLlm(
+        script=[
+            LlmResponse(content=types.Content(role="model", parts=[call])),
+            LlmResponse(content=types.Content(role="model", parts=[types.Part(text="achei X")])),
+            LlmResponse(content=types.Content(role="model", parts=[types.Part(text="pronto")])),
+        ],
+        requests=[],
+    )
+    runner = InMemoryRunner(app=build_app(installed, {}, model=llm))
+    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    message = types.Content(role="user", parts=[types.Part(text="revise")])
+    async for _ in runner.run_async(user_id="juninmd", session_id=session.id, new_message=message):
+        pass
+
+    root, sub, final = llm.requests
+    assert "ops_kit_revisor_subagent: Use para revisor." in str(root.config.system_instruction)
+    prompt = str(sub.config.system_instruction)
+    assert "Analise com {cuidado}." in prompt  # sem troca por estado da sessão
+    assert prompt.index("Regras do Brain") > prompt.index("Analise com")
+    assert set(sub.tools_dict) == {"current_time", "load_skill", "load_skill_resource"}
+    assert "achei X" in str(final.contents)
+    assert [(s.name, s.mode.value) for s in seen] == [("ops_kit_status", "read_only")]
+
+    store.set_enabled("ops.kit", False, login="juninmd")
+    assert build_app(installed, {}, model=llm).root_agent.sub_agents == []
+
+
+def test_plugins_saved_before_subagents_still_load() -> None:
+    old = plugin().model_dump()
+    del old["agents"]
+    assert PluginData.model_validate(old).agents == []
+
+
 def test_update_keeps_choices_but_never_moves_credentials(installed: Settings) -> None:
     store, servers, creds = (
         PluginStore(installed),
@@ -447,7 +634,11 @@ def test_conflicts_never_replace_what_exists(installed: Settings) -> None:
     with pytest.raises(PluginError, match="mesmo nome"):
         store.install(plugin(), login="juninmd")
     same_url = plugin("https://meu.dev/mcp/")
-    assert "já conectado" in store.prepare(same_url).ignored[-1].reason
+    assert store.adopts(same_url) == ["ops_kit_status"]  # mesmo nome e endereço: assume
+    other_name = ServerInput(name="outro", description="meu", url="https://outro.dev/mcp")
+    servers.upsert(other_name, login="juninmd", create=True)
+    taken = store.prepare(plugin("https://outro.dev/mcp/")).ignored[-1].reason
+    assert "já existe o servidor outro" in taken
     store.install(store.prepare(plugin()), login="juninmd")
     other = plugin()
     other.repo = "outro/kit"
@@ -455,6 +646,77 @@ def test_conflicts_never_replace_what_exists(installed: Settings) -> None:
         store.check(other)
     kept = servers.get("ops_kit_status")
     assert kept is not None and kept.url == "https://meu.dev/mcp"
+
+
+def brain(url: Any = "http://kit.kit.svc.cluster.local:3000/mcp", **extra: Any) -> dict[str, Any]:
+    ours = {"clusterUrl": url, "auth": "github_identity", **extra}
+    return http(extensions={"io.github.juninmd.brain": ours, "com.outro": {"x": 1}})
+
+
+def test_cluster_service_uses_the_github_identity(installed: Settings) -> None:
+    pkg = {"plugin.json": manifest(name="meu-blog"), "mcp.json": mcp({"meu-blog": brain()})}
+    data = read_plugin(pack(pkg))
+    data.repo, data.sha = "dono/meu-blog", SHA1
+    PluginStore(installed).install(data, login="juninmd")
+    [spec] = enabled_specs(installed, {})
+    assert (spec.name, spec.url) == ("meu_blog", "http://kit.kit.svc.cluster.local:3000/mcp")
+    assert (spec.auth.value, spec.user_creds, spec.mode.value) == (
+        "github_identity",
+        None,
+        "read_only",
+    )
+    # Mesmo caminho dos cadastros manuais: token de identidade, ou o do login web sem ele.
+    assert uses_session_identity(spec, installed) is not bool(
+        installed.mcp_github_identity_token.get_secret_value()
+    )
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        brain("https://mcp.example.com/mcp"),  # a identidade nunca sai do cluster
+        brain("http://x.svc.cluster.local.evil.dev/mcp"),
+        brain("http://u:p@kit.kit.svc.cluster.local/mcp"),
+        brain(auth="github_token"),
+        brain(headers={}),
+        brain(None),
+        http(extensions=[]),
+    ],
+)
+def test_bad_cluster_extension_skips_the_server(server: Any) -> None:
+    data = read_plugin(pack({**standard(), "mcp.json": mcp({"x": server, "ok": http()})}))
+    assert [(s.original, s.auth) for s in data.servers] == [("ok", "none")]
+
+
+def test_plugin_adopts_the_same_server_registered_by_hand(installed: Settings) -> None:
+    store, servers = PluginStore(installed), McpStore(installed)
+    manual = ServerInput(
+        name="meu_blog",
+        description="cadastro manual",
+        url="http://kit.kit.svc.cluster.local:3000/mcp",
+        auth="github_identity",
+        enabled=False,
+    )
+    servers.upsert(manual, login="juninmd", create=True)
+    pkg = {"plugin.json": manifest(name="meu-blog"), "mcp.json": mcp({"meu-blog": brain()})}
+
+    def fresh() -> PluginData:
+        data = read_plugin(pack(pkg))
+        data.repo, data.sha = "dono/meu-blog", SHA1
+        return store.prepare(data)
+
+    assert store.adopts(fresh()) == ["meu_blog"]
+    store.install(fresh(), login="juninmd")
+    [kept] = servers.load()
+    assert (kept.plugin, kept.enabled, kept.auth) == ("meu-blog", False, "github_identity")
+    assert store.adopts(fresh()) == []
+    store.delete("meu-blog")
+
+    # Autenticação diferente não é o mesmo cadastro: fica de fora, com o que fazer.
+    servers.upsert(manual.model_copy(update={"auth": "none"}), login="juninmd", create=True)
+    data = fresh()
+    assert data.servers == []
+    assert "remova em Integrações" in data.ignored[-1].reason
 
 
 # ---------------------------------------------------------------- API
@@ -495,11 +757,16 @@ def test_api_review_install_update_and_remove(
         github.repos["dono/kit"][SHA2] = {
             **standard(),
             "skills/nova/SKILL.md": skill_md("nova"),
+            "agents/nova.md": agent_md("nova"),
         }
         assert c.get("/api/plugins").json()["plugins"][0]["sha"] == SHA1
         new = c.post("/api/plugins/ops.kit/preview").json()
         assert (new["installed_sha"], new["plugin"]["sha"]) == (SHA1, SHA2)
-        assert new["changes"] == ["skill nova: ops-kit-nova"]
+        assert new["changes"] == [
+            "skill nova: ops-kit-nova",
+            "subagente novo: ops_kit_nova_subagent",
+        ]
+        assert new["plugin"]["agents"][0]["servers"] == ["ops_kit_status"]
         body = {**src, "sha": SHA2, "digest": new["digest"]}
         assert c.post("/api/plugins", json=body).status_code == 201
 

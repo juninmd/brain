@@ -36,7 +36,7 @@ OK = {"Authorization": "Bearer good", "X-Megabrain-Request": "1"}
     "url",
     [
         "https://mcp.example.com/mcp",
-        "http://fast-news.fast-news.svc.cluster.local:3001/mcp",
+        "http://meu-blog.meu-blog.svc.cluster.local:3001/mcp",
         "https://8.8.8.8/mcp",
     ],
 )
@@ -93,7 +93,11 @@ def ssettings(settings: Settings, tmp_path: Path) -> Settings:
 
 
 def _input(**kw: Any) -> ServerInput:
-    base = {"name": "evo_agent", "description": "Agente evo", "url": "https://evo.example.com/mcp"}
+    base = {
+        "name": "estoque",
+        "description": "Controle de estoque",
+        "url": "https://estoque.example.com/mcp",
+    }
     return ServerInput.model_validate({**base, **kw})
 
 
@@ -113,7 +117,7 @@ def test_store_encrypts_and_never_exposes_secret(ssettings: Settings) -> None:
     store.upsert(_input(auth="secret", description="novo"), login="juninmd", create=False)
     assert store.runtime_specs()[0].secret is not None
     store.upsert(_input(auth="none"), login="juninmd", create=False)
-    assert store.get("evo_agent").secret_enc is None  # type: ignore[union-attr]
+    assert store.get("estoque").secret_enc is None  # type: ignore[union-attr]
 
 
 def test_store_rules(ssettings: Settings) -> None:
@@ -187,7 +191,11 @@ def _client(ssettings: Settings) -> tuple[TestClient, AppRuntime]:
 
 def test_api_requires_auth_and_csrf_header(ssettings: Settings) -> None:
     client, _ = _client(ssettings)
-    body = {"name": "evo_agent", "description": "Agente evo", "url": "https://evo.example.com/m"}
+    body = {
+        "name": "estoque",
+        "description": "Controle de estoque",
+        "url": "https://estoque.example.com/m",
+    }
     with client:
         assert client.get("/api/mcp/servers").status_code == 401
         no_csrf = client.post(
@@ -207,8 +215,8 @@ def test_api_crud_reloads_agent_and_audits(
 ) -> None:
     client, runtime = _client(ssettings)
     body = {
-        "name": "evo_agent",
-        "description": "Agente evolutivo do Antonio",
+        "name": "estoque",
+        "description": "Controle de estoque",
         "url": http_mcp,
         "auth": "secret",
         "secret": TOKEN,
@@ -230,7 +238,7 @@ def test_api_crud_reloads_agent_and_audits(
         assert created.status_code == 201 and created.json()["has_secret"] is True
         assert TOKEN not in created.text
         assert runtime.version == 1
-        assert "evo_agent_agent" in [a.name for a in runtime.app.root_agent.sub_agents]
+        assert "estoque_agent" in [a.name for a in runtime.app.root_agent.sub_agents]
 
         dup = client.post("/api/mcp/servers", json=body, headers=OK)
         assert dup.status_code == 409
@@ -240,7 +248,7 @@ def test_api_crud_reloads_agent_and_audits(
         assert again["ok"] is True
 
         upd = client.put(
-            "/api/mcp/servers/evo_agent",
+            "/api/mcp/servers/estoque",
             json={**body, "secret": None, "mode": "confirm_writes"},
             headers=OK,
         )
@@ -248,12 +256,12 @@ def test_api_crud_reloads_agent_and_audits(
         assert runtime.version == 2
 
         overview = client.get("/api/overview", headers=OK).json()
-        assert "evo_agent" in [i["name"] for i in overview["integrations"]]
+        assert "estoque" in [i["name"] for i in overview["integrations"]]
 
         assert client.delete("/api/mcp/servers/fake", headers=OK).status_code == 403
-        assert client.delete("/api/mcp/servers/evo_agent", headers=OK).status_code == 200
-        assert client.delete("/api/mcp/servers/evo_agent", headers=OK).status_code == 404
-        assert "evo_agent_agent" not in [a.name for a in runtime.app.root_agent.sub_agents]
+        assert client.delete("/api/mcp/servers/estoque", headers=OK).status_code == 200
+        assert client.delete("/api/mcp/servers/estoque", headers=OK).status_code == 404
+        assert "estoque_agent" not in [a.name for a in runtime.app.root_agent.sub_agents]
 
     log = (ssettings.audit_dir / "audit.jsonl").read_text()
     assert TOKEN not in log
@@ -280,13 +288,13 @@ def test_new_server_is_used_by_the_next_run(
         "session_id": "s1",
         "new_message": {"role": "user", "parts": [{"text": "oi"}]},
     }
-    body = {"name": "evo_agent", "description": "Agente evo", "url": http_mcp}
+    body = {"name": "estoque", "description": "Controle de estoque", "url": http_mcp}
     with TestClient(api) as client:
         assert client.post("/run", json=run, headers=OK).status_code == 200  # Runner em cache
         model.script.extend(
             [
-                call("evo_agent_agent", request="liste"),
-                call("evo_agent_list_items"),
+                call("estoque_agent", request="liste"),
+                call("estoque_list_items"),
                 text("a, b"),
                 text("Itens: a e b."),
             ]
@@ -301,7 +309,7 @@ def test_new_server_is_used_by_the_next_run(
         p["functionResponse"]["response"]
         for e in events
         for p in (e.get("content") or {}).get("parts") or []
-        if p.get("functionResponse", {}).get("name") == "evo_agent_list_items"
+        if p.get("functionResponse", {}).get("name") == "estoque_list_items"
     ]
     assert responses, "o Runner antigo (sem o MCP novo) continuou em uso"
     assert responses[0].get("isError") is not True

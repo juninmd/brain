@@ -1,6 +1,6 @@
 """Catálogo A2UI do megabrain: o básico (v1.0) + componentes de DevOps com visual próprio.
 
-O modelo monta telas com eles (status de pods, PRs, notícias, ofertas...) e a UI web
+O modelo monta telas com eles (status de pods, PRs, incidentes, custos...) e a UI web
 (`web/src/a2uiCatalog.tsx`) desenha cada um. Os dois lados usam o mesmo `CATALOG_ID`.
 URLs vêm de dados de ferramentas (não confiáveis): a UI só abre http(s) e em nova aba.
 """

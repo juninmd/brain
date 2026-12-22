@@ -1,6 +1,6 @@
 ---
 name: resumo-de-prs
-description: Use quando pedirem um resumo dos PRs abertos, o que está esperando revisão ou merge, ou o que precisa de atenção nos repositórios do juninmd.
+description: Use quando pedirem um resumo dos PRs abertos, o que está esperando revisão ou merge, ou o que precisa de atenção nos seus repositórios.
 ---
 
 # Resumo de PRs abertos

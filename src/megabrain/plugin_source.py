@@ -46,6 +46,7 @@ MARKETPLACE_FILES = (
     ".claude-plugin/marketplace.json",
     ".agents/plugins/marketplace.json",
     ".github/plugin/marketplace.json",
+    ".cursor-plugin/marketplace.json",
     "marketplace.json",
 )
 _REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}")

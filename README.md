@@ -76,8 +76,8 @@ o próximo pedido já tem o especialista novo, sem reiniciar o pod.
 
 **Marketplace.** A aba "Marketplace" de Integrações sugere servidores para instalar:
 - *Recomendados*: curados em [`config/mcp_catalog.yaml`](config/mcp_catalog.yaml) (revisados em PR),
-  incluindo os que precisam de deploy no cluster (Grafana, ArgoCD, SearXNG) e os `/mcp` que faltam
-  nos seus projetos;
+  incluindo os que já vêm na imagem e ligam com a credencial (Grafana, Argo CD, nuvens) e os que
+  precisam de deploy no cluster (SearXNG). Os `/mcp` dos seus projetos entram pela tela Plugins;
 - *Registro oficial*: busca ao vivo no [registro oficial de MCP](https://registry.modelcontextprotocol.io).
   Só servidores remotos Streamable HTTP com URL aceita pelas regras abaixo são instaláveis; pacotes
   (npm, Docker, PyPI) aparecem como "precisa de deploy no cluster".
@@ -202,32 +202,45 @@ Regras de segurança (skills são instruções para o modelo, então são tratad
 - só admin acessa `/api/skills` (membro recebe 403), com o cabeçalho anti-CSRF; cada mudança
   vai para a auditoria (`skill_config`) só com nome, tamanho e hash.
 
-### Plugins: skills e servidores MCP num pacote só
+### Plugins: skills, subagentes e servidores MCP num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:
 cole `dono/repositorio`, `dono/repositorio/pasta`, um link do GitHub, ou abra um marketplace.
 
 ![Plugins](docs/img/ui-plugins.png)
 
-| Formato | Manifesto | Skills | MCP |
-|---|---|---|---|
-| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` |
-| Claude Code, Codex, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos | `skills/` e as pastas do manifesto | `.mcp.json` e `mcpServers` |
+| Formato | Manifesto | Skills | MCP | Subagentes |
+|---|---|---|---|---|
+| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` | `<domínio-do-cliente>/agents/` e `agents/` |
+| Claude Code, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos, ou `plugin.json` sem `$schema` | `skills/` e as pastas do manifesto | `.mcp.json`, `mcp.json`, `mcp_config.json` e `mcpServers` | `agents/` ou o campo `agents` |
+| Codex | `.codex-plugin/plugin.json` | igual | igual | o Codex não documenta subagentes em plugins; se houver `agents/*.toml`, é lido |
+
+O padrão aberto só define skills, MCP e hooks. Subagentes ficam na pasta de extensão de cada
+cliente (ex.: `com.github.copilot/agents/revisor.agent.md`); o Brain lê a de qualquer cliente e
+também o `agents/` da raiz. Aceita `.md`, `.agent.md`, `.mdc`, `.markdown` e o `.toml` do Codex.
 
 Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
 [`config/plugin_marketplaces.yaml`](config/plugin_marketplaces.yaml); a tela aceita outros.
 
-- **Revisão antes de instalar:** a tela mostra o texto de cada skill, a URL de cada servidor MCP e
+- **Revisão antes de instalar:** a tela mostra o texto de cada skill e subagente, a URL de cada servidor MCP e
   tudo o que fica de fora, com o motivo. A instalação só grava se o conteúdo for o mesmo que você
   revisou.
 - **Fixado no commit:** o plugin fica no banco (`mb_plugins`) e nunca se atualiza sozinho.
   "Atualizar" mostra o que muda e pede confirmação.
-- **Nada do pacote executa:** hooks, scripts, comandos, subagentes e servidores stdio são ignorados.
+- **Nada do pacote executa:** hooks, scripts, comandos e servidores stdio são ignorados.
   As skills perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
+- **Subagentes viram especialistas:** o Brain aciona pela descrição. Rodam com o modelo, o
+  orçamento e a auditoria do Brain, sempre em somente leitura, e só enxergam as skills e os
+  servidores MCP do próprio plugin. `model`, `hooks`, `permissionMode` e `mcpServers` são
+  descartados; `tools` e `disallowedTools` só tiram servidores, nunca dão ferramentas. Shell e
+  arquivos não existem aqui, então agentes feitos para editar código só analisam o que receberem.
+- **Serviços do seu cluster:** o `mcp.json` pode indicar o endereço interno e pedir a identidade
+  GitHub ([docs/mcp-auth.md](docs/mcp-auth.md#publicar-o-servidor-como-agent-plugin)). Ela só vai
+  para `*.svc.cluster.local`, e a revisão mostra.
 - **MCP em somente leitura:** só servidores remotos com https. Aparecem em Integrações, onde cada
   pessoa conecta a própria conta. Se uma atualização muda a URL, as credenciais são apagadas.
 
-Desligar ou remover um plugin vale para as skills e os servidores dele de uma vez. Cada mudança vai
+Desligar ou remover um plugin vale para as skills, os subagentes e os servidores dele de uma vez. Cada mudança vai
 para a auditoria (`plugin_config`) com repositório, commit e hash.
 
 ### A2A: o Brain como agente de outros agentes
@@ -337,7 +350,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 
 | Tabela | O que guarda | Onde se edita |
 |---|---|---|
-| `mb_mcp_servers` | MCPs dos seus projetos (HTTP), segredo cifrado | Integrações > Servidores, ou `megabrain mcp import` |
+| `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `megabrain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
 | `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
@@ -349,7 +362,9 @@ O ambiente só dá os padrões da primeira subida; o que é salvo na tela passa 
 remontado na hora. Os arquivos antigos do volume (`CUSTOM_MCP_FILE`, `USER_CREDENTIALS_FILE`,
 `CUSTOM_SKILLS_DIR`) são importados uma vez.
 
-Cadastrar os MCPs dos seus projetos sem pôr nada no git (o segredo vem de variável de ambiente):
+Os MCPs dos seus projetos entram como [agent plugins](#plugins-skills-subagentes-e-servidores-mcp-num-pacote-só),
+a partir do repositório de cada um. Para um servidor que não tem plugin, use a tela Integrações ou
+o terminal (o segredo vem de variável de ambiente):
 
 ```bash
 cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- megabrain mcp import - --login <seu-login>
@@ -368,7 +383,9 @@ As integrações oficiais e genéricas estão em [`config/mcp_servers.yaml`](con
 Para plugar um projeto seu:
 1. exponha `/mcp` (Streamable HTTP) no serviço, validando o token como em [docs/mcp-auth.md](docs/mcp-auth.md);
 2. anote as tools de leitura com `readOnlyHint: true`;
-3. cadastre no banco: tela **Integrações** ou `megabrain mcp import` (acima).
+3. ponha `plugin.json` e `mcp.json` na raiz do repositório dele, com as instruções no README
+   ([modelo](docs/mcp-auth.md#publicar-o-servidor-como-agent-plugin));
+4. instale em **Plugins** com `dono/repositorio`.
 
 **Nuvens públicas**: AWS, Azure e Google Cloud (GKE, Compute, Logging, Monitoring) já
 vêm configurados com os servidores MCP oficiais, em somente leitura dupla (servidor em

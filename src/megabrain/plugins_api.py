@@ -76,6 +76,7 @@ def make_plugins_router(
             sha=data.sha,
             digest=plugin.digest,
             skills=len(data.skills),
+            agents=len(data.agents),
             hosts=sorted({urlsplit(s.url).hostname or "" for s in data.servers}),
         )
 
@@ -92,6 +93,7 @@ def make_plugins_router(
             "digest": digest,
             "installed_sha": current.data.sha if current else None,
             "up_to_date": bool(current and current.digest == digest),
+            "adopts": await asyncio.to_thread(store.adopts, data),
             "changes": await asyncio.to_thread(store.changes, data),
         }
 

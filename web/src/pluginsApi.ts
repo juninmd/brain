@@ -2,7 +2,9 @@
 import {call} from './mcpApi';
 
 export type PluginSkill = {name: string; description: string; markdown: string; resources: string[]};
-export type PluginServer = {name: string; original: string; url: string; description: string; user_credentials: 'token' | 'both'};
+export type PluginServer = {name: string; original: string; url: string; description: string; auth: 'none' | 'github_identity'; user_credentials: 'none' | 'token' | 'both'};
+/** Subagente do pacote: vira um especialista só de leitura, com os servidores MCP listados. */
+export type PluginAgent = {name: string; description: string; instruction: string; servers: string[]};
 export type Ignored = {kind: string; name: string; reason: string};
 
 export type PluginInfo = {
@@ -19,6 +21,7 @@ export type PluginInfo = {
   sha: string;
   skills: PluginSkill[];
   servers: PluginServer[];
+  agents: PluginAgent[];
   ignored: Ignored[];
 };
 export type InstalledPlugin = PluginInfo & {
@@ -43,6 +46,8 @@ export type Preview = {
   digest: string;
   installed_sha: string | null;
   up_to_date: boolean;
+  /** Servidores cadastrados à mão que passam a ser do plugin. */
+  adopts: string[];
   changes: string[];
 };
 
@@ -65,6 +70,7 @@ const KIND: Record<string, string> = {
   lspServers: 'Servidores de linguagem',
   outputStyles: 'Estilos de saída',
   workflows: 'Workflows',
+  extensão: 'Extensão',
   bin: 'Executáveis',
   script: 'Scripts',
   anexo: 'Anexos',
@@ -73,10 +79,14 @@ const KIND: Record<string, string> = {
 };
 export const kindLabel = (kind: string): string => KIND[kind] ?? kind;
 
-/** "2 skills · 1 servidor MCP" */
-export function contents(p: Pick<PluginInfo, 'skills' | 'servers'>): string {
+/** "2 skills · 1 subagente · 1 servidor MCP" */
+export function contents(p: Pick<PluginInfo, 'skills' | 'servers' | 'agents'>): string {
   const plural = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
-  return [...plural(p.skills.length, 'skill', 'skills'), ...plural(p.servers.length, 'servidor MCP', 'servidores MCP')].join(' · ');
+  return [
+    ...plural(p.skills.length, 'skill', 'skills'),
+    ...plural(p.agents.length, 'subagente', 'subagentes'),
+    ...plural(p.servers.length, 'servidor MCP', 'servidores MCP'),
+  ].join(' · ');
 }
 
 /** Link para a pasta do plugin no commit exato que foi revisado. */

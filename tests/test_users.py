@@ -219,11 +219,11 @@ def test_run_body_must_carry_own_user_id(multi: Settings) -> None:
 
 def test_memory_is_isolated_per_user(multi: Settings) -> None:
     with TestClient(_server(multi)) as client:
-        fact = {"text": "Maria cuida do deploy do radar-ofertas"}
+        fact = {"text": "Maria cuida do deploy do loja-exemplo"}
         assert client.post("/api/memory", headers=MARIA, json=fact).status_code == 201
         assert client.get("/api/memory", headers=MARIA).json()["total"] == 1
         assert client.get("/api/memory", headers=ADMIN).json()["total"] == 0
-        found = client.get("/api/memory", params={"q": "deploy radar"}, headers=ADMIN).json()
+        found = client.get("/api/memory", params={"q": "deploy loja"}, headers=ADMIN).json()
         assert found["items"] == []
 
 

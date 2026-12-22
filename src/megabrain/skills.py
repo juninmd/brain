@@ -406,7 +406,10 @@ def make_skill_toolset(settings: Settings) -> SkillToolset | None:
     """Toolset nativo do ADK, sem code executor: scripts de skill nunca rodam."""
     if not settings.skills_enabled:
         return None
-    skills = library_from_settings(settings).active_skills()
+    return skill_toolset(library_from_settings(settings).active_skills())
+
+
+def skill_toolset(skills: list[Skill]) -> SkillToolset | None:
     if not skills:
         return None
     # EAGER: o catálogo vai no system prompt (poucas skills; poupa uma chamada de list_skills).

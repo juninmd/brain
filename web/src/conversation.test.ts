@@ -74,7 +74,7 @@ describe('mcpApi', () => {
   });
   it('nunca pré-preenche o segredo ao editar', () => {
     const d = draftFrom({
-      name: 'evo', description: 'x', kind: 'project', transport: 'http', url: 'https://a/b',
+      name: 'estoque', description: 'x', kind: 'project', transport: 'http', url: 'https://a/b',
       mode: 'read_only', auth: 'secret', enabled: true, has_secret: true, source: 'ui',
     });
     expect(d.secret).toBe('');

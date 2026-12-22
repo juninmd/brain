@@ -15,6 +15,6 @@ describe('conhecimento', () => {
     const rows = repoRows(o);
     expect(rows.map(r => [r.repo, r.documents])).toEqual([['juninmd/a', 2], ['juninmd/b', 0]]);
     expect(rows[1].run?.error).toBe('HTTP 404');
-    expect(shortRepo('juninmd/fast-news')).toBe('fast-news');
+    expect(shortRepo('juninmd/meu-blog')).toBe('meu-blog');
   });
 });

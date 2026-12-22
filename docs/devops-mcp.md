@@ -10,10 +10,10 @@ via `megabrain/.env` + `bun run sync -- --app megabrain`). Sem credencial, fica 
 | Grafana (Prometheus, Loki, Tempo, alertas, OnCall) | `grafana/mcp-grafana` 2.6.0 | binário na imagem (stdio) | `--disable-write` + service account **Viewer** | `GRAFANA_URL`, `GRAFANA_SERVICE_ACCOUNT_TOKEN` |
 | Argo CD | `argocd-mcp` 0.9.0 (argoproj-labs) | Node na imagem (stdio) | `MCP_READ_ONLY=true` + lista explícita de tools + conta `megabrain` com role `portal-ro` (só get) | `ARGOCD_API_TOKEN` |
 | Datadog | MCP remoto oficial | HTTPS | service account só com `mcp_read` + filtro fail-closed | `DATADOG_API_KEY`, `DATADOG_APP_KEY` (`DATADOG_MCP_URL` p/ EU/US5) |
-| Sentry | `@sentry/mcp-server` 4.7.0 | Node na imagem (stdio) | tools anotadas; token com escopos `*:read` | `SENTRY_AUTH_TOKEN` (`SENTRY_HOST` se self-hosted) |
+| Sentry | `@sentry/mcp-server` 4.9.0 | Node na imagem (stdio) | tools anotadas; token com escopos `*:read` | `SENTRY_AUTH_TOKEN` (`SENTRY_HOST` se self-hosted) |
 | PagerDuty | `pagerduty-mcp` 1.1.0 | venv isolado na imagem (stdio) | sem `--enable-write-tools` + usuário Observer | `PAGERDUTY_USER_API_KEY` (`PAGERDUTY_API_HOST` p/ EU) |
 | Azion (docs + observe) | MCP remoto oficial | HTTPS | filtro fail-closed; build/secure/storage ficam de fora | `AZION_TOKEN` |
-| GitLab | MCP oficial (GitLab 19.5+) | HTTPS | fine-grained PAT só leitura + filtro | `GITLAB_TOKEN` (`GITLAB_MCP_URL` p/ self-managed) |
+| GitLab | MCP oficial (GitLab 19.5+) | HTTPS | `X-Gitlab-Mcp-Server-Read-Only` + fine-grained PAT só leitura + filtro | `GITLAB_TOKEN` (`GITLAB_MCP_URL` p/ self-managed) |
 | Confluence + Jira | Atlassian Rovo MCP | HTTPS | API token com escopos de leitura + filtro | `ATLASSIAN_BASIC_AUTH` = `base64(email:token)` |
 
 Kubernetes e GitHub continuam como estão: o GitHub já usa o servidor oficial remoto
@@ -34,8 +34,15 @@ Kubernetes e GitHub continuam como estão: o GitHub já usa o servidor oficial r
 
 ## Observações
 
-- O Grafana do cluster está desligado (decisão de 2026-11-16 para economizar memória).
-  O MCP do Grafana precisa de um Grafana: religar o do cluster ou usar Grafana Cloud.
+- O MCP do Grafana precisa de um Grafana acessível pelo pod (o seu ou o Grafana Cloud).
+- Datadog: `DATADOG_API_KEY` + `DATADOG_APP_KEY` ainda são aceitas, mas a Datadog recomenda
+  um token pessoal ou de serviço (`Authorization: Bearer`). Quem conecta a própria conta em
+  Integrações > Minhas contas já usa esse formato.
+- GitLab: `wikis` e `code_security` só aparecem quando pedidos; o Brain pede os dois no
+  cabeçalho `X-Gitlab-Enabled-Mcp-Server-Toolsets`. Token clássico (`api`), de projeto ou de
+  grupo é recusado.
+- Atlassian: com API token, as chamadas precisam do `cloudId` do site, então cite o site na
+  pergunta (ex.: `minha-empresa.atlassian.net`). Com OAuth isso não é preciso.
 - Servidores remotos (Datadog, GitLab, Atlassian, Azion) não foram testados sem
   credencial. Se um deles não anotar as tools de leitura, nenhuma aparece: aí é caso de
   avaliar `read_only_tools` com a lista conferida.
