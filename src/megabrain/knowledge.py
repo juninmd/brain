@@ -523,7 +523,10 @@ class KnowledgeIndexer:
     async def _get(
         self, client: httpx.AsyncClient, path: str, *, raw: bool = False
     ) -> httpx.Response:
-        resp = await client.get(f"{GITHUB_API}{path}", headers=self._headers(raw))
+        # Repositório renomeado responde 301; o httpx tira o Authorization se mudar de host.
+        resp = await client.get(
+            f"{GITHUB_API}{path}", headers=self._headers(raw), follow_redirects=True
+        )
         resp.raise_for_status()
         return resp
 

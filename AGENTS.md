@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Brain is the owner's central agent: a Google ADK (Python) app. "Brain" is the product name (UI, prompts, docs). `megabrain` stays as the technical identifier (repo, package, CLI, image, namespace, `MEGABRAIN_*`, `/a2a/megabrain`, ADK app name, DB tables, `X-Megabrain-*`): do not rename those. Models go through the cluster's LiteLLM proxy. Capabilities come from MCP servers: GitHub, the K3s cluster and the owner's projects. Docs and UI copy are pt-BR. Code and comments follow the existing language of each file.
+Brain is the owner's central agent: a Google ADK (Python) app. "Brain" is the product name (UI, prompts, docs). `megabrain` stays as the technical identifier (package, CLI, image, namespace, `MEGABRAIN_*`, `/a2a/megabrain`, ADK app name, DB tables, `X-Megabrain-*`): do not rename those. The repo is `juninmd/brain`; the image name is pinned in `docker.yml`. Models go through the cluster's LiteLLM proxy. Capabilities come from MCP servers: GitHub, the K3s cluster and the owner's projects. Docs and UI copy are pt-BR. Code and comments follow the existing language of each file.
 
 ## Commands (run before every push)
 ```bash

@@ -5,7 +5,7 @@ modelos servidos por um **LiteLLM** seu. Ele conversa com seus projetos, nuvens 
 através de **MCP**, sempre autenticado com **GitHub**, e com o **cluster Kubernetes** onde roda,
 em modo somente leitura.
 
-O projeto se chamava **megabrain**. O nome continua nos identificadores técnicos: repositório,
+O projeto se chamava **megabrain**. O nome continua nos identificadores técnicos: pacote,
 imagem, CLI, namespace, variáveis `MEGABRAIN_*`, banco e rota `/a2a/megabrain`.
 
 O repositório não guarda nada de quem instala: os MCPs dos seus projetos, as credenciais de
