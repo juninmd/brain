@@ -300,6 +300,10 @@ servers:
     auth: env_headers
     secret_headers:
       Authorization: Bearer ${GITLAB_TOKEN}
+    headers:
+      X-Gitlab-Mcp-Server-Read-Only: "true"
+      # wikis e code_security só vêm quando pedidos; os outros são os padrões do GitLab.
+      X-Gitlab-Enabled-Mcp-Server-Toolsets: core,merge_requests,work_items,repository,ci,wikis,code_security
     mode: read_only
     user_credentials:
       modes: [oauth, token]

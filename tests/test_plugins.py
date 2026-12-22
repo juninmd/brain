@@ -654,12 +654,12 @@ def brain(url: Any = "http://kit.kit.svc.cluster.local:3000/mcp", **extra: Any) 
 
 
 def test_cluster_service_uses_the_github_identity(installed: Settings) -> None:
-    pkg = {"plugin.json": manifest(name="fast-news"), "mcp.json": mcp({"fast-news": brain()})}
+    pkg = {"plugin.json": manifest(name="meu-blog"), "mcp.json": mcp({"meu-blog": brain()})}
     data = read_plugin(pack(pkg))
-    data.repo, data.sha = "dono/fast-news", SHA1
+    data.repo, data.sha = "dono/meu-blog", SHA1
     PluginStore(installed).install(data, login="juninmd")
     [spec] = enabled_specs(installed, {})
-    assert (spec.name, spec.url) == ("fast_news", "http://kit.kit.svc.cluster.local:3000/mcp")
+    assert (spec.name, spec.url) == ("meu_blog", "http://kit.kit.svc.cluster.local:3000/mcp")
     assert (spec.auth.value, spec.user_creds, spec.mode.value) == (
         "github_identity",
         None,
@@ -691,26 +691,26 @@ def test_bad_cluster_extension_skips_the_server(server: Any) -> None:
 def test_plugin_adopts_the_same_server_registered_by_hand(installed: Settings) -> None:
     store, servers = PluginStore(installed), McpStore(installed)
     manual = ServerInput(
-        name="fast_news",
+        name="meu_blog",
         description="cadastro manual",
         url="http://kit.kit.svc.cluster.local:3000/mcp",
         auth="github_identity",
         enabled=False,
     )
     servers.upsert(manual, login="juninmd", create=True)
-    pkg = {"plugin.json": manifest(name="fast-news"), "mcp.json": mcp({"fast-news": brain()})}
+    pkg = {"plugin.json": manifest(name="meu-blog"), "mcp.json": mcp({"meu-blog": brain()})}
 
     def fresh() -> PluginData:
         data = read_plugin(pack(pkg))
-        data.repo, data.sha = "dono/fast-news", SHA1
+        data.repo, data.sha = "dono/meu-blog", SHA1
         return store.prepare(data)
 
-    assert store.adopts(fresh()) == ["fast_news"]
+    assert store.adopts(fresh()) == ["meu_blog"]
     store.install(fresh(), login="juninmd")
     [kept] = servers.load()
-    assert (kept.plugin, kept.enabled, kept.auth) == ("fast-news", False, "github_identity")
+    assert (kept.plugin, kept.enabled, kept.auth) == ("meu-blog", False, "github_identity")
     assert store.adopts(fresh()) == []
-    store.delete("fast-news")
+    store.delete("meu-blog")
 
     # Autenticação diferente não é o mesmo cadastro: fica de fora, com o que fazer.
     servers.upsert(manual.model_copy(update={"auth": "none"}), login="juninmd", create=True)

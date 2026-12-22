@@ -76,8 +76,8 @@ o próximo pedido já tem o especialista novo, sem reiniciar o pod.
 
 **Marketplace.** A aba "Marketplace" de Integrações sugere servidores para instalar:
 - *Recomendados*: curados em [`config/mcp_catalog.yaml`](config/mcp_catalog.yaml) (revisados em PR),
-  incluindo os que precisam de deploy no cluster (Grafana, ArgoCD, SearXNG) e os `/mcp` que faltam
-  nos seus projetos;
+  incluindo os que já vêm na imagem e ligam com a credencial (Grafana, Argo CD, nuvens) e os que
+  precisam de deploy no cluster (SearXNG). Os `/mcp` dos seus projetos entram pela tela Plugins;
 - *Registro oficial*: busca ao vivo no [registro oficial de MCP](https://registry.modelcontextprotocol.io).
   Só servidores remotos Streamable HTTP com URL aceita pelas regras abaixo são instaláveis; pacotes
   (npm, Docker, PyPI) aparecem como "precisa de deploy no cluster".

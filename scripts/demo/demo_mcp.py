@@ -17,18 +17,18 @@ if KIND == "cluster":
         return {
             "node": {"name": "k3s-main", "cpu": 0.41, "memory": 0.68},
             "pods": [
-                {"ns": "fast-news", "name": "fast-news-api", "status": "Running", "restarts": 0},
+                {"ns": "meu-blog", "name": "meu-blog-api", "status": "Running", "restarts": 0},
                 {
-                    "ns": "radar-ofertas",
-                    "name": "radar-ofertas",
+                    "ns": "loja-exemplo",
+                    "name": "loja-exemplo",
                     "status": "Running",
                     "restarts": 0,
                 },
                 {"ns": "ai", "name": "litellm", "status": "Running", "restarts": 1},
                 {"ns": "megabrain", "name": "megabrain", "status": "Running", "restarts": 0},
                 {
-                    "ns": "nerd-watch",
-                    "name": "nerd-watch-worker",
+                    "ns": "fila",
+                    "name": "fila-worker",
                     "status": "CrashLoopBackOff",
                     "restarts": 7,
                 },
@@ -60,13 +60,13 @@ elif KIND == "github":
                     "checks": "success",
                 },
                 {
-                    "repo": "fast-news",
+                    "repo": "meu-blog",
                     "number": 379,
                     "title": "Servidor MCP autenticado",
                     "checks": "success",
                 },
                 {
-                    "repo": "radar-ofertas",
+                    "repo": "loja-exemplo",
                     "number": 34,
                     "title": "Servidor MCP autenticado",
                     "checks": "pending",
@@ -74,22 +74,22 @@ elif KIND == "github":
             ]
         }
 
-elif KIND == "evo":
+elif KIND == "estoque":
 
     @server.tool(annotations=RO)
-    def list_experiments() -> dict:
-        """Lista os experimentos de evolução e o melhor fitness de cada um."""
-        return {"experiments": [{"id": "exp-42", "best_fitness": 0.91, "generation": 118}]}
+    def list_products() -> dict:
+        """Lista os produtos e o saldo de cada um."""
+        return {"products": [{"id": "sku-42", "name": "Caneca", "stock": 118}]}
 
     @server.tool(annotations=RO)
-    def get_generation(experiment_id: str, generation: int) -> dict:
-        """Detalhes de uma geração: população, fitness médio e mutações."""
-        return {"experiment": experiment_id, "generation": generation, "avg_fitness": 0.77}
+    def get_movements(product_id: str) -> dict:
+        """Últimas entradas e saídas de um produto."""
+        return {"product": product_id, "movements": [{"type": "saida", "quantity": 3}]}
 
     @server.tool(annotations=ToolAnnotations(read_only_hint=False))
-    def start_run(experiment_id: str) -> str:
-        """Dispara uma nova rodada de evolução."""
-        return f"rodada iniciada em {experiment_id}"
+    def adjust_stock(product_id: str, quantity: int) -> str:
+        """Ajusta o saldo de um produto."""
+        return f"saldo de {product_id} ajustado para {quantity}"
 
 else:
 

@@ -7,7 +7,7 @@ from pathlib import Path
 
 from pytest import MonkeyPatch
 
-from megabrain.config import get_settings
+from megabrain.config import Settings, get_settings
 
 _KEYS = ("ENABLE_GITHUB_MCP", "LITELLM_API_KEY", "MEGABRAIN_USERS")
 
@@ -38,3 +38,13 @@ def test_get_settings_loads_dotenv_into_process_env(
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+
+
+def test_env_example_copiado_sem_preencher_sobe(tmp_path: Path) -> None:
+    """`cp .env.example .env` deixa chaves vazias: valem o padrão, não um erro de validação."""
+    env = tmp_path / ".env"
+    env.write_text("GITHUB_TOKEN=\nTELEGRAM_CHAT_ID=\nMEGABRAIN_MODEL=\n", encoding="utf-8")
+    settings = Settings(_env_file=env)
+    assert settings.github_token.get_secret_value() == ""
+    assert settings.telegram_chat_id is None
+    assert settings.megabrain_model == "cloud/auto"

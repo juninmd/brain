@@ -1,4 +1,4 @@
-// Dirige a tela "Credenciais" como três usuários. Chamado por user_credentials_e2e.py.
+// Dirige a aba "Minhas contas" como três usuários. Chamado por user_credentials_e2e.py.
 // Uso: node credentials_ui.mjs <base-url> <pasta-dos-prints>
 import {createRequire} from 'node:module';
 
@@ -21,7 +21,7 @@ async function pageFor(login) {
   });
   const page = await ctx.newPage();
   await page.goto(`${base}/#integracoes/contas`);
-  await page.getByRole('heading', {name: 'Credenciais'}).waitFor();
+  await page.getByRole('heading', {name: 'Integrações', exact: true}).waitFor();
   return page;
 }
 
@@ -31,7 +31,7 @@ try {
   await jun.getByRole('button', {name: 'Conectar com OAuth'}).click();
   await jun.getByRole('heading', {name: 'Entrar no provedor'}).waitFor();
   await jun.getByLabel('Usuário').fill('antonio-no-provedor');
-  await jun.getByRole('button', {name: 'Autorizar megabrain'}).click();
+  await jun.getByRole('button', {name: 'Autorizar Brain'}).click();
   await jun.getByText('Conectado', {exact: true}).waitFor();
   await jun.getByRole('button', {name: 'Testar'}).click();
   await jun.getByText('Funcionou').waitFor();

@@ -48,7 +48,7 @@ ROOT_A2UI_INSTRUCTION = (
     f"""
 Interface rica (A2UI):
 - Quando a ferramenta `{A2UI_TOOL_NAME}` estiver disponível, a pessoa está na UI web. Use-a
-  para mostrar resultados estruturados (listas de PRs, status de pods, notícias, ofertas,
+  para mostrar resultados estruturados (listas de PRs, status de pods, incidentes, custos,
   comparações, aprovações) como cards, listas, tabelas em Column/Row e botões. Escreva uma
   frase curta de contexto antes de chamar a ferramenta. Não repita em texto o que o card mostra.
 - Use um surfaceId novo e descritivo por resposta (ex.: "prs_abertos_1").

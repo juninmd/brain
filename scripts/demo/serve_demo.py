@@ -270,12 +270,12 @@ class DemoLlm(BaseLlm):
                     if "rejected" in result or "Error" in result:
                         return _text(f"Não executei nada: `{result[:160]}`")
                     return _text(
-                        "Feito. Disparei o rollout restart do **nerd-watch-worker** "
+                        "Feito. Disparei o rollout restart do **fila-worker** "
                         "e registrei na auditoria."
                     )
                 return _call(
                     A2UI_TOOL_NAME,
-                    "O cluster está saudável no geral, mas o **nerd-watch-worker** está em "
+                    "O cluster está saudável no geral, mas o **fila-worker** está em "
                     "CrashLoopBackOff (7 reinícios). Montei o painel abaixo:",
                     a2ui_payload=cluster_ui(data),
                 )
@@ -310,16 +310,14 @@ class DemoLlm(BaseLlm):
             if "cluster" in low or "pod" in low:
                 return _call("cluster_agent", request="liste os pods e a saúde do nó")
             return _text(
-                "Posso olhar o **cluster**, os **PRs** dos seus repositórios, as notícias do "
-                "fast-news e as ofertas do radar. O que você quer ver?"
+                "Posso olhar o **cluster**, os **PRs** dos seus repositórios, os posts do "
+                "meu-blog e as vendas da loja-exemplo. O que você quer ver?"
             )
         # especialistas
         if fr:
             return _text(_mcp_text(fr.response))
         if "cluster_restart_deployment" in tools and "reinicie" in text:
-            return _call(
-                "cluster_restart_deployment", namespace="nerd-watch", name="nerd-watch-worker"
-            )
+            return _call("cluster_restart_deployment", namespace="fila", name="fila-worker")
         if "cluster_pods_list" in tools:
             return _call("cluster_pods_list")
         if "github_list_pull_requests" in tools:
@@ -328,7 +326,7 @@ class DemoLlm(BaseLlm):
 
 
 ROUTINE_ANSWER = (
-    "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **nerd-watch-worker** "
+    "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **fila-worker** "
     "reiniciou 7 vezes (CrashLoopBackOff).\n"
     "- **PRs**: 3 esperando sua revisão, todos com CI verde.\n"
     "- **CI**: nada vermelho desde ontem."
@@ -352,7 +350,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
     convs = [
         ("Como está o cluster agora?", "Como está o cluster agora?"),
         ("PRs que precisam de mim", "Quais PRs abertos estão esperando por mim?"),
-        ("Reiniciar o nerd-watch-worker", None),
+        ("Reiniciar o fila-worker", None),
     ]
     for title, question in convs:
         session = await service.create_session(
@@ -364,7 +362,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
             action = {
                 "name": "restart_deployment",
                 "surfaceId": "cluster",
-                "context": {"namespace": "nerd-watch", "name": "nerd-watch-worker"},
+                "context": {"namespace": "fila", "name": "fila-worker"},
             }
             question = f"{ACTION_PREFIX} {json.dumps(action)}"
         msg = types.Content(role="user", parts=[types.Part(text=question)])
@@ -395,7 +393,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
             ("megabrain", 410_000, 52_000),
             ("cluster_agent", 260_000, 31_000),
             ("github_agent", 190_000, 22_000),
-            ("fast_news_agent", 70_000, 9_000),
+            ("meu_blog_agent", 70_000, 9_000),
         ]:
             conn.execute(
                 usage_agents.insert().values(
@@ -448,13 +446,13 @@ async def seed_memory(runtime: AppRuntime) -> None:
         return
     now = datetime.now(UTC)
     convo = [
-        ("o deploy do fast-news está saudável?", "Sim: 3/3 pods prontos, último CI verde.", 9),
+        ("o deploy do meu-blog está saudável?", "Sim: 3/3 pods prontos, último CI verde.", 9),
         (
             "quais PRs estão esperando minha revisão?",
             "4 abertos; 3 com CI verde.",
             4,
         ),
-        ("por que o nerd-watch-worker está reiniciando?", "OOMKilled: limite de 256Mi.", 1),
+        ("por que o fila-worker está reiniciando?", "OOMKilled: limite de 256Mi.", 1),
     ]
     events = []
     for i, (q, a, days) in enumerate(convo):
@@ -516,12 +514,12 @@ async def seed_memory(runtime: AppRuntime) -> None:
     await store.close()
 
 
-EVO_HOST = "evo-agent.evo-agent.svc.cluster.local"
-EVO_PORT = 8765
+ESTOQUE_HOST = "estoque.estoque.svc.cluster.local"
+ESTOQUE_PORT = 8765
 
 
-def start_evo_http() -> None:
-    """MCP HTTP fictício do "evo-agent", para demonstrar a tela de configurações.
+def start_estoque_http() -> None:
+    """MCP HTTP fictício do "estoque", para demonstrar a tela de configurações.
 
     O nome DNS de cluster aponta para 127.0.0.1 só dentro deste processo de demo, assim a
     URL passa pela mesma validação de produção (que bloqueia loopback).
@@ -535,16 +533,16 @@ def start_evo_http() -> None:
     def fake_getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
         # anyio passa o host já codificado (bytes, idna).
         name = host.decode() if isinstance(host, bytes) else host
-        return real("127.0.0.1" if name == EVO_HOST else host, *args, **kwargs)
+        return real("127.0.0.1" if name == ESTOQUE_HOST else host, *args, **kwargs)
 
     socket.getaddrinfo = fake_getaddrinfo  # type: ignore[assignment]
     # Se houver proxy de saída no ambiente, o nome "de cluster" não pode passar por ele.
     import os
 
     for var in ("NO_PROXY", "no_proxy"):
-        os.environ[var] = ",".join(filter(None, [os.environ.get(var, ""), EVO_HOST]))
-    sys.argv = [sys.argv[0], "evo"]
-    spec = importlib.util.spec_from_file_location("demo_evo", HERE / "demo_mcp.py")
+        os.environ[var] = ",".join(filter(None, [os.environ.get(var, ""), ESTOQUE_HOST]))
+    sys.argv = [sys.argv[0], "estoque"]
+    spec = importlib.util.spec_from_file_location("demo_estoque", HERE / "demo_mcp.py")
     if spec is None or spec.loader is None:
         raise RuntimeError("demo_mcp.py não encontrado")
     module = importlib.util.module_from_spec(spec)
@@ -552,19 +550,19 @@ def start_evo_http() -> None:
     from mcp.server.transport_security import TransportSecuritySettings
 
     security = TransportSecuritySettings(
-        allowed_hosts=[f"{EVO_HOST}:{EVO_PORT}"], allowed_origins=[]
+        allowed_hosts=[f"{ESTOQUE_HOST}:{ESTOQUE_PORT}"], allowed_origins=[]
     )
     app = module.server.streamable_http_app(
         stateless_http=True, json_response=True, transport_security=security
     )
-    config = uvicorn.Config(app, host="127.0.0.1", port=EVO_PORT, log_level="warning")
+    config = uvicorn.Config(app, host="127.0.0.1", port=ESTOQUE_PORT, log_level="warning")
     threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
 
 
 def main() -> None:
     from cryptography.fernet import Fernet
 
-    start_evo_http()
+    start_estoque_http()
     sys.path.insert(0, str(HERE))
     import demo_plugins
 
@@ -587,18 +585,18 @@ servers:
     command: {Path(sys.executable).as_posix()}
     args: ["{(HERE / "demo_mcp.py").as_posix()}", "cluster"]
     mode: confirm_writes
-  - name: fast_news
+  - name: meu_blog
     kind: project
-    description: Notícias e tendências do fast-news
+    description: Posts e audiência do meu-blog
     transport: stdio
     command: {Path(sys.executable).as_posix()}
-    args: ["{(HERE / "demo_mcp.py").as_posix()}", "news"]
-  - name: radar_ofertas
+    args: ["{(HERE / "demo_mcp.py").as_posix()}", "blog"]
+  - name: loja_exemplo
     kind: project
-    description: Ofertas e temporadas do radar-ofertas
+    description: Pedidos e vendas da loja-exemplo
     transport: stdio
     command: {Path(sys.executable).as_posix()}
-    args: ["{(HERE / "demo_mcp.py").as_posix()}", "deals"]
+    args: ["{(HERE / "demo_mcp.py").as_posix()}", "loja"]
 """,
         encoding="utf-8",
     )
@@ -626,15 +624,15 @@ servers:
         knowledge_repos=[
             "juninmd/megabrain",
             "juninmd/app-charts",
-            "juninmd/fast-news",
-            "juninmd/radar-ofertas",
+            "juninmd/meu-blog",
+            "juninmd/loja-exemplo",
         ],
     )
     runtime = AppRuntime(settings, {}, model=DemoLlm())
     asyncio.run(seed_memory(runtime))
     asyncio.run(seed_extras(runtime))
     api = create_server(settings, runtime, web=False, verifier=AnyVerifier())
-    # loop asyncio (não uvloop): o DNS passa pelo socket.getaddrinfo do start_evo_http.
+    # loop asyncio (não uvloop): o DNS passa pelo socket.getaddrinfo do start_estoque_http.
     uvicorn.run(api, host="127.0.0.1", port=8080, log_level="warning", loop="asyncio")
 
 
