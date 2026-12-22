@@ -63,6 +63,19 @@ skills = Table(
     Column("updated_at", String(32), nullable=False, default=""),
 )
 
+# Agent plugin instalado pela tela: skills e metadados já filtrados, fixados num commit.
+# Os servidores MCP do plugin ficam em `mb_mcp_servers`, com o campo `plugin`.
+plugins = Table(
+    "mb_plugins",
+    metadata,
+    Column("name", String(64), primary_key=True),
+    Column("data", Text, nullable=False),  # JSON do PluginData
+    Column("digest", String(64), nullable=False),
+    Column("enabled", Boolean, nullable=False, default=True),
+    Column("updated_by", String(64), nullable=False, default=""),
+    Column("updated_at", String(32), nullable=False, default=""),
+)
+
 # Ajustes da plataforma editáveis pela tela (modelo, orçamento, repositórios...).
 platform_settings = Table(
     "mb_settings",

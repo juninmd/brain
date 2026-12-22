@@ -11,6 +11,7 @@ import {
   Lock,
   Pencil,
   Plug,
+  Puzzle,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -227,6 +228,8 @@ function ServerCard({
         </div>
         {s.source === 'gitops' ? (
           <span className="tag" title="Gerenciado pelo GitOps"><Lock size={12} /> GitOps</span>
+        ) : s.plugin ? (
+          <span className="tag ui" title={`Veio do plugin ${s.plugin}`}><Puzzle size={12} /> {s.plugin}</span>
         ) : (
           <span className="tag ui">UI</span>
         )}
@@ -257,7 +260,7 @@ function ServerCard({
               {s.updated_by && <span className="muted small">por {s.updated_by}</span>}
               <span className="spacer" />
               <button className="btn ghost" onClick={onEdit} aria-label={`Editar ${s.name}`}><Pencil size={14} /> Editar</button>
-              <button className="btn ghost" onClick={onDelete} aria-label={`Remover ${s.name}`}><Trash2 size={14} /></button>
+              {!s.plugin && <button className="btn ghost" onClick={onDelete} aria-label={`Remover ${s.name}`}><Trash2 size={14} /></button>}
             </>
           )}
         </div>

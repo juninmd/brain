@@ -565,6 +565,10 @@ def main() -> None:
     from cryptography.fernet import Fernet
 
     start_evo_http()
+    sys.path.insert(0, str(HERE))
+    import demo_plugins
+
+    demo_plugins.install()
     data = Path(tempfile.mkdtemp(prefix="megabrain-demo-"))
     registry = data / "mcp.yaml"
     registry.write_text(
@@ -598,8 +602,13 @@ servers:
 """,
         encoding="utf-8",
     )
+    marketplaces = data / "plugin_marketplaces.yaml"
+    marketplaces.write_text(
+        f"marketplaces:\n  - {{repo: {demo_plugins.REPO}, title: Exemplo}}\n", encoding="utf-8"
+    )
     settings = Settings(
         _env_file=None,
+        plugin_marketplaces_file=marketplaces,
         litellm_api_key=SecretStr("demo"),
         megabrain_users="juninmd:admin:Antonio",
         megabrain_owner_name="Antonio",

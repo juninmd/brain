@@ -199,6 +199,34 @@ Regras de segurança (skills são instruções para o modelo, então são tratad
 - só admin acessa `/api/skills` (membro recebe 403), com o cabeçalho anti-CSRF; cada mudança
   vai para a auditoria (`skill_config`) só com nome, tamanho e hash.
 
+### Plugins: skills e servidores MCP num pacote só
+
+A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:
+cole `dono/repositorio`, `dono/repositorio/pasta`, um link do GitHub, ou abra um marketplace.
+
+![Plugins](docs/img/ui-plugins.png)
+
+| Formato | Manifesto | Skills | MCP |
+|---|---|---|---|
+| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` |
+| Claude Code, Codex, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos | `skills/` e as pastas do manifesto | `.mcp.json` e `mcpServers` |
+
+Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
+[`config/plugin_marketplaces.yaml`](config/plugin_marketplaces.yaml); a tela aceita outros.
+
+- **Revisão antes de instalar:** a tela mostra o texto de cada skill, a URL de cada servidor MCP e
+  tudo o que fica de fora, com o motivo. A instalação só grava se o conteúdo for o mesmo que você
+  revisou.
+- **Fixado no commit:** o plugin fica no banco (`mb_plugins`) e nunca se atualiza sozinho.
+  "Atualizar" mostra o que muda e pede confirmação.
+- **Nada do pacote executa:** hooks, scripts, comandos, subagentes e servidores stdio são ignorados.
+  As skills perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
+- **MCP em somente leitura:** só servidores remotos com https. Aparecem em Integrações, onde cada
+  pessoa conecta a própria conta. Se uma atualização muda a URL, as credenciais são apagadas.
+
+Desligar ou remover um plugin vale para as skills e os servidores dele de uma vez. Cada mudança vai
+para a auditoria (`plugin_config`) com repositório, commit e hash.
+
 ### A2A: o megabrain como agente de outros agentes
 
 Com `A2A_ENABLED=true`, o megabrain fala [A2A](https://a2a-protocol.org) 1.0 (e aceita clientes
@@ -309,6 +337,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 | `mb_mcp_servers` | MCPs dos seus projetos (HTTP), segredo cifrado | Integrações > Servidores, ou `megabrain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
+| `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
 | `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
 | `mb_routines` | rotinas agendadas (pergunta, horário, canal) e o estado da última execução | Rotinas |
 | `mb_usage`, `mb_usage_agents` | chamadas ao modelo e gasto por dia; tokens por agente | (automático; lido em Configurações) |

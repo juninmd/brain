@@ -17,6 +17,8 @@ export type McpServer = {
   secret_header?: string;
   updated_by?: string;
   updated_at?: string;
+  /** Agent plugin que trouxe o servidor (vazio = cadastrado à mão). */
+  plugin?: string;
   /** GitOps devolve a lista de modos; servidores da UI, o valor do formulário. */
   user_credentials?: UserCreds | ('token' | 'oauth')[];
   user_fallback?: boolean;

@@ -19,6 +19,7 @@ import {
   Cpu,
   GitPullRequest,
   Newspaper,
+  Puzzle,
   MessageSquare,
   Blocks,
   History,
@@ -64,6 +65,7 @@ const IntegrationsPage = lazy(() => import('./Integrations').then(m => ({default
 const ConfigPage = lazy(() => import('./Config').then(m => ({default: m.ConfigPage})));
 const MemoryPageView = lazy(() => import('./Memory').then(m => ({default: m.MemoryPageView})));
 const KnowledgePage = lazy(() => import('./Knowledge').then(m => ({default: m.KnowledgePage})));
+const PluginsPage = lazy(() => import('./Plugins').then(m => ({default: m.PluginsPage})));
 const SkillsPage = lazy(() => import('./Skills').then(m => ({default: m.SkillsPage})));
 const RoutinesPage = lazy(() => import('./Routines').then(m => ({default: m.RoutinesPage})));
 
@@ -131,13 +133,14 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'skills' | 'routines' | 'settings';
+type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'skills' | 'plugins' | 'routines' | 'settings';
 export type IntegrationsTab = 'servers' | 'accounts' | 'market';
 const ROUTES: Record<string, [View, IntegrationsTab?]> = {
   '#configuracoes': ['settings'],
   '#memoria': ['memory'],
   '#conhecimento': ['knowledge'],
   '#skills': ['skills'],
+  '#plugins': ['plugins'],
   '#rotinas': ['routines'],
   '#integracoes': ['integrations', 'servers'],
   '#integracoes/contas': ['integrations', 'accounts'],
@@ -151,6 +154,7 @@ const HASH_OF_VIEW: Record<View, string> = {
   knowledge: '#conhecimento',
   integrations: '#integracoes',
   skills: '#skills',
+  plugins: '#plugins',
   routines: '#rotinas',
   settings: '#configuracoes',
 };
@@ -180,8 +184,8 @@ export default function App() {
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
-  // Membro que abrir #skills ou #rotinas cai na conversa (o servidor também recusa a API).
-  const shown: View = (view === 'skills' || view === 'routines') && overview && !isAdmin ? 'chat' : view;
+  // Membro que abrir #skills, #plugins ou #rotinas cai na conversa (o servidor também recusa a API).
+  const shown: View = (view === 'skills' || view === 'plugins' || view === 'routines') && overview && !isAdmin ? 'chat' : view;
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
@@ -544,6 +548,10 @@ export default function App() {
             <div className="page">
               <RoutinesPage onOpenConversation={openConversation} onChanged={() => (changed(), refreshSessions())} />
             </div>
+          ) : shown === 'plugins' ? (
+            <div className="page">
+              <PluginsPage onChanged={changed} onIntegrations={() => go('integrations')} />
+            </div>
           ) : shown === 'skills' ? (
             <div className="page">
               <SkillsPage onChanged={changed} />
@@ -656,6 +664,7 @@ function Sidebar({
         {item('knowledge', BookOpen, 'Conhecimento')}
         {item('integrations', Blocks, 'Integrações', overview?.integrations.length)}
         {isAdmin && item('skills', BookMarked, 'Skills')}
+        {isAdmin && item('plugins', Puzzle, 'Plugins')}
         {isAdmin && item('routines', AlarmClock, 'Rotinas')}
       </nav>
       {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} />}
@@ -944,6 +953,7 @@ const AUDIT_LABEL: Record<string, string> = {
   memory_delete: 'esqueceu',
   knowledge_index: 'conhecimento',
   skill_config: 'skill',
+  plugin_config: 'plugin',
   routine_run: 'rotina',
   routine_config: 'rotina',
   credential_config: 'credenciais',
@@ -952,7 +962,7 @@ const AUDIT_LABEL: Record<string, string> = {
 const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada', remember_tool: 'fato anotado pelo agente', ui: 'fato anotado por você', forget_tool: 'apagada pelo agente (aprovado)'};
 
 const CONFIG_ACTION: Record<string, string> = {create: 'conectou', update: 'alterou', delete: 'removeu', test: 'testou'};
-const SKILL_ACTION: Record<string, string> = {create: 'criou', update: 'editou', delete: 'removeu', enable: 'ligou', disable: 'desligou'};
+const SKILL_ACTION: Record<string, string> = {create: 'criou', install: 'instalou', update: 'editou', delete: 'removeu', enable: 'ligou', disable: 'desligou'};
 
 function Activity({overview, onClose}: {overview: Overview | null; onClose: () => void}) {
   const events = useMemo(() => (overview?.audit ?? []).slice(0, 40), [overview]);
@@ -1000,6 +1010,8 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
                 {e.kind === 'routine_run' && `${String(e.data.name ?? '')} · ${String(e.data.status ?? '')}`}
                 {e.kind === 'routine_config' &&
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}`}
+                {e.kind === 'plugin_config' &&
+                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')} · ${String(e.data.sha ?? '').slice(0, 7)}`}
                 {e.kind === 'skill_config' &&
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.skill ?? '')}`}
                 {e.kind === 'mcp_config' &&

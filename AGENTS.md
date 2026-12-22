@@ -34,6 +34,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | Memory | `memory.py` (`BaseMemoryService`), `memory_tools.py` (recall, `remember`, `forget`, plugin), `memory_api.py` |
 | RAG | `knowledge.py` (GitHub docs indexer, chunking, hybrid pgvector + FTS search), `knowledge_tools.py`, `knowledge_api.py` |
 | Skills | `skills.py` (ADK `SkillToolset`, GitOps `skills/` + UI-created in the `mb_skills` table), `skills_api.py` (`/api/skills`, admin only), `skills/` |
+| Agent plugins | `plugins.py` (pure parser: Agent Plugins 1.0/1.1 + client formats -> filtered `PluginData`), `plugin_source.py` (GitHub tarball and `marketplace.json`, in memory), `plugin_store.py` (`mb_plugins` + the plugin's rows in `mb_mcp_servers`), `plugins_api.py` (`/api/plugins`, admin only), `config/plugin_marketplaces.yaml` |
 | A2UI catalog | `a2ui_catalog.py` + `web/src/a2uiCatalog.tsx`: basic v1 + DevOps components (Header, Metric, StatusBadge, Progress, ListItem), same `CATALOG_ID`; links/images only http(s). `A2uiRetryGuard` (plugin) repairs swapped closing brackets, turns a tool call "leaked" as XML text into a real call (web sessions only) and cuts retries after 3 failures; the instruction example is tested against the validator |
 | A2A / A2UI / Telegram | `a2a_support.py` (`/a2a/megabrain`, off unless `A2A_ENABLED`), `a2ui_support.py` (web sessions only), `telegram.py` |
 | Tests | `tests/` (`conftest.py` isolates every path in `tmp_path`; `fixtures/fake_mcp_server.py` is a real stdio MCP server) |
@@ -62,6 +63,12 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
   - The audit gets metadata only, never memory text.
   - A2A sessions are memory read-only.
 - **Skills are instructions, treated like code:** no code executor, `run_skill_script` filtered out, `scripts/` dropped. `allowed-tools`, `adk_additional_tools` and `adk_inject_state` are rejected (UI) or stripped (GitOps). Secret-looking text is rejected. Admin only; the audit gets name, size and hash
+- **Agent plugins are third-party instructions and config:**
+  - Nothing from the package executes: hooks, scripts, commands, agents and stdio servers are listed as ignored, never run.
+  - Install is review then confirm: the API refetches the reviewed commit and refuses if the digest differs. No auto-update.
+  - Skills are rebuilt from name, description, license and body only, and get the plugin prefix. Known token formats are redacted (`redact_tokens`), not rejected.
+  - MCP servers go through `validate_url`, enter as `read_only`, and package headers are never sent. A new or changed URL never inherits stored credentials.
+  - The tarball is read in memory with size caps, regular files only. The GitHub token goes only to `api.github.com`.
 - **Routines are instructions, treated like skills:** admin only, secret-looking prompts rejected, audit gets name/size/hash. They run as the admin who last saved them (must still be admin), with every guardrail; a write pauses for approval (Approvals bell / Telegram buttons), never auto-approved. Routine sessions don't become memories; the previous run's session is deleted unless it has a pending approval.
 - **Approvals are read-only from `/api/approvals`.** Answering is the same `functionResponse` on the origin session via `/run_sse`; the Telegram bridge re-sends buttons for unanswered requests on startup.
 - **Spend cap fails open on purpose:** if LiteLLM can't be read, only the call cap applies. Never send the LiteLLM key anywhere but the header of `/key/info`.
