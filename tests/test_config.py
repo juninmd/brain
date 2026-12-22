@@ -40,8 +40,10 @@ def test_get_settings_loads_dotenv_into_process_env(
                 os.environ[key] = value
 
 
-def test_env_example_copiado_sem_preencher_sobe(tmp_path: Path) -> None:
+def test_env_example_copiado_sem_preencher_sobe(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     """`cp .env.example .env` deixa chaves vazias: valem o padrão, não um erro de validação."""
+    for key in ("GITHUB_TOKEN", "TELEGRAM_CHAT_ID", "MEGABRAIN_MODEL"):
+        monkeypatch.delenv(key, raising=False)
     env = tmp_path / ".env"
     env.write_text("GITHUB_TOKEN=\nTELEGRAM_CHAT_ID=\nMEGABRAIN_MODEL=\n", encoding="utf-8")
     settings = Settings(_env_file=env)
