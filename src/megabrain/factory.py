@@ -31,6 +31,7 @@ from megabrain.mcp_registry import (
 )
 from megabrain.memory import Embedder, MegabrainMemoryService
 from megabrain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
+from megabrain.plugin_agents import PLUGIN_AGENTS_INSTRUCTION, make_plugin_agents
 from megabrain.skills import SKILLS_INSTRUCTION, make_skill_toolset
 from megabrain.users import UserDirectory
 
@@ -279,13 +280,22 @@ def build_app(
     `memory`, o agente não tem memória de longo prazo.
     """
     specialists: list[BaseAgent] = []
-    for spec in enabled_specs(settings, env):
+    specs = enabled_specs(settings, env)
+    for spec in specs:
         try:
             specialists.append(make_specialist(spec, settings, model))
         except RegistryError as e:
             # Um servidor mal configurado (token ausente, segredo que não decifra) fica de
             # fora; os outros continuam. Fail-closed só para ele.
             log.warning("integração %s desligada: %s", spec.name, e)
+    directory = UserDirectory.from_settings(settings)
+    from_plugins = make_plugin_agents(
+        settings,
+        specs,
+        model=model or make_model(settings),
+        extra=context_block(settings),
+        speaker=lambda user_id: speaker_note(directory, user_id),
+    )
     listing = "\n".join(f"- {a.name}: {a.description}" for a in specialists) or (
         "- (nenhuma integração habilitada: configure os tokens)"
     )
@@ -294,6 +304,9 @@ def build_app(
     instruction = ROOT_INSTRUCTION.format(
         specialists=listing, of_owner=of_owner(settings)
     ) + context_block(settings)
+    if from_plugins:
+        lines = "\n".join(f"- {a.name}: {a.description}" for a in from_plugins)
+        instruction += PLUGIN_AGENTS_INSTRUCTION + lines + "\n"
     if memory is not None:
         tools += memory_tools(memory.service)
         instruction += MEMORY_INSTRUCTION
@@ -304,7 +317,6 @@ def build_app(
     if skill_toolset is not None:
         tools.append(skill_toolset)
         instruction += SKILLS_INSTRUCTION
-    directory = UserDirectory.from_settings(settings)
     full = instruction + ROOT_A2UI_INSTRUCTION
 
     def root_instruction(ctx: ReadonlyContext) -> str:
@@ -319,7 +331,7 @@ def build_app(
         model=model or make_model(settings),
         instruction=root_instruction,
         tools=tools,
-        sub_agents=specialists,
+        sub_agents=[*specialists, *from_plugins],
     )
     plugins: list[Any] = [guardrails or make_guardrails(settings)]
     if memory is not None:

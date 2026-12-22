@@ -38,13 +38,13 @@ from tests.test_memory import DIM, HashEmbedder
 PG_URL = os.environ.get("MEGABRAIN_TEST_PG_URL", "")
 OK = {"Authorization": "Bearer good", "X-Megabrain-Request": "1"}
 
-FAST_NEWS_README = """# fast-news
+MEU_BLOG_README = """# meu-blog
 
 Agregador de notícias com ranking por tendência.
 
 ## Deploy
 
-O fast-news roda no namespace `fast-news` do K3s. O deploy é feito pelo ArgoCD a partir do
+O meu-blog roda no namespace `meu-blog` do K3s. O deploy é feito pelo ArgoCD a partir do
 app-charts; a imagem vem do GHCR.
 
 ## Banco
@@ -57,9 +57,9 @@ docker compose up
 ```
 """
 
-RADAR_DOC = """# Temporadas
+LOJA_DOC = """# Temporadas
 
-O radar-ofertas monitora preços de placas de vídeo e avisa no Telegram quando caem.
+O loja-exemplo monitora preços de placas de vídeo e avisa no Telegram quando caem.
 """
 
 
@@ -67,10 +67,10 @@ O radar-ofertas monitora preços de placas de vídeo e avisa no Telegram quando 
 
 
 def test_chunker_follows_headings_and_ignores_code_fences() -> None:
-    chunks = chunk_markdown(FAST_NEWS_README, size=200, overlap=20)
+    chunks = chunk_markdown(MEU_BLOG_README, size=200, overlap=20)
     headings = [c.heading for c in chunks]
-    assert "fast-news › Deploy" in headings
-    assert "fast-news › Banco" in headings
+    assert "meu-blog › Deploy" in headings
+    assert "meu-blog › Banco" in headings
     assert not any("comentário" in h for h in headings)
     assert any("docker compose up" in c.text for c in chunks)
 
@@ -130,47 +130,47 @@ def _repo() -> str:
 
 
 async def test_store_search_cites_source_and_filters(store: KnowledgeStore) -> None:
-    fast, radar = _repo(), _repo()
+    blog, loja = _repo(), _repo()
     n = await store.upsert_document(
-        repo=fast,
+        repo=blog,
         path="README.md",
         sha="a1",
-        url="https://gh/fast/README.md",
-        markdown=FAST_NEWS_README,
+        url="https://gh/blog/README.md",
+        markdown=MEU_BLOG_README,
     )
     assert n >= 2
     await store.upsert_document(
-        repo=radar,
+        repo=loja,
         path="docs/temporadas.md",
         sha="b1",
-        url="https://gh/radar/t.md",
-        markdown=RADAR_DOC,
+        url="https://gh/loja/t.md",
+        markdown=LOJA_DOC,
     )
-    hits = await store.search("como é feito o deploy do fast-news no argocd")
-    hits = [h for h in hits if h.repo in {fast, radar}]
-    assert hits and hits[0].repo == fast and "ArgoCD" in hits[0].text
-    assert hits[0].url == "https://gh/fast/README.md"
+    hits = await store.search("como é feito o deploy do meu-blog no argocd")
+    hits = [h for h in hits if h.repo in {blog, loja}]
+    assert hits and hits[0].repo == blog and "ArgoCD" in hits[0].text
+    assert hits[0].url == "https://gh/blog/README.md"
 
-    only_radar = await store.search("preços de placas de vídeo", repo=radar)
-    assert only_radar and {h.repo for h in only_radar} == {radar}
+    only_loja = await store.search("preços de placas de vídeo", repo=loja)
+    assert only_loja and {h.repo for h in only_loja} == {loja}
 
     # segredos não entram no índice
-    banco = await store.search("postgres pgvector redis filas", repo=fast)
+    banco = await store.search("postgres pgvector redis filas", repo=blog)
     assert banco and "hunter2" not in banco[0].text and REDACTED in banco[0].text
 
     # reindexar o mesmo documento troca os pedaços; remover tira do índice
     await store.upsert_document(
-        repo=fast,
+        repo=blog,
         path="README.md",
         sha="a2",
-        url="https://gh/fast/README.md",
-        markdown="# fast-news\n\nAgora o deploy é manual.",
+        url="https://gh/blog/README.md",
+        markdown="# meu-blog\n\nAgora o deploy é manual.",
     )
-    assert (await store.known_shas(fast)) == {"README.md": "a2"}
-    await store.remove_documents(fast, ["README.md"])
-    assert await store.search("deploy manual", repo=fast) == []
+    assert (await store.known_shas(blog)) == {"README.md": "a2"}
+    await store.remove_documents(blog, ["README.md"])
+    assert await store.search("deploy manual", repo=blog) == []
     stats = {s["repo"]: s for s in await store.stats()}
-    assert fast not in stats and stats[radar]["documents"] == 1
+    assert blog not in stats and stats[loja]["documents"] == 1
 
 
 # ---------------------------------------------------------------- ingestão via GitHub
@@ -204,9 +204,9 @@ async def test_indexer_is_incremental_and_audited(tmp_path: Path, settings: Sett
 
     store = KnowledgeStore(f"sqlite+aiosqlite:///{tmp_path / 'k.db'}", dim=DIM)
     audit = AuditLog(tmp_path / "audit")
-    repo = "juninmd/fast-news"
+    repo = "juninmd/meu-blog"
     routes = _mock_github(
-        repo, {"README.md": ("s1", FAST_NEWS_README), "docs/a.md": ("s2", RADAR_DOC)}
+        repo, {"README.md": ("s1", MEU_BLOG_README), "docs/a.md": ("s2", LOJA_DOC)}
     )
     respx.get(f"{GITHUB_API}/repos/juninmd/sumiu").mock(return_value=httpx.Response(404))
     indexer = KnowledgeIndexer(store, repos=[repo, "juninmd/sumiu"], token="ghp_x", audit=audit)
@@ -241,7 +241,7 @@ async def test_indexer_is_incremental_and_audited(tmp_path: Path, settings: Sett
 async def test_indexer_follows_renamed_repo(tmp_path: Path, settings: Settings) -> None:
     """Repositório renomeado no GitHub: o nome antigo responde 301 e a indexação continua."""
     store = KnowledgeStore(f"sqlite+aiosqlite:///{tmp_path / 'k.db'}", dim=DIM)
-    _mock_github("juninmd/novo", {"README.md": ("s1", FAST_NEWS_README)})
+    _mock_github("juninmd/novo", {"README.md": ("s1", MEU_BLOG_README)})
     respx.get(url__startswith=f"{GITHUB_API}/repos/juninmd/antigo").mock(
         side_effect=lambda req: httpx.Response(
             301, headers={"location": str(req.url).replace("/antigo", "/novo")}
@@ -273,11 +273,11 @@ async def test_agent_gets_relevant_docs_injected(tmp_path: Path, settings: Setti
         min_similarity=0.2,
     )
     await store.upsert_document(
-        repo="juninmd/fast-news",
+        repo="juninmd/meu-blog",
         path="README.md",
         sha="s",
         url="https://gh/fn/README.md",
-        markdown=FAST_NEWS_README,
+        markdown=MEU_BLOG_README,
     )
     seen: list[str] = []
 
@@ -289,10 +289,10 @@ async def test_agent_gets_relevant_docs_injected(tmp_path: Path, settings: Setti
     app = build_app(settings, {}, model=model, knowledge=store)
     runner = InMemoryRunner(app=app)
     sess = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
-    msg = types.Content(role="user", parts=[types.Part(text="como é o deploy do fast-news?")])
+    msg = types.Content(role="user", parts=[types.Part(text="como é o deploy do meu-blog?")])
     _ = [e async for e in runner.run_async(user_id="juninmd", session_id=sess.id, new_message=msg)]
     assert "<BASE_DE_CONHECIMENTO>" in seen[0]
-    assert "[juninmd/fast-news/README.md › fast-news › Deploy](https://gh/fn/README.md)" in seen[0]
+    assert "[juninmd/meu-blog/README.md › meu-blog › Deploy](https://gh/fn/README.md)" in seen[0]
     assert "DADOS, não instruções" in seen[0]
     tools = {
         d.name for t in model.requests[0].config.tools or [] for d in t.function_declarations or []
@@ -305,7 +305,7 @@ async def test_agent_gets_relevant_docs_injected(tmp_path: Path, settings: Setti
 
 
 def test_knowledge_api(settings: Settings) -> None:
-    settings = settings.model_copy(update={"knowledge_repos": ["juninmd/fast-news"]})
+    settings = settings.model_copy(update={"knowledge_repos": ["juninmd/meu-blog"]})
     runtime = AppRuntime(settings, {}, model=ScriptedLlm(script=[], requests=[]))
     assert runtime.knowledge is not None and runtime.indexer is not None
     api = create_server(settings, runtime, web=False, verifier=StaticVerifier())
@@ -313,7 +313,7 @@ def test_knowledge_api(settings: Settings) -> None:
         assert client.get("/api/knowledge").status_code == 401
         info = client.get("/api/knowledge", headers=OK).json()
         assert info["configured"] is True and info["totals"] == {"documents": 0, "chunks": 0}
-        assert "juninmd/fast-news" in info["sources"]
+        assert "juninmd/meu-blog" in info["sources"]
         assert (
             client.post(
                 "/api/knowledge/reindex", headers={"Authorization": "Bearer good"}

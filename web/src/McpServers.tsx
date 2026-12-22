@@ -365,7 +365,7 @@ function ServerForm({
               value={d.name}
               disabled={!isNew}
               onChange={e => set('name', toServerName(e.target.value))}
-              placeholder="evo_agent"
+              placeholder="estoque"
               autoFocus={isNew}
               required
             />
@@ -379,7 +379,7 @@ function ServerForm({
               onChange={e => set('description', e.target.value)}
               rows={2}
               maxLength={300}
-              placeholder="evo-agent: experimentos, gerações e métricas de evolução"
+              placeholder="estoque: produtos, saldo e movimentações"
               required
             />
             <small>O coordenador usa isso para decidir quando chamar este servidor.</small>

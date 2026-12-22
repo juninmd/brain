@@ -1,7 +1,7 @@
 [project]
 name = "megabrain"
 version = "2.0.0"
-description = "Agente central do Antonio: Google ADK + LiteLLM do cluster, integrado via MCP ao GitHub, ao cluster Kubernetes e aos projetos."
+description = "Agente central de DevOps: Google ADK + LiteLLM do cluster, integrado via MCP ao GitHub, ao cluster Kubernetes e aos projetos."
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"

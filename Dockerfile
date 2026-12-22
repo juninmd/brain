@@ -36,7 +36,7 @@ RUN set -eu; \
 # MCPs oficiais de nuvem (ver docs/cloud-mcp.md). Versões fixas; cada um no seu canto.
 # AWS: awslabs.aws-api-mcp-server num venv isolado (tem dependências próprias de mcp/boto).
 FROM python:3.13-slim-trixie AS awsmcp
-ARG AWS_API_MCP_VERSION=1.6.1
+ARG AWS_API_MCP_VERSION=1.6.2
 RUN pip install --no-cache-dir uv==0.11.32 \
     && uv venv /opt/aws-mcp \
     && uv pip install --no-cache --python /opt/aws-mcp/bin/python "awslabs.aws-api-mcp-server==${AWS_API_MCP_VERSION}"

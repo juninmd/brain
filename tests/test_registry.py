@@ -207,7 +207,10 @@ def test_devops_specs_are_read_only_and_credential_gated() -> None:
     for n in ("datadog", "gitlab", "atlassian", "azion_docs", "azion_observe"):
         spec = base[n]
         assert spec.auth is Auth.ENV_HEADERS and spec.url.startswith("https://")
-        assert not spec.headers  # nada de credencial em cabeçalho fixo
+        # nada de credencial em cabeçalho fixo
+        assert "authorization" not in {k.lower() for k in spec.headers}
+    # Filtro do lado do servidor, além do readOnlyHint.
+    assert base["gitlab"].headers["X-Gitlab-Mcp-Server-Read-Only"] == "true"
 
 
 def test_env_headers_expand_only_when_connecting(

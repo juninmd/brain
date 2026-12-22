@@ -178,7 +178,7 @@ def build(base_url: str, provider: FakeProvider) -> Any:
                 "<h1>Entrar no provedor</h1><form method=get action=/login>"
                 f"<input type=hidden name=tx value='{html.escape(tx)}'>"
                 "<label>Usuário <input name=user></label>"
-                "<button type=submit>Autorizar megabrain</button></form>"
+                "<button type=submit>Autorizar Brain</button></form>"
             )
         return RedirectResponse(provider.login(tx, user), status_code=302)
 

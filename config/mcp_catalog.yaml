@@ -29,9 +29,8 @@ servers:
       kind: binário
       identifier: mcp-grafana
       note: >-
-        Já incluso na imagem com --disable-write. Precisa de um Grafana (o do cluster está
-        desligado hoje; dá para religar ou usar Grafana Cloud): crie uma service account
-        Viewer e defina GRAFANA_URL e GRAFANA_SERVICE_ACCOUNT_TOKEN.
+        Já incluso na imagem com --disable-write. Precisa de um Grafana (o seu ou o Grafana Cloud): crie uma
+        service account Viewer e defina GRAFANA_URL e GRAFANA_SERVICE_ACCOUNT_TOKEN.
     tags: [observabilidade, oficial, somente leitura]
 
   - id: argocd
@@ -47,7 +46,7 @@ servers:
       identifier: argocd-mcp
       note: >-
         Já incluso na imagem com MCP_READ_ONLY=true e lista explícita de tools de leitura.
-        A conta `megabrain` (role portal-ro, só get) vem no app-charts; gere o token com
+        A conta `megabrain` (role portal-ro, só get) precisa existir no Argo CD; gere o token com
         `argocd account generate-token --account megabrain` e defina ARGOCD_API_TOKEN.
     tags: [cluster, gitops, somente leitura]
 
@@ -126,7 +125,7 @@ servers:
       identifier: https://gitlab.com/api/v4/mcp
       note: >-
         Já configurado (GitLab 19.5+). Crie um fine-grained personal access token com o
-        recurso MCP e permissões só de leitura, e defina GITLAB_TOKEN (outra
+        recurso MCP (Execute) e leitura do que ele vai consultar, e defina GITLAB_TOKEN (outra
         instância: GITLAB_MCP_URL).
     tags: [código, oficial, somente leitura]
 
@@ -151,7 +150,7 @@ servers:
     name: searxng
     title: SearXNG (busca na web)
     category: busca
-    description: Busca na web pela sua instância SearXNG do cluster, sem API paga.
+    description: Busca na web pela sua instância SearXNG, sem API paga.
     homepage: https://github.com/ihor-sokoliuk/mcp-searxng
     repository: https://github.com/ihor-sokoliuk/mcp-searxng
     deploy:
