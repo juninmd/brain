@@ -123,7 +123,7 @@ def agent_card(settings: Settings, runtime: AppRuntime) -> AgentCard:
     skills = [
         AgentSkill(
             id="megabrain",
-            name="megabrain",
+            name="Brain",
             description=(
                 "Agente central de DevOps/GitOps: responde sobre GitHub, cluster Kubernetes, "
                 "nuvens e projetos combinando especialistas MCP. Somente leitura."
@@ -143,7 +143,7 @@ def agent_card(settings: Settings, runtime: AppRuntime) -> AgentCard:
         )
     requirement = SecurityRequirement(schemes={SCHEME: StringList()})
     return AgentCard(
-        name="megabrain",
+        name="Brain",
         description="Agente central de DevOps (Google ADK + MCP), exposto via A2A.",
         version=__version__,
         supported_interfaces=[

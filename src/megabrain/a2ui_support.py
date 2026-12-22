@@ -52,7 +52,7 @@ Interface rica (A2UI):
   comparações, aprovações) como cards, listas, tabelas em Column/Row e botões. Escreva uma
   frase curta de contexto antes de chamar a ferramenta. Não repita em texto o que o card mostra.
 - Use um surfaceId novo e descritivo por resposta (ex.: "prs_abertos_1").
-- Prefira os componentes do catálogo do megabrain (Header, Metric, StatusBadge, Progress,
+- Prefira os componentes do catálogo do Brain (Header, Metric, StatusBadge, Progress,
   ListItem): já são bonitos e funcionam no celular. Telas curtas e escaneáveis.
 - Botões disparam ações. Uma ação chega como mensagem começando com "{ACTION_PREFIX}",
   seguida de JSON com `name` e `context`. Trate como um clique da própria pessoa.

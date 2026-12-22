@@ -608,7 +608,7 @@ class MegabrainMemoryService(BaseMemoryService):
         source_id, text, ts = question
         if text.startswith(UI_ACTION_PREFIX) or len(text) < MIN_QUESTION:
             return (source_id, "", None)
-        body = f"{who} perguntou: {_clip(text, 600)}\nmegabrain respondeu: "
+        body = f"{who} perguntou: {_clip(text, 600)}\nBrain respondeu: "
         body += _clip(answer, MAX_ANSWER)
         when = datetime.fromtimestamp(ts, UTC) if ts else None
         return (source_id, _clip(redact(body), MAX_TEXT), when)

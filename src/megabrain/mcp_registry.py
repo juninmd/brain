@@ -385,7 +385,7 @@ class _SessionIdentityResolver:
     """Cabeçalho de auth a partir do token da sessão web (github_auth.SESSION_IDENTITY)."""
 
     how_to = (
-        "Este servidor usa o seu login GitHub da UI web. Abra o megabrain no navegador "
+        "Este servidor usa o seu login GitHub da UI web. Abra o Brain no navegador "
         "(login GitHub) e pergunte de novo por lá."
     )
 
@@ -521,7 +521,7 @@ def _connect_tool(spec: ServerSpec, reason: str, how_to: str | None = None) -> B
             "motivo": reason,
             "como_resolver": how_to
             or (
-                f"Abra Integrações > Minhas contas no megabrain e conecte {spec.name} "
+                f"Abra Integrações > Minhas contas no Brain e conecte {spec.name} "
                 f"com {modes}. Depois é só perguntar de novo."
             ),
         }

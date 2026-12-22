@@ -134,7 +134,7 @@ class PluginStore:
     def check(self, data: PluginData) -> InstalledPlugin | None:
         """O plugin instalado com esse nome, se for da mesma origem. De outra, recusa."""
         if not data.skills and not data.servers:
-            raise PluginError("o plugin não tem nada que o megabrain possa usar")
+            raise PluginError("o plugin não tem nada que o Brain possa usar")
         current = self.get(data.name)
         if current and (current.data.repo, current.data.path) != (data.repo, data.path):
             raise PluginError(
