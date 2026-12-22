@@ -208,6 +208,8 @@ def test_api_requires_auth_and_csrf_header(ssettings: Settings) -> None:
         assert cross.status_code == 403
         bad = client.post("/api/mcp/servers", json={**body, "url": "http://10.0.0.1"}, headers=OK)
         assert bad.status_code == 422
+        # Mensagem legível, sem o prefixo interno do pydantic.
+        assert bad.json()["detail"].startswith("url: ") and "Value error" not in bad.text
 
 
 def test_api_crud_reloads_agent_and_audits(

@@ -221,8 +221,11 @@ def make_platform_router(
 
     @router.put("", dependencies=[Depends(require_same_origin)])
     async def put(request: Request, body: dict[str, Any]) -> dict[str, Any]:
+        # Campo ausente mantém o valor atual: um PUT parcial não zera o resto (nome,
+        # repositórios...) com os padrões vazios do modelo.
+        current = (await asyncio.to_thread(store.current)).model_dump()
         try:
-            values = PlatformSettings.model_validate(body)
+            values = PlatformSettings.model_validate({**current, **body})
         except ValidationError as e:
             first = e.errors()[0]
             field = ".".join(str(p) for p in first.get("loc", ()))

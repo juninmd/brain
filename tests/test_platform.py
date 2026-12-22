@@ -86,6 +86,15 @@ def test_platform_settings_api_applies_live(psettings: Settings) -> None:
         )
         assert leak.status_code == 422 and "segredo" in leak.json()["detail"]
 
+        # PUT parcial: só o campo enviado muda; o resto continua como estava.
+        part = client.put("/api/platform", json={"daily_llm_call_cap": 50}, headers=OK)
+        assert part.status_code == 200, part.text
+        values = part.json()["values"]
+        assert values["daily_llm_call_cap"] == 50
+        assert values["owner_name"] == "Time Plataforma"
+        assert values["knowledge_repos"] == ["minha-org/app-a", "minha-org/app-b"]
+        assert part.json()["changed"] == ["daily_llm_call_cap"]
+
     # Auditoria: só metadados do contexto (tamanho e hash), nunca o texto.
     audit = (psettings.audit_dir / "audit.jsonl").read_text(encoding="utf-8")
     assert "platform_settings" in audit and "minha-org/gitops" not in audit

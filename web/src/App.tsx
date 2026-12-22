@@ -59,7 +59,7 @@ import {
 } from './adk';
 import {getApprovals, type PendingApproval} from './approvalsApi';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
-import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, userTurn, type Item, type ToolStep, type Turn} from './conversation';
+import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, type Theme} from './theme';
@@ -920,13 +920,13 @@ function ApprovalsPanel({
 function Trace({steps, done}: {steps: ToolStep[]; done: boolean}) {
   const [open, setOpen] = useState(!done);
   useEffect(() => setOpen(!done), [done]);
-  const ms = steps.reduce((a, s) => a + ((s.finishedAt ?? s.startedAt) - s.startedAt), 0);
+  const ms = traceMs(steps);
   return (
     <div className="trace">
       <button className="trace-head" onClick={() => setOpen(o => !o)}>
         <ChevronRight size={14} className={open ? 'rot' : ''} />
         <Wrench size={13} /> {steps.length} {steps.length === 1 ? 'chamada' : 'chamadas'} MCP
-        {done && ms > 0 && <span className="muted"> · {(ms / 1000).toFixed(1)}s</span>}
+        {done && ms >= 50 && <span className="muted"> · {(ms / 1000).toFixed(1)}s</span>}
       </button>
       {open && (
         <ol className="trace-steps">

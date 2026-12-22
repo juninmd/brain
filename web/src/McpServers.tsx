@@ -26,6 +26,7 @@ import {
   listServers,
   perUser,
   testServer,
+  toServerName,
   updateServer,
   urlProblem,
   type McpServer,
@@ -299,7 +300,17 @@ function ServerForm({
   };
   const urlErr = d.url && d.url !== 'https://' ? urlProblem(d.url) : null;
   const needsSecret = d.auth === 'secret' && !d.secret.trim() && !hasSecret;
-  const valid = /^[a-z][a-z0-9_]{1,30}$/.test(d.name) && d.description.trim().length >= 3 && !urlErr && d.url.length > 8 && !needsSecret;
+  // O que falta para testar/conectar: os botões ficam desligados e a pessoa precisa saber por quê.
+  const missing = !/^[a-z][a-z0-9_]{1,30}$/.test(d.name)
+    ? 'Dê um nome em snake_case (2 a 31 caracteres, começando por letra).'
+    : d.description.trim().length < 3
+      ? 'Descreva o que ele sabe fazer (o coordenador usa isso para escolher o servidor).'
+      : urlErr || d.url.length <= 8
+        ? 'Informe a URL do endpoint MCP.'
+        : needsSecret
+          ? 'Informe o segredo.'
+          : null;
+  const valid = missing === null;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -353,7 +364,7 @@ function ServerForm({
             <input
               value={d.name}
               disabled={!isNew}
-              onChange={e => set('name', e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '_'))}
+              onChange={e => set('name', toServerName(e.target.value))}
               placeholder="estoque"
               autoFocus={isNew}
               required
@@ -522,6 +533,7 @@ function ServerForm({
             {testing ? <Loader2 size={15} className="spin" /> : <Plug size={15} />} Testar conexão
           </button>
           <span className="spacer" />
+          {missing && <small className="muted drawer-missing" role="status">{missing}</small>}
           <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
           <button type="submit" className="btn primary" disabled={!valid || saving}>
             {saving ? <Loader2 size={15} className="spin" /> : <Check size={15} />} {isNew ? 'Conectar' : 'Salvar'}
