@@ -378,7 +378,7 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
           {p.agents.length > 0 && (
             <div className="field">
               <span>Subagentes <span className="count">{p.agents.length}</span></span>
-              <small>Viram especialistas só de leitura, que o megabrain aciona sozinho. Usam o modelo do megabrain e só o que vem neste plugin.</small>
+              <small>Viram especialistas só de leitura, que o Brain aciona sozinho. Usam o modelo do Brain e só o que vem neste plugin.</small>
               {p.agents.map(a => (
                 <details key={a.name} className="plugin-item">
                   <summary><Bot size={14} /> <strong className="mono">{a.name}</strong> <span className="muted">{a.description}</span></summary>

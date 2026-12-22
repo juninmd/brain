@@ -575,7 +575,7 @@ async def test_subagent_runs_read_only_with_its_own_plugin(
     assert "ops_kit_revisor_subagent: Use para revisor." in str(root.config.system_instruction)
     prompt = str(sub.config.system_instruction)
     assert "Analise com {cuidado}." in prompt  # sem troca por estado da sessão
-    assert prompt.index("Regras do megabrain") > prompt.index("Analise com")
+    assert prompt.index("Regras do Brain") > prompt.index("Analise com")
     assert set(sub.tools_dict) == {"current_time", "load_skill", "load_skill_resource"}
     assert "achei X" in str(final.contents)
     assert [(s.name, s.mode.value) for s in seen] == [("ops_kit_status", "read_only")]

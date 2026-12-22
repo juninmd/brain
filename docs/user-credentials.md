@@ -1,6 +1,6 @@
 # Credencial de cada usuário nos MCPs
 
-Por padrão o megabrain fala com cada servidor MCP usando **uma** credencial do servidor
+Por padrão o Brain fala com cada servidor MCP usando **uma** credencial do servidor
 (Secret). Em servidores marcados com `user_credentials`, cada login pode conectar a
 **própria conta**, e o agente passa a consultar com as permissões de quem pergunta.
 

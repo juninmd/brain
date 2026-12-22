@@ -1,4 +1,4 @@
-"""Agent Plugins: lê um pacote de plugin e separa o que o megabrain pode usar.
+"""Agent Plugins: lê um pacote de plugin e separa o que o Brain pode usar.
 
 Um plugin junta skills, servidores MCP e subagentes num pacote só. Formatos aceitos:
 
@@ -8,7 +8,7 @@ Um plugin junta skills, servidores MCP e subagentes num pacote só. Formatos ace
   `.claude-plugin/plugin.json` e parecidos, `skills/` e `.mcp.json`.
 
 Subagentes não fazem parte do núcleo do padrão: ele reserva a cada cliente uma pasta com o nome
-do domínio dele (`com.github.copilot/agents/`). O megabrain lê `agents/` dentro de qualquer uma
+do domínio dele (`com.github.copilot/agents/`). O Brain lê `agents/` dentro de qualquer uma
 dessas pastas e também o `agents/` da raiz, usado por Claude Code, Cursor e Antigravity.
 
 Este módulo é puro: recebe os arquivos em memória e devolve um `PluginData`. Quem baixa é
@@ -67,14 +67,14 @@ VENDOR_MANIFESTS = {
 }
 # Arquivos de MCP que os clientes leem sem o manifesto citar.
 _VENDOR_MCP = (".mcp.json", "mcp.json", "mcp_config.json")
-# Componentes que existem nos formatos, mas que o megabrain não usa.
+# Componentes que existem nos formatos, mas que o Brain não usa.
 _UNSUPPORTED = {
-    "hooks": "hooks executam comandos; o megabrain não roda código de plugins",
-    "commands": "comandos de barra não existem no megabrain; só skills",
+    "hooks": "hooks executam comandos; o Brain não roda código de plugins",
+    "commands": "comandos de barra não existem no Brain; só skills",
     "lspServers": "servidores de linguagem não se aplicam aqui",
     "outputStyles": "estilos de saída não se aplicam aqui",
     "workflows": "workflows executam código",
-    "bin": "executáveis não rodam no megabrain",
+    "bin": "executáveis não rodam no Brain",
 }
 _UNSUPPORTED_PATHS = {
     "hooks": ("hooks/", "hooks.json"),
@@ -127,7 +127,7 @@ class PluginSkill(BaseModel):
 
 
 class PluginServer(BaseModel):
-    name: str  # nome no megabrain (snake_case, com o prefixo do plugin)
+    name: str  # nome no Brain (snake_case, com o prefixo do plugin)
     original: str
     url: str
     description: str
@@ -138,9 +138,9 @@ class PluginServer(BaseModel):
 
 
 class PluginAgent(BaseModel):
-    """Subagente: vira um especialista do megabrain (ver plugin_agents.py)."""
+    """Subagente: vira um especialista do Brain (ver plugin_agents.py)."""
 
-    name: str  # nome no megabrain (snake_case, prefixo do plugin e sufixo `_subagent`)
+    name: str  # nome no Brain (snake_case, prefixo do plugin e sufixo `_subagent`)
     original: str
     description: str
     instruction: str
@@ -539,7 +539,7 @@ def _mentions(names: list[str], server: PluginServer) -> bool:
 
 
 def allowed_servers(data: PluginData, agent: PluginAgent) -> list[str]:
-    """Servidores do plugin que o subagente pode usar (nomes no megabrain)."""
+    """Servidores do plugin que o subagente pode usar (nomes no Brain)."""
     return [
         s.name
         for s in data.servers
@@ -597,7 +597,7 @@ def _standard_agents(data: PluginData, files: Files) -> None:
         rest = [p for p in files if p.startswith(f"{space}/")]
         rest = [p for p in rest if not p.startswith(f"{space}/agents/")]
         if rest:
-            reason = "extensão de um cliente; daqui o megabrain só usa os subagentes"
+            reason = "extensão de um cliente; daqui o Brain só usa os subagentes"
             data.ignore("extensão", f"{space}: {len(rest)} arquivo(s)", reason)
 
 
@@ -629,7 +629,7 @@ def _credential(headers: Any) -> tuple[str, str] | None:
         if str(k).lower() == "authorization" or _PLACEHOLDER.search(str(v))
     ]
     if len(secret) != len(headers) or len(secret) > 1:
-        raise PluginError("exige cabeçalhos fixos que o megabrain não envia")
+        raise PluginError("exige cabeçalhos fixos que o Brain não envia")
     header, value = secret[0]
     if not HEADER_RE.fullmatch(header):
         raise PluginError("nome de cabeçalho inválido")
@@ -668,7 +668,7 @@ def _read_server(data: PluginData, key: str, raw: Any, *, standard: bool) -> Plu
     if kind == "stdio" or "command" in raw:
         raise PluginError("servidor local (stdio) executaria um comando; só servidores remotos")
     if kind == "sse":
-        raise PluginError("só SSE (legado); o megabrain usa Streamable HTTP")
+        raise PluginError("só SSE (legado); o Brain usa Streamable HTTP")
     if standard:
         if kind != "streamable-http":
             raise PluginError("type não suportado")

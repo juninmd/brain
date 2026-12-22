@@ -163,7 +163,7 @@ servers:
     tags: [cluster, busca]
 
   # ---------------------------------------------------------------- nuvens públicas
-  # Já vêm no megabrain (config/mcp_servers.yaml) e ligam sozinhos quando a credencial
+  # Já vêm no Brain (config/mcp_servers.yaml) e ligam sozinhos quando a credencial
   # só leitura existe no Secret. Ver docs/cloud-mcp.md.
   - id: aws
     name: aws
@@ -180,7 +180,7 @@ servers:
       note: >-
         Já incluso na imagem, com READ_OPERATIONS_ONLY=true. Crie um usuário IAM só com a
         policy ReadOnlyAccess e defina AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY
-        e AWS_REGION no Secret do megabrain.
+        e AWS_REGION no Secret do Brain.
     tags: [nuvem, oficial, somente leitura]
 
   - id: azure
@@ -198,7 +198,7 @@ servers:
       note: >-
         Já incluso na imagem com --read-only. Crie uma service principal com o papel Reader
         (az ad sp create-for-rbac --role Reader) e grave tenant, client id, client secret e
-        subscription id no Secret do megabrain.
+        subscription id no Secret do Brain.
     tags: [nuvem, oficial, somente leitura]
 
   - id: gcp
@@ -214,7 +214,7 @@ servers:
       kind: remoto
       identifier: https://monitoring.googleapis.com/mcp
       note: >-
-        Já configurado no megabrain. Crie uma service account com roles/viewer,
+        Já configurado no Brain. Crie uma service account com roles/viewer,
         roles/logging.viewer, roles/monitoring.viewer e roles/mcp.toolUser, gere a chave JSON
-        e defina GCP_SERVICE_ACCOUNT_JSON no Secret do megabrain.
+        e defina GCP_SERVICE_ACCOUNT_JSON no Secret do Brain.
     tags: [nuvem, oficial, somente leitura]

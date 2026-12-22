@@ -3,7 +3,7 @@ import {relativeDay, splitEpisode} from './memoryApi';
 
 describe('memória', () => {
   it('separa pergunta e resposta de um episódio', () => {
-    expect(splitEpisode('Antonio perguntou: o CI passou?\nmegabrain respondeu: Sim.\nTudo verde.')).toEqual({
+    expect(splitEpisode('Antonio perguntou: o CI passou?\nBrain respondeu: Sim.\nTudo verde.')).toEqual({
       question: 'o CI passou?',
       answer: 'Sim.\nTudo verde.',
     });

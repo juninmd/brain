@@ -1,13 +1,13 @@
 # Contrato de autenticação dos servidores MCP dos projetos
 
-Todo projeto que expõe MCP para o megabrain segue o mesmo contrato:
+Todo projeto que expõe MCP para o Brain segue o mesmo contrato:
 
 1. **Transporte:** Streamable HTTP em `POST/GET/DELETE /mcp` no mesmo Service do app
-   (sem Ingress novo: o megabrain fala pelo DNS interno `*.svc.cluster.local`).
+   (sem Ingress novo: o Brain fala pelo DNS interno `*.svc.cluster.local`).
 2. **Credencial:** `Authorization: Bearer <token GitHub>`.
-   O megabrain usa `MCP_GITHUB_IDENTITY_TOKEN`, um PAT fine-grained **sem nenhuma permissão de
+   O Brain usa `MCP_GITHUB_IDENTITY_TOKEN`, um PAT fine-grained **sem nenhuma permissão de
    repositório**. Se vazar, ele só prova identidade; não lê nem escreve nada.
-   Sem esse token, o megabrain repassa o token do **login web de quem está falando** (o
+   Sem esse token, o Brain repassa o token do **login web de quem está falando** (o
    oauth2-proxy pede só `user:email read:org`). Ele só é usado se o GitHub informar, em
    `X-OAuth-Scopes`, apenas escopos de identidade (`read:user`, `user:email`, `read:org`); um PAT
    com `repo` nunca é repassado. Fica só em memória, por login, e expira em 12 h (renova a cada
@@ -18,7 +18,7 @@ Todo projeto que expõe MCP para o megabrain segue o mesmo contrato:
    - erro de rede ou resposta != 200 = **negado** (fail-closed);
    - resposta 401 com `WWW-Authenticate: Bearer`.
 4. **Desligado por padrão:** sem `MCP_ALLOWED_GITHUB_LOGINS` configurado o endpoint responde 404.
-5. **Somente leitura:** as tools de leitura levam `annotations.readOnlyHint = true`. O megabrain
+5. **Somente leitura:** as tools de leitura levam `annotations.readOnlyHint = true`. O Brain
    esconde do modelo qualquer tool sem essa anotação, a menos que o servidor esteja em
    `confirm_writes` (aí ela exige aprovação humana).
 6. **Sem dados sensíveis:** nada de segredos, tokens ou dados pessoais nas respostas.

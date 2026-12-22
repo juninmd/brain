@@ -1,9 +1,12 @@
-# megabrain
+# Brain
 
 Plataforma de **DevOps/GitOps com IA**: um agente central sobre o **Google ADK 2.17**, com
 modelos servidos por um **LiteLLM** seu. Ele conversa com seus projetos, nuvens e ferramentas
 através de **MCP**, sempre autenticado com **GitHub**, e com o **cluster Kubernetes** onde roda,
 em modo somente leitura.
+
+O projeto se chamava **megabrain**. O nome continua nos identificadores técnicos: pacote,
+imagem, CLI, namespace, variáveis `MEGABRAIN_*`, banco e rota `/a2a/megabrain`.
 
 O repositório não guarda nada de quem instala: os MCPs dos seus projetos, as credenciais de
 cada usuário, as skills criadas na tela e os ajustes (modelo, orçamento, repositórios do RAG,
@@ -11,7 +14,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 [Configuração no banco](#configuração-no-banco)). Segredos só no ambiente ou cifrados no banco.
 
 ```
-                       ┌──────────────── megabrain (ADK App) ────────────────┐
+                       ┌────────────────── Brain (ADK App) ──────────────────┐
  UI web (A2UI) ─────▶ │ coordenador `megabrain` (LiteLlm → cloud/auto)       │
  Telegram (auth GH)    │   ├─ github_agent ──▶ GitHub MCP oficial (read-only)  │
                        │   ├─ cluster_agent ─▶ kubernetes-mcp-server (stdio)   │
@@ -21,7 +24,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
                        └──────────────────────────────────────────────────────┘
 ```
 
-![UI do megabrain com uma superfície A2UI gerada pelo agente](docs/img/ui-cluster.png)
+![UI do Brain com uma superfície A2UI gerada pelo agente](docs/img/ui-cluster.png)
 
 ## Telas
 
@@ -32,13 +35,13 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 | ![Conhecimento](docs/img/ui-conhecimento.png) **Conhecimento**: docs dos repositórios indexadas no pgvector. | ![Resposta com fonte](docs/img/ui-conhecimento-chat.png) **RAG na conversa**: a resposta cita o arquivo e a seção de origem. |
 | ![Skills](docs/img/ui-skills.png) **Skills**: receitas em SKILL.md que o agente carrega sob demanda. | ![Editor de skill](docs/img/ui-skills-editor.png) **Nova skill**: escreva o SKILL.md e o agente usa na próxima mensagem. |
 | ![Integrações](docs/img/ui-integracoes.png) **Integrações**: tela única para servidores MCP, as suas contas e o marketplace. | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: uso do dia, ajustes da plataforma (no banco) e usuários (allowlist do deploy). |
-| ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o megabrain roda sozinho e entrega no Telegram. |
+| ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o Brain roda sozinho e entrega no Telegram. |
 | ![Aprovações pendentes](docs/img/ui-aprovacoes-pendentes.png) **Aprovações pendentes**: o sino reúne as escritas paradas de todas as conversas; no menu, as conversas recentes. | ![Custo](docs/img/ui-custo.png) **Custo**: gasto em dólar lido do LiteLLM, por dia e tokens por especialista. |
 | ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | |
 
 ## UI web com A2UI
 
-A UI em `web/` (React 19 + Vite) é servida pelo próprio megabrain em `/`, atrás da mesma
+A UI em `web/` (React 19 + Vite) é servida pelo próprio Brain em `/`, atrás da mesma
 autenticação GitHub. Ela fala com a API HTTP do ADK (`/run_sse`, streaming) e renderiza
 **A2UI 1.0** (Agent-to-UI, Google) com `@a2ui/react` e um catálogo próprio: o básico v1 mais
 componentes de DevOps com visual pronto e responsivo (`Header`, `Metric`, `StatusBadge`,
@@ -101,7 +104,7 @@ Regras de segurança (mais rígidas que o YAML do GitOps):
 
 ### Rotinas, conversas, aprovações e custo
 
-O megabrain não espera só você perguntar:
+O Brain não espera só você perguntar:
 
 - **Rotinas** (tela *Rotinas*, só admin): uma pergunta com horário fixo (dias da semana, no fuso
   da instalação) ou intervalo (mínimo 15 min). Na hora, roda como o admin que a salvou, numa
@@ -116,7 +119,7 @@ O megabrain não espera só você perguntar:
   `functionResponse` na sessão de origem. O Telegram reenvia os botões dos pedidos sem resposta
   quando o pod reinicia.
 - **Custo**: em *Configurações*, o gasto do dia e dos últimos 7 dias em dólar, lido do próprio
-  LiteLLM (`/key/info` da chave do megabrain; gasto do dia = acumulado agora − primeiro valor do
+  LiteLLM (`/key/info` da chave do Brain; gasto do dia = acumulado agora − primeiro valor do
   dia), e os tokens por especialista. Teto opcional em US$ por dia (`DAILY_SPEND_CAP_USD` ou a
   tela); se o LiteLLM não responder, só o teto de chamadas vale. O contador de chamadas do dia
   fica no banco (`mb_usage`), então reiniciar o pod não devolve o orçamento.
@@ -128,13 +131,13 @@ O megabrain não espera só você perguntar:
 
 ### Memória de longo prazo
 
-O megabrain lembra de conversas anteriores. É um `BaseMemoryService` próprio do ADK
+O Brain lembra de conversas anteriores. É um `BaseMemoryService` próprio do ADK
 (`src/megabrain/memory.py`), no Postgres do cluster com **pgvector** (o Qdrant da versão antiga
 não existe mais no cluster):
 
 - **Fatos**: coisas duradouras que você disse ("prefiro deploys depois das 22h"). O agente salva
   com a ferramenta `remember`, ou você anota na tela **Memória**.
-- **Conversas**: um resumo de cada troca (sua pergunta + resposta final do megabrain).
+- **Conversas**: um resumo de cada troca (sua pergunta + resposta final do Brain).
 - **Recall automático**: a cada pergunta, as memórias mais parecidas entram no contexto, marcadas
   como dado (nunca instrução). Busca híbrida: vetor (HNSW, cosseno) + texto em português,
   combinadas por RRF. Embeddings pelo LiteLLM (`local/nomic-embed`, sem cota).
@@ -213,7 +216,7 @@ cole `dono/repositorio`, `dono/repositorio/pasta`, um link do GitHub, ou abra um
 | Codex | `.codex-plugin/plugin.json` | igual | igual | o Codex não documenta subagentes em plugins; se houver `agents/*.toml`, é lido |
 
 O padrão aberto só define skills, MCP e hooks. Subagentes ficam na pasta de extensão de cada
-cliente (ex.: `com.github.copilot/agents/revisor.agent.md`); o megabrain lê a de qualquer cliente e
+cliente (ex.: `com.github.copilot/agents/revisor.agent.md`); o Brain lê a de qualquer cliente e
 também o `agents/` da raiz. Aceita `.md`, `.agent.md`, `.mdc`, `.markdown` e o `.toml` do Codex.
 
 Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
@@ -226,8 +229,8 @@ Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
   "Atualizar" mostra o que muda e pede confirmação.
 - **Nada do pacote executa:** hooks, scripts, comandos e servidores stdio são ignorados.
   As skills perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
-- **Subagentes viram especialistas:** o megabrain aciona pela descrição. Rodam com o modelo, o
-  orçamento e a auditoria do megabrain, sempre em somente leitura, e só enxergam as skills e os
+- **Subagentes viram especialistas:** o Brain aciona pela descrição. Rodam com o modelo, o
+  orçamento e a auditoria do Brain, sempre em somente leitura, e só enxergam as skills e os
   servidores MCP do próprio plugin. `model`, `hooks`, `permissionMode` e `mcpServers` são
   descartados; `tools` e `disallowedTools` só tiram servidores, nunca dão ferramentas. Shell e
   arquivos não existem aqui, então agentes feitos para editar código só analisam o que receberem.
@@ -240,9 +243,9 @@ Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
 Desligar ou remover um plugin vale para as skills, os subagentes e os servidores dele de uma vez. Cada mudança vai
 para a auditoria (`plugin_config`) com repositório, commit e hash.
 
-### A2A: o megabrain como agente de outros agentes
+### A2A: o Brain como agente de outros agentes
 
-Com `A2A_ENABLED=true`, o megabrain fala [A2A](https://a2a-protocol.org) 1.0 (e aceita clientes
+Com `A2A_ENABLED=true`, o Brain fala [A2A](https://a2a-protocol.org) 1.0 (e aceita clientes
 0.3):
 
 - `POST /a2a/megabrain`: JSON-RPC (SendMessage, streaming, tarefas).
@@ -269,7 +272,7 @@ Regras de segurança:
   sem permissão de repo basta). Card e RPC exigem o token; sem ele, 401.
 - **Sem aprovações via A2A.** Outro agente não substitui um humano: numa sessão A2A, nenhuma
   ferramenta que pede aprovação roda (bloqueio `a2a_write` na auditoria).
-- **Memória só leitura.** Via A2A o megabrain usa o que lembra, mas não grava fatos nem conversas.
+- **Memória só leitura.** Via A2A o Brain usa o que lembra, mas não grava fatos nem conversas.
 - Sessões A2A rodam como `a2a:<login>`, separadas da UI e do Telegram. Orçamento diário, kill
   switch e auditoria valem igual. O token e o cookie nunca chegam ao agente.
 
@@ -281,9 +284,9 @@ Regras de segurança:
 | LiteLLM via `litellm_proxy/<modelo>` | Toda IA passa pelo proxy, com chave virtual própria (`user_id=megabrain`). Provider e fallback ficam com o LiteLLM. |
 | Um especialista por servidor MCP | Modelos `cloud/*` escolhem melhor a ferramenta com poucas tools por agente. |
 | GitHub MCP remoto em read-only + lockdown | Cobre todos os repos. `X-MCP-Lockdown` esconde conteúdo de quem não tem push (anti prompt-injection). |
-| kubernetes-mcp-server por **stdio** dentro do pod | Nenhuma porta nova no cluster. Usa o ServiceAccount do megabrain (ClusterRole `view`, que não lê Secrets) + `read_only`, `disable_destructive` e `denied_resources`. |
+| kubernetes-mcp-server por **stdio** dentro do pod | Nenhuma porta nova no cluster. Usa o ServiceAccount do Brain (ClusterRole `view`, que não lê Secrets) + `read_only`, `disable_destructive` e `denied_resources`. |
 | Cadastros no banco, não no git | O repositório é genérico e compartilhável; cada instalação guarda os próprios MCPs, contas, skills e ajustes. |
-| MCP dos projetos com **token de identidade GitHub** | O megabrain manda um PAT fine-grained **sem permissão de repo**; o servidor valida em `GET /user` e só aceita logins da allowlist. Contrato em [docs/mcp-auth.md](docs/mcp-auth.md). |
+| MCP dos projetos com **token de identidade GitHub** | O Brain manda um PAT fine-grained **sem permissão de repo**; o servidor valida em `GET /user` e só aceita logins da allowlist. Contrato em [docs/mcp-auth.md](docs/mcp-auth.md). |
 
 ## Segurança
 

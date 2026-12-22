@@ -1,4 +1,4 @@
-# kubernetes-mcp-server (stdio, dentro do pod do megabrain).
+# kubernetes-mcp-server (stdio, dentro do pod do Brain).
 # Defesa em profundidade: o controle real é o RBAC do ServiceAccount (ClusterRole `view`,
 # que já não lê Secrets). Estas travas são a segunda camada.
 read_only = true
