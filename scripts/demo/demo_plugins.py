@@ -79,12 +79,22 @@ FILES: dict[str, Any] = {
             "local": {"type": "stdio", "command": "npx", "args": ["exemplo"]},
         },
     },
+    "plugins/sre-kit/com.github.copilot/agents/analista-de-causa.agent.md": (
+        "---\nname: analista-de-causa\n"
+        "description: Use para achar a causa raiz a partir de eventos, logs e do último deploy.\n"
+        "tools: ['read', 'status/*']\n---\n\n"
+        "# Analista de causa raiz\n\n1. Separe sintoma de causa.\n2. Liste hipóteses com a "
+        "evidência de cada uma.\n3. Termine com a causa provável e como confirmar.\n"
+    ),
     "plugins/sre-kit/hooks.json": {"$schema": f"{_SCHEMA}/hooks.schema.json", "hooks": {}},
     "plugins/revisor-de-pr/.claude-plugin/plugin.json": {
         "name": "revisor-de-pr",
         "version": "0.3.0",
         "description": "Checklist de revisão de código em português.",
     },
+    "plugins/revisor-de-pr/agents/seguranca.md": _skill(
+        "seguranca", "Use para revisar riscos de segurança num diff.", "Procure segredos e injeção."
+    ),
     "plugins/revisor-de-pr/skills/revisar/SKILL.md": _skill(
         "revisar", "Use quando pedirem revisão de um PR.", "# Revisar\n\nLeia o diff e comente."
     ),

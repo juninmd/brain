@@ -1,11 +1,15 @@
 """Agent Plugins: lê um pacote de plugin e separa o que o megabrain pode usar.
 
-Um plugin junta skills e servidores MCP num pacote só. Formatos aceitos:
+Um plugin junta skills, servidores MCP e subagentes num pacote só. Formatos aceitos:
 
 - **Agent Plugins** (https://agent-plugins.org, versões 1.0.0 e 1.1.0): `plugin.json` na raiz,
   `skills/` e `mcp.json`. É o padrão aberto e tem prioridade.
 - **Formatos dos clientes** (Claude Code, Codex, Cursor, Copilot, Antigravity): manifesto em
   `.claude-plugin/plugin.json` e parecidos, `skills/` e `.mcp.json`.
+
+Subagentes não fazem parte do núcleo do padrão: ele reserva a cada cliente uma pasta com o nome
+do domínio dele (`com.github.copilot/agents/`). O megabrain lê `agents/` dentro de qualquer uma
+dessas pastas e também o `agents/` da raiz, usado por Claude Code, Cursor e Antigravity.
 
 Este módulo é puro: recebe os arquivos em memória e devolve um `PluginData`. Quem baixa é
 `plugin_source.py`; quem grava é `plugin_store.py`.
@@ -15,6 +19,8 @@ Segurança (um plugin é texto e configuração de terceiros):
   tela mostra cada item ignorado com o motivo.
 - Skills são reescritas só com nome, descrição, licença e corpo: `allowed-tools`, metadados do
   ADK e qualquer outro campo não passam. O nome ganha o prefixo do plugin.
+- Subagentes viram só nome, descrição e instruções. Modelo, hooks, permissões e servidores MCP
+  próprios são descartados; `tools` só serve para restringir, nunca para dar ferramentas.
 - Servidores MCP passam pelas mesmas regras de `mcp_store` (https, sem IP privado) e entram em
   somente leitura. Cabeçalhos do pacote nunca são enviados.
 - O que tem cara de token conhecido é removido antes de ir para o banco.
@@ -26,6 +32,7 @@ import hashlib
 import json
 import posixpath
 import re
+import tomllib
 from typing import Any, Literal
 
 import yaml
@@ -51,12 +58,14 @@ VENDOR_MANIFESTS = {
     ".cursor-plugin/plugin.json": "cursor",
     ".github/plugin/plugin.json": "copilot",
     ".antigravity-plugin/plugin.json": "antigravity",
+    ".plugin/plugin.json": "open-plugin",
 }
+# Arquivos de MCP que os clientes leem sem o manifesto citar.
+_VENDOR_MCP = (".mcp.json", "mcp.json", "mcp_config.json")
 # Componentes que existem nos formatos, mas que o megabrain não usa.
 _UNSUPPORTED = {
     "hooks": "hooks executam comandos; o megabrain não roda código de plugins",
     "commands": "comandos de barra não existem no megabrain; só skills",
-    "agents": "subagentes de plugin não são suportados",
     "lspServers": "servidores de linguagem não se aplicam aqui",
     "outputStyles": "estilos de saída não se aplicam aqui",
     "workflows": "workflows executam código",
@@ -65,7 +74,6 @@ _UNSUPPORTED = {
 _UNSUPPORTED_PATHS = {
     "hooks": ("hooks/", "hooks.json"),
     "commands": ("commands/",),
-    "agents": ("agents/",),
     "lspServers": (".lsp.json",),
     "outputStyles": ("output-styles/",),
     "workflows": ("workflows/",),
@@ -74,6 +82,8 @@ _UNSUPPORTED_PATHS = {
 
 MAX_SKILLS = 60
 MAX_SERVERS = 12
+MAX_AGENTS = 30
+MAX_AGENT_DESCRIPTION = 600  # vai inteira para o prompt do coordenador
 MAX_RESOURCES_PER_SKILL = 400
 MAX_PLUGIN_BYTES = 4_000_000  # texto guardado no banco, por plugin
 
@@ -121,6 +131,19 @@ class PluginServer(BaseModel):
     user_scheme: str = "Bearer"
 
 
+class PluginAgent(BaseModel):
+    """Subagente: vira um especialista do megabrain (ver plugin_agents.py)."""
+
+    name: str  # nome no megabrain (snake_case, prefixo do plugin e sufixo `_subagent`)
+    original: str
+    description: str
+    instruction: str
+    # O que o pacote pediu. None = não restringiu: vale tudo o que o plugin trouxe.
+    tools: list[str] | None = None
+    denied: list[str] = Field(default_factory=list)
+    skills: list[str] | None = None
+
+
 class Ignored(BaseModel):
     kind: str
     name: str
@@ -142,6 +165,7 @@ class PluginData(BaseModel):
     sha: str = ""
     skills: list[PluginSkill] = Field(default_factory=list)
     servers: list[PluginServer] = Field(default_factory=list)
+    agents: list[PluginAgent] = Field(default_factory=list)
     ignored: list[Ignored] = Field(default_factory=list)
 
     def digest(self) -> str:
@@ -242,6 +266,9 @@ def _manifest(files: Files, entry: dict[str, Any] | None) -> tuple[dict[str, Any
         if version:
             _check_standard(doc)
             return doc, "agent-plugins", version
+        if vendor is None and "agent-plugins.org" not in str(doc.get("$schema", "")):
+            # Copilot e Antigravity também usam plugin.json na raiz, sem o $schema do padrão.
+            return doc, "antigravity" if "mcp_config.json" in files else "copilot", ""
         if vendor is None:
             raise PluginError(
                 "plugin.json com $schema não suportado; aceito Agent Plugins "
@@ -266,6 +293,45 @@ def _as_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else [value]
 
 
+def _loose_yaml(text: str) -> dict[str, Any]:
+    """Frontmatter que não é YAML válido, mas que os clientes aceitam.
+
+    O caso comum é uma `description` longa com dois-pontos e sem aspas.
+    """
+    out: dict[str, str] = {}
+    key = ""
+    for line in text.split("\n"):
+        if match := re.match(r"([A-Za-z][\w-]*):(?:[ \t]+(.*))?$", line):
+            key = match.group(1)
+            out[key] = match.group(2) or ""
+        elif key:
+            out[key] += f"\n{line}"
+    values: dict[str, Any] = {}
+    for key, raw in out.items():
+        try:
+            values[key] = yaml.safe_load(raw)
+        except (yaml.YAMLError, RecursionError):
+            values[key] = raw.strip()
+    return values
+
+
+def _markdown(raw: bytes, label: str) -> tuple[dict[str, Any], str]:
+    """Separa frontmatter e corpo (já sem tokens conhecidos)."""
+    md = _text(raw)
+    if md is None:
+        raise PluginError(f"{label} não é texto UTF-8")
+    match = _FRONTMATTER.match(md.lstrip("\ufeff").replace("\r\n", "\n").strip())
+    if match is None:
+        raise PluginError(f"{label} sem frontmatter")
+    try:
+        fm = yaml.safe_load(match.group(1))
+    except (yaml.YAMLError, RecursionError):
+        fm = _loose_yaml(match.group(1))
+    if not isinstance(fm, dict):
+        raise PluginError(f"frontmatter do {label} inválido")
+    return fm, redact_tokens((match.group(2) or "").strip())
+
+
 def _skill_dirs(files: Files, roots: list[str]) -> list[str]:
     """Pastas com SKILL.md: a própria raiz indicada ou as filhas diretas dela."""
     found: list[str] = []
@@ -283,21 +349,9 @@ def _skill_dirs(files: Files, roots: list[str]) -> list[str]:
 
 def _read_skill(data: PluginData, files: Files, folder: str, budget: int) -> PluginSkill:
     prefix = f"{folder}/" if folder else ""
-    md = _text(files[f"{prefix}SKILL.md"])
-    if md is None:
-        raise PluginError("SKILL.md não é texto UTF-8")
-    match = _FRONTMATTER.match(md.lstrip("\ufeff").replace("\r\n", "\n").strip())
-    if match is None:
-        raise PluginError("SKILL.md sem frontmatter")
-    try:
-        fm = yaml.safe_load(match.group(1))
-    except (yaml.YAMLError, RecursionError) as e:
-        raise PluginError("frontmatter do SKILL.md não é um YAML válido") from e
-    if not isinstance(fm, dict):
-        raise PluginError("frontmatter do SKILL.md inválido")
+    fm, body = _markdown(files[f"{prefix}SKILL.md"], "SKILL.md")
     original = _clip(fm.get("name"), 64) or posixpath.basename(folder) or data.name
     description = redact_tokens(_clip(fm.get("description"), 1024))
-    body = redact_tokens((match.group(2) or "").strip())
     if not description:
         raise PluginError("skill sem descrição")
     if not body:
@@ -394,6 +448,151 @@ def _add_skills(data: PluginData, files: Files, roots: list[str]) -> None:
         total += len(skill.markdown)
         total += sum(len(v) for v in (*skill.references.values(), *skill.assets.values()))
         data.skills.append(skill)
+
+
+# ---------------------------------------------------------------- subagentes
+
+_AGENT_SUFFIXES = (".agent.md", ".md", ".mdc", ".markdown", ".toml")
+# Pasta de extensão do padrão: domínio invertido, como `com.github.copilot`.
+_NAMESPACE = re.compile(r"[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+")
+
+
+def _names(value: Any) -> list[str] | None:
+    """`tools: Read, Grep` ou lista -> nomes. None quando o campo não existe."""
+    if value is None:
+        return None
+    items = value.split(",") if isinstance(value, str) else _as_list(value)
+    return [n for n in (_clip(i, 100) for i in items[:100]) if n]
+
+
+def _agent_name(plugin: str, original: str) -> str:
+    """O sufixo evita colisão com ferramentas e com os especialistas (`<servidor>_agent`)."""
+    base, own = slug(plugin).replace("-", "_"), slug(original).replace("-", "_")
+    own = re.sub(r"_?(?:sub)?agent$", "", own) or own
+    if not own:
+        raise PluginError("nome de subagente inválido")
+    name = own if own == base or own.startswith(f"{base}_") else f"{base}_{own}"
+    name = f"{name}_subagent"
+    if not name[0].isalpha():
+        name = f"p_{name}"
+    if len(name) > 64:
+        raise PluginError("nome do subagente com o prefixo do plugin passa de 64 caracteres")
+    return name
+
+
+def _read_agent(data: PluginData, files: Files, path: str) -> PluginAgent:
+    file = posixpath.basename(path)
+    if file.endswith(".toml"):  # formato do Codex
+        try:
+            fm: dict[str, Any] = tomllib.loads(files[path].decode("utf-8"))
+        except (UnicodeDecodeError, tomllib.TOMLDecodeError, RecursionError) as e:
+            raise PluginError("não é um TOML válido") from e
+        text = fm.get("developer_instructions")
+        body = redact_tokens(text.strip()) if isinstance(text, str) else ""
+    else:
+        fm, body = _markdown(files[path], "arquivo")
+    if fm.get("subagent") is False or fm.get("disable-model-invocation") is True:
+        raise PluginError("o pacote marca este agente para uso direto, não como subagente")
+    fallback = next(file.removesuffix(s) for s in _AGENT_SUFFIXES if file.endswith(s))
+    if file == "agent.md":  # Antigravity: agents/<nome>/agent.md
+        fallback = posixpath.basename(posixpath.dirname(path))
+    original = _clip(fm.get("name"), 64) or fallback
+    description = redact_tokens(_clip(fm.get("description"), MAX_AGENT_DESCRIPTION))
+    if not description:
+        raise PluginError("subagente sem descrição")
+    if not body:
+        raise PluginError("subagente sem instruções")
+    if len(body) > MAX_SKILL_CHARS:
+        raise PluginError(f"instruções maiores que {MAX_SKILL_CHARS} caracteres")
+    return PluginAgent(
+        name=_agent_name(data.name, original),
+        original=original,
+        description=description,
+        instruction=body,
+        tools=_names(fm.get("tools")),
+        denied=_names(fm.get("disallowedTools")) or [],
+        skills=_names(fm.get("skills")),
+    )
+
+
+def _mentions(names: list[str], server: PluginServer) -> bool:
+    """`mcp__status__get`, `mcp__plugin_kit_status__*`, `status/*` ou `status` citam `status`."""
+    key = slug(server.original).replace("-", "_")
+    for name in names:
+        text = name.lower()
+        if text in {"*", "mcp__*"}:
+            return True
+        if text.startswith("mcp__"):
+            target = text.removeprefix("mcp__").partition("__")[0]
+        else:
+            target = text.partition("/")[0]
+        target = slug(target).replace("-", "_")
+        if target == key or (target.startswith("plugin_") and target.endswith(f"_{key}")):
+            return True
+    return False
+
+
+def allowed_servers(data: PluginData, agent: PluginAgent) -> list[str]:
+    """Servidores do plugin que o subagente pode usar (nomes no megabrain)."""
+    return [
+        s.name
+        for s in data.servers
+        if (agent.tools is None or _mentions(agent.tools, s)) and not _mentions(agent.denied, s)
+    ]
+
+
+def _add_agents(data: PluginData, files: Files, roots: list[str]) -> None:
+    """`roots` são pastas (lidas com as subpastas) ou arquivos."""
+    found: list[str] = []
+    for root in roots:
+        inside = [
+            p
+            for p in sorted(files)
+            if p == root or (p.startswith(f"{root}/") and p.endswith(_AGENT_SUFFIXES))
+        ]
+        if root in inside and not root.endswith(_AGENT_SUFFIXES):
+            inside = []
+        if not inside and root != "agents":
+            data.ignore("agents", root, "nenhum subagente nesse caminho")
+        found += inside
+    for path in dict.fromkeys(found):
+        try:
+            if len(data.agents) >= MAX_AGENTS:
+                raise PluginError(f"limite de {MAX_AGENTS} subagentes por plugin")
+            agent = _read_agent(data, files, path)
+            if any(a.name == agent.name for a in data.agents):
+                raise PluginError("nome repetido no plugin")
+        except PluginError as e:
+            data.ignore("agents", path, str(e))
+            continue
+        data.agents.append(agent)
+
+
+def _agent_paths(data: PluginData, value: Any) -> list[str]:
+    paths: list[str] = []
+    for item in _as_list(value):
+        try:
+            path = safe_path(item)
+            if not path:
+                raise PluginError("aponte para a pasta dos subagentes")
+            paths.append(path)
+        except PluginError as e:
+            data.ignore("agents", str(item), str(e))
+    return paths
+
+
+def _standard_agents(data: PluginData, files: Files) -> None:
+    """Pastas de extensão do padrão e o `agents/` da raiz (fora dele, mas comum)."""
+    spaces = sorted({p.split("/")[0] for p in files if "/" in p})
+    spaces = [n for n in spaces if _NAMESPACE.fullmatch(n)]
+    with_agents = [n for n in spaces if any(p.startswith(f"{n}/agents/") for p in files)]
+    _add_agents(data, files, ["agents", *(f"{n}/agents" for n in with_agents)])
+    for space in spaces:
+        rest = [p for p in files if p.startswith(f"{space}/")]
+        rest = [p for p in rest if not p.startswith(f"{space}/agents/")]
+        if rest:
+            reason = "extensão de um cliente; daqui o megabrain só usa os subagentes"
+            data.ignore("extensão", f"{space}: {len(rest)} arquivo(s)", reason)
 
 
 # ---------------------------------------------------------------- servidores MCP
@@ -503,7 +702,7 @@ def _standard_servers(data: PluginData, files: Files, version: str) -> None:
 
 def _vendor_servers(data: PluginData, files: Files, manifest: dict[str, Any]) -> None:
     merged: dict[str, Any] = {}
-    sources: list[Any] = [".mcp.json"] if ".mcp.json" in files else []
+    sources: list[Any] = [p for p in _VENDOR_MCP if p in files]
     sources += _as_list(manifest.get("mcpServers"))
     for item in sources:
         label = item if isinstance(item, str) else "mcpServers"
@@ -545,6 +744,7 @@ def read_plugin(files: Files, entry: dict[str, Any] | None = None) -> PluginData
     if version:
         _add_skills(data, files, ["skills"])
         _standard_servers(data, files, version)
+        _standard_agents(data, files)
     else:
         roots: list[str] = []
         listed = _as_list(entry.get("skills")) if entry else []
@@ -560,6 +760,13 @@ def read_plugin(files: Files, entry: dict[str, Any] | None = None) -> PluginData
             roots = [""]
         _add_skills(data, files, list(dict.fromkeys(roots)))
         _vendor_servers(data, files, manifest)
+        own = manifest.get("agents")
+        extra = _agent_paths(data, entry.get("agents")) if entry and entry is not manifest else []
+        # O campo do manifesto substitui a pasta padrão. Uma entrada de marketplace que já lista
+        # as skills vale só pelo que lista: a pasta pode ser de vários plugins.
+        default = [] if listed and manifest is entry else ["agents"]
+        paths = _agent_paths(data, own) if own else default
+        _add_agents(data, files, list(dict.fromkeys([*paths, *extra])))
     for kind, reason in _UNSUPPORTED.items():
         inside = [p for p in files if p.startswith(_UNSUPPORTED_PATHS[kind])]
         if inside or (not version and manifest.get(kind)):

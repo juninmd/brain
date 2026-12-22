@@ -76,6 +76,7 @@ def make_plugins_router(
             sha=data.sha,
             digest=plugin.digest,
             skills=len(data.skills),
+            agents=len(data.agents),
             hosts=sorted({urlsplit(s.url).hostname or "" for s in data.servers}),
         )
 

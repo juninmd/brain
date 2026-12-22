@@ -199,32 +199,42 @@ Regras de segurança (skills são instruções para o modelo, então são tratad
 - só admin acessa `/api/skills` (membro recebe 403), com o cabeçalho anti-CSRF; cada mudança
   vai para a auditoria (`skill_config`) só com nome, tamanho e hash.
 
-### Plugins: skills e servidores MCP num pacote só
+### Plugins: skills, subagentes e servidores MCP num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:
 cole `dono/repositorio`, `dono/repositorio/pasta`, um link do GitHub, ou abra um marketplace.
 
 ![Plugins](docs/img/ui-plugins.png)
 
-| Formato | Manifesto | Skills | MCP |
-|---|---|---|---|
-| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` |
-| Claude Code, Codex, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos | `skills/` e as pastas do manifesto | `.mcp.json` e `mcpServers` |
+| Formato | Manifesto | Skills | MCP | Subagentes |
+|---|---|---|---|---|
+| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` | `<domínio-do-cliente>/agents/` e `agents/` |
+| Claude Code, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos, ou `plugin.json` sem `$schema` | `skills/` e as pastas do manifesto | `.mcp.json`, `mcp.json`, `mcp_config.json` e `mcpServers` | `agents/` ou o campo `agents` |
+| Codex | `.codex-plugin/plugin.json` | igual | igual | o Codex não documenta subagentes em plugins; se houver `agents/*.toml`, é lido |
+
+O padrão aberto só define skills, MCP e hooks. Subagentes ficam na pasta de extensão de cada
+cliente (ex.: `com.github.copilot/agents/revisor.agent.md`); o megabrain lê a de qualquer cliente e
+também o `agents/` da raiz. Aceita `.md`, `.agent.md`, `.mdc`, `.markdown` e o `.toml` do Codex.
 
 Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
 [`config/plugin_marketplaces.yaml`](config/plugin_marketplaces.yaml); a tela aceita outros.
 
-- **Revisão antes de instalar:** a tela mostra o texto de cada skill, a URL de cada servidor MCP e
+- **Revisão antes de instalar:** a tela mostra o texto de cada skill e subagente, a URL de cada servidor MCP e
   tudo o que fica de fora, com o motivo. A instalação só grava se o conteúdo for o mesmo que você
   revisou.
 - **Fixado no commit:** o plugin fica no banco (`mb_plugins`) e nunca se atualiza sozinho.
   "Atualizar" mostra o que muda e pede confirmação.
-- **Nada do pacote executa:** hooks, scripts, comandos, subagentes e servidores stdio são ignorados.
+- **Nada do pacote executa:** hooks, scripts, comandos e servidores stdio são ignorados.
   As skills perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
+- **Subagentes viram especialistas:** o megabrain aciona pela descrição. Rodam com o modelo, o
+  orçamento e a auditoria do megabrain, sempre em somente leitura, e só enxergam as skills e os
+  servidores MCP do próprio plugin. `model`, `hooks`, `permissionMode` e `mcpServers` são
+  descartados; `tools` e `disallowedTools` só tiram servidores, nunca dão ferramentas. Shell e
+  arquivos não existem aqui, então agentes feitos para editar código só analisam o que receberem.
 - **MCP em somente leitura:** só servidores remotos com https. Aparecem em Integrações, onde cada
   pessoa conecta a própria conta. Se uma atualização muda a URL, as credenciais são apagadas.
 
-Desligar ou remover um plugin vale para as skills e os servidores dele de uma vez. Cada mudança vai
+Desligar ou remover um plugin vale para as skills, os subagentes e os servidores dele de uma vez. Cada mudança vai
 para a auditoria (`plugin_config`) com repositório, commit e hash.
 
 ### A2A: o megabrain como agente de outros agentes

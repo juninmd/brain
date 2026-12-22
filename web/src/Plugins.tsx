@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {
-  BookMarked, Check, CircleAlert, Download, ExternalLink, GitBranch, GitCommitHorizontal, Loader2, Plug, Puzzle, RefreshCw, Search,
+  BookMarked, Bot, Check, CircleAlert, Download, ExternalLink, GitBranch, GitCommitHorizontal, Loader2, Plug, Puzzle, RefreshCw, Search,
   ShieldCheck, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import {
@@ -14,7 +14,7 @@ type Review = {origin: PluginOrigin; preview: Preview};
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const PAGE = 24;
 
-/** Agent plugins: pacotes do GitHub com skills e servidores MCP, revisados antes de instalar. */
+/** Agent plugins: pacotes do GitHub com skills, subagentes e servidores MCP, revisados antes de instalar. */
 export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void; onIntegrations: () => void}) {
   const [plugins, setPlugins] = useState<InstalledPlugin[] | null>(null);
   const [markets, setMarkets] = useState<SuggestedMarketplace[]>([]);
@@ -71,7 +71,7 @@ export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void;
   const remove = (p: InstalledPlugin) =>
     void run(`delete:${p.name}`, async () => {
       await deletePlugin(p.name);
-      done(`${p.title} removido, com as skills e os servidores dele.`);
+      done(`${p.title} removido, com tudo o que veio dele.`);
     });
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -85,8 +85,8 @@ export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void;
         <div>
           <h1>Plugins</h1>
           <p className="muted">
-            Pacotes que juntam skills e servidores MCP, no padrão aberto{' '}
-            <a href="https://agent-plugins.org" target="_blank" rel="noreferrer">Agent Plugins</a> ou nos formatos do Claude Code, Codex e Cursor.
+            Pacotes que juntam skills, subagentes e servidores MCP, no padrão aberto{' '}
+            <a href="https://agent-plugins.org" target="_blank" rel="noreferrer">Agent Plugins</a> ou nos formatos do Claude Code, Codex, Cursor, Copilot e Antigravity.
           </p>
         </div>
       </header>
@@ -356,7 +356,7 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
               {preview.changes.length > 0 ? (
                 <ul className="plugin-list">{preview.changes.map(c => <li key={c}>{c}</li>)}</ul>
               ) : (
-                <small>Skills e servidores iguais; muda só o commit ou os dados do pacote.</small>
+                <small>Skills, subagentes e servidores iguais; muda só o commit ou os dados do pacote.</small>
               )}
             </div>
           )}
@@ -370,6 +370,20 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
                   <summary><BookMarked size={14} /> <strong className="mono">{s.name}</strong> <span className="muted">{s.description}</span></summary>
                   <pre className="skill-body">{skillBody(s.markdown)}</pre>
                   {s.resources.length > 0 && <p className="muted small mono">{s.resources.slice(0, 40).join(', ')}{s.resources.length > 40 && ` e mais ${s.resources.length - 40}`}</p>}
+                </details>
+              ))}
+            </div>
+          )}
+
+          {p.agents.length > 0 && (
+            <div className="field">
+              <span>Subagentes <span className="count">{p.agents.length}</span></span>
+              <small>Viram especialistas só de leitura, que o megabrain aciona sozinho. Usam o modelo do megabrain e só o que vem neste plugin.</small>
+              {p.agents.map(a => (
+                <details key={a.name} className="plugin-item">
+                  <summary><Bot size={14} /> <strong className="mono">{a.name}</strong> <span className="muted">{a.description}</span></summary>
+                  <pre className="skill-body">{a.instruction}</pre>
+                  <p className="muted small">Servidores MCP: {a.servers.length > 0 ? <span className="mono">{a.servers.join(', ')}</span> : 'nenhum'}</p>
                 </details>
               ))}
             </div>

@@ -3,7 +3,7 @@
 O plugin fica guardado inteiro no banco, já filtrado: o boot não depende do GitHub e o
 conteúdo só muda quando o admin revisa e instala outro commit. Os servidores MCP entram em
 `mb_mcp_servers` com o campo `plugin`, então ganham as mesmas telas dos outros (teste, conta de
-cada usuário, modo). Desligar o plugin desliga skills e servidores juntos.
+cada usuário, modo). Desligar o plugin desliga skills, servidores e subagentes juntos.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ from megabrain.config_db import get_engine, mcp_servers, user_credentials
 from megabrain.config_db import plugins as plugins_table
 from megabrain.mcp_registry import RegistryError, load_registry
 from megabrain.mcp_store import McpStore, StoredServer
-from megabrain.plugins import PluginData, PluginError
+from megabrain.plugins import PluginData, PluginError, allowed_servers
 
 log = logging.getLogger("megabrain.plugins")
 
@@ -46,7 +46,7 @@ class InstalledPlugin:
 
 def public_data(data: PluginData) -> dict[str, Any]:
     """Visão para a tela: anexos só pelo nome (o texto do SKILL.md vai para revisão)."""
-    out = data.model_dump(mode="json", exclude={"skills"})
+    out = data.model_dump(mode="json", exclude={"skills", "agents"})
     out["skills"] = [
         {
             "name": s.name,
@@ -57,6 +57,15 @@ def public_data(data: PluginData) -> dict[str, Any]:
         }
         for s in data.skills
     ]
+    out["agents"] = [
+        {
+            "name": a.name,
+            "description": a.description,
+            "instruction": a.instruction,
+            "servers": allowed_servers(data, a),
+        }
+        for a in data.agents
+    ]
     return out
 
 
@@ -65,10 +74,13 @@ def _changes(old: PluginData, new: PluginData) -> list[str]:
     out: list[str] = []
     before: dict[str, Any] = {s.name: s.model_dump() for s in old.skills}
     after: dict[str, Any] = {s.name: s.model_dump() for s in new.skills}
+    agents_before: dict[str, Any] = {a.name: a.model_dump() for a in old.agents}
+    agents_after: dict[str, Any] = {a.name: a.model_dump() for a in new.agents}
     urls_before: dict[str, Any] = {s.name: s.url for s in old.servers}
     urls_after: dict[str, Any] = {s.name: s.url for s in new.servers}
     for a, b, added, gone, changed in (
         (before, after, "skill nova", "skill sai", "skill muda"),
+        (agents_before, agents_after, "subagente novo", "subagente sai", "subagente muda"),
         (urls_before, urls_after, "servidor novo", "servidor sai", "servidor muda de URL"),
     ):
         out += [f"{added}: {n}" for n in b if n not in a]
@@ -133,7 +145,7 @@ class PluginStore:
 
     def check(self, data: PluginData) -> InstalledPlugin | None:
         """O plugin instalado com esse nome, se for da mesma origem. De outra, recusa."""
-        if not data.skills and not data.servers:
+        if not data.skills and not data.servers and not data.agents:
             raise PluginError("o plugin não tem nada que o megabrain possa usar")
         current = self.get(data.name)
         if current and (current.data.repo, current.data.path) != (data.repo, data.path):

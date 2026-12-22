@@ -136,9 +136,9 @@ def agent_card(settings: Settings, runtime: AppRuntime) -> AgentCard:
         skills.append(
             AgentSkill(
                 id=sub.name,
-                name=sub.name.removesuffix("_agent"),
+                name=sub.name.removesuffix("_agent").removesuffix("_subagent"),
                 description=sub.description or sub.name,
-                tags=["mcp", "read-only"],
+                tags=["plugin" if sub.name.endswith("_subagent") else "mcp", "read-only"],
             )
         )
     requirement = SecurityRequirement(schemes={SCHEME: StringList()})
