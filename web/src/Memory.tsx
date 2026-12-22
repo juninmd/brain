@@ -56,7 +56,7 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
     try {
       await addMemory(draft.trim());
       setDraft('');
-      setToast('Anotado. O megabrain vai lembrar disso nas próximas conversas.');
+      setToast('Anotado. O Brain vai lembrar disso nas próximas conversas.');
       load();
       onChanged();
     } catch (err) {
@@ -88,7 +88,7 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
         <div>
           <h1>Memória</h1>
           <p className="muted">
-            O que o megabrain lembra de vocês dois. Fatos que você contou e um resumo de cada conversa, buscados por significado a cada
+            O que o Brain lembra de vocês dois. Fatos que você contou e um resumo de cada conversa, buscados por significado a cada
             nova pergunta.
           </p>
         </div>
@@ -125,7 +125,7 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
           value={draft}
           maxLength={500}
           onChange={e => setDraft(e.target.value)}
-          placeholder="Anote algo para o megabrain lembrar. Ex.: prefiro deploys depois das 22h"
+          placeholder="Anote algo para o Brain lembrar. Ex.: prefiro deploys depois das 22h"
           aria-label="Novo fato"
         />
         <button className="btn primary" disabled={saving || draft.trim().length < 3}>
@@ -159,7 +159,7 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
           <div className="empty-card glass">
             <Brain size={22} />
             <strong>{searching ? 'Nada parecido na memória' : 'Memória vazia'}</strong>
-            <span>{searching ? 'Tente outras palavras.' : 'Converse com o megabrain ou anote um fato acima.'}</span>
+            <span>{searching ? 'Tente outras palavras.' : 'Converse com o Brain ou anote um fato acima.'}</span>
           </div>
         ) : (
           items.map((m, idx) => (

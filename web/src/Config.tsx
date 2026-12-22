@@ -165,7 +165,7 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
             <label className="field grow">
               <span>Nome da instalação {fromDb('owner_name')}</span>
               <input value={d.owner_name} maxLength={80} onChange={e => set('owner_name', e.target.value)} placeholder="Time de Plataforma" />
-              <small>Quem usa o megabrain (pessoa, time ou empresa). Aparece nos prompts.</small>
+              <small>Quem usa o Brain (pessoa, time ou empresa). Aparece nos prompts.</small>
             </label>
             <label className="field">
               <span>Fuso horário {fromDb('timezone')}</span>

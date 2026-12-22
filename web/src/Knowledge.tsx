@@ -80,7 +80,7 @@ export function KnowledgePage({onChanged, canReindex = true}: {onChanged: () => 
         <div>
           <h1>Conhecimento</h1>
           <p className="muted">
-            A documentação dos seus repositórios, indexada no pgvector. A cada pergunta o megabrain busca os trechos mais relevantes e
+            A documentação dos seus repositórios, indexada no pgvector. A cada pergunta o Brain busca os trechos mais relevantes e
             cita a fonte.
           </p>
         </div>
