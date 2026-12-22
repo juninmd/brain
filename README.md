@@ -231,6 +231,9 @@ Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
   servidores MCP do próprio plugin. `model`, `hooks`, `permissionMode` e `mcpServers` são
   descartados; `tools` e `disallowedTools` só tiram servidores, nunca dão ferramentas. Shell e
   arquivos não existem aqui, então agentes feitos para editar código só analisam o que receberem.
+- **Serviços do seu cluster:** o `mcp.json` pode indicar o endereço interno e pedir a identidade
+  GitHub ([docs/mcp-auth.md](docs/mcp-auth.md#publicar-o-servidor-como-agent-plugin)). Ela só vai
+  para `*.svc.cluster.local`, e a revisão mostra.
 - **MCP em somente leitura:** só servidores remotos com https. Aparecem em Integrações, onde cada
   pessoa conecta a própria conta. Se uma atualização muda a URL, as credenciais são apagadas.
 
@@ -344,7 +347,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 
 | Tabela | O que guarda | Onde se edita |
 |---|---|---|
-| `mb_mcp_servers` | MCPs dos seus projetos (HTTP), segredo cifrado | Integrações > Servidores, ou `megabrain mcp import` |
+| `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `megabrain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
 | `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
@@ -356,7 +359,9 @@ O ambiente só dá os padrões da primeira subida; o que é salvo na tela passa 
 remontado na hora. Os arquivos antigos do volume (`CUSTOM_MCP_FILE`, `USER_CREDENTIALS_FILE`,
 `CUSTOM_SKILLS_DIR`) são importados uma vez.
 
-Cadastrar os MCPs dos seus projetos sem pôr nada no git (o segredo vem de variável de ambiente):
+Os MCPs dos seus projetos entram como [agent plugins](#plugins-skills-subagentes-e-servidores-mcp-num-pacote-só),
+a partir do repositório de cada um. Para um servidor que não tem plugin, use a tela Integrações ou
+o terminal (o segredo vem de variável de ambiente):
 
 ```bash
 cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- megabrain mcp import - --login <seu-login>
@@ -375,7 +380,9 @@ As integrações oficiais e genéricas estão em [`config/mcp_servers.yaml`](con
 Para plugar um projeto seu:
 1. exponha `/mcp` (Streamable HTTP) no serviço, validando o token como em [docs/mcp-auth.md](docs/mcp-auth.md);
 2. anote as tools de leitura com `readOnlyHint: true`;
-3. cadastre no banco: tela **Integrações** ou `megabrain mcp import` (acima).
+3. ponha `plugin.json` e `mcp.json` na raiz do repositório dele, com as instruções no README
+   ([modelo](docs/mcp-auth.md#publicar-o-servidor-como-agent-plugin));
+4. instale em **Plugins** com `dono/repositorio`.
 
 **Nuvens públicas**: AWS, Azure e Google Cloud (GKE, Compute, Logging, Monitoring) já
 vêm configurados com os servidores MCP oficiais, em somente leitura dupla (servidor em

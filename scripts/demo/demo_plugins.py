@@ -75,7 +75,16 @@ FILES: dict[str, Any] = {
     "plugins/sre-kit/mcp.json": {
         "$schema": f"{_SCHEMA}/mcp.schema.json",
         "mcpServers": {
-            "status": {"type": "streamable-http", "url": "https://status.example.com/mcp"},
+            "status": {
+                "type": "streamable-http",
+                "url": "https://status.example.com/mcp",
+                "extensions": {
+                    "io.github.juninmd.brain": {
+                        "clusterUrl": "http://status.status.svc.cluster.local:3000/mcp",
+                        "auth": "github_identity",
+                    }
+                },
+            },
             "local": {"type": "stdio", "command": "npx", "args": ["exemplo"]},
         },
     },

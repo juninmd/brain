@@ -401,7 +401,10 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
                 <label key={s.name} className="plugin-item plugin-server">
                   <input type="checkbox" checked={on.has(s.name)} onChange={() => flip(s.name)} />
                   <Plug size={14} />
-                  <span><strong className="mono">{s.name}</strong><span className="mono muted">{s.url}</span></span>
+                  <span><strong className="mono">{s.name}</strong><span className="mono muted">{s.url}</span>
+                    {s.auth === 'github_identity' && <span className="muted small">Serviço do seu cluster. Recebe a sua identidade GitHub, sem acesso aos repositórios.</span>}
+                    {preview.adopts.includes(s.name) && <span className="muted small">Já está em Integrações: o plugin assume esse cadastro e mantém a configuração.</span>}
+                  </span>
                 </label>
               ))}
             </div>

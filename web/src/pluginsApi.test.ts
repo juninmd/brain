@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {commitUrl, contents, kindLabel} from './pluginsApi';
 
 const skill = {name: 'a-b', description: '', markdown: '', resources: []};
-const server = {name: 'a', original: 'a', url: 'https://a.dev/mcp', description: '', user_credentials: 'both' as const};
+const server = {name: 'a', original: 'a', url: 'https://a.dev/mcp', description: '', auth: 'none' as const, user_credentials: 'both' as const};
 const agent = {name: 'a_b_subagent', description: '', instruction: '', servers: []};
 
 describe('plugins', () => {

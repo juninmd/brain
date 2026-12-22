@@ -77,8 +77,8 @@ servers:
     mode: read_only
     enabled: ${ENABLE_CLUSTER_MCP:-true}
 
-  # Os MCPs dos SEUS projetos (ex.: o /mcp de um app seu no cluster) não ficam aqui: são
-  # cadastrados no banco, pela tela Integrações ou com `megabrain mcp import` (ver
+  # Os MCPs dos SEUS projetos (ex.: o /mcp de um app seu no cluster) não ficam aqui: o
+  # repositório de cada um é um agent plugin, instalado pela tela Plugins (ver
   # docs/mcp-auth.md). Este arquivo só traz integrações oficiais e genéricas.
 
   # ------------------------------------------------------------------ nuvens públicas

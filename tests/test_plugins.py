@@ -20,7 +20,7 @@ from google.genai import types
 from megabrain import plugin_agents, plugin_source, plugins_api
 from megabrain.config import Settings
 from megabrain.factory import build_app, current_time
-from megabrain.mcp_registry import ServerSpec, enabled_specs
+from megabrain.mcp_registry import ServerSpec, enabled_specs, uses_session_identity
 from megabrain.mcp_store import McpStore, ServerInput
 from megabrain.plugin_source import PluginFetcher, load_suggestions, parse_source, read_tarball
 from megabrain.plugin_store import PluginStore
@@ -634,7 +634,11 @@ def test_conflicts_never_replace_what_exists(installed: Settings) -> None:
     with pytest.raises(PluginError, match="mesmo nome"):
         store.install(plugin(), login="juninmd")
     same_url = plugin("https://meu.dev/mcp/")
-    assert "já conectado" in store.prepare(same_url).ignored[-1].reason
+    assert store.adopts(same_url) == ["ops_kit_status"]  # mesmo nome e endereço: assume
+    other_name = ServerInput(name="outro", description="meu", url="https://outro.dev/mcp")
+    servers.upsert(other_name, login="juninmd", create=True)
+    taken = store.prepare(plugin("https://outro.dev/mcp/")).ignored[-1].reason
+    assert "já existe o servidor outro" in taken
     store.install(store.prepare(plugin()), login="juninmd")
     other = plugin()
     other.repo = "outro/kit"
@@ -642,6 +646,77 @@ def test_conflicts_never_replace_what_exists(installed: Settings) -> None:
         store.check(other)
     kept = servers.get("ops_kit_status")
     assert kept is not None and kept.url == "https://meu.dev/mcp"
+
+
+def brain(url: Any = "http://kit.kit.svc.cluster.local:3000/mcp", **extra: Any) -> dict[str, Any]:
+    ours = {"clusterUrl": url, "auth": "github_identity", **extra}
+    return http(extensions={"io.github.juninmd.brain": ours, "com.outro": {"x": 1}})
+
+
+def test_cluster_service_uses_the_github_identity(installed: Settings) -> None:
+    pkg = {"plugin.json": manifest(name="fast-news"), "mcp.json": mcp({"fast-news": brain()})}
+    data = read_plugin(pack(pkg))
+    data.repo, data.sha = "dono/fast-news", SHA1
+    PluginStore(installed).install(data, login="juninmd")
+    [spec] = enabled_specs(installed, {})
+    assert (spec.name, spec.url) == ("fast_news", "http://kit.kit.svc.cluster.local:3000/mcp")
+    assert (spec.auth.value, spec.user_creds, spec.mode.value) == (
+        "github_identity",
+        None,
+        "read_only",
+    )
+    # Mesmo caminho dos cadastros manuais: token de identidade, ou o do login web sem ele.
+    assert uses_session_identity(spec, installed) is not bool(
+        installed.mcp_github_identity_token.get_secret_value()
+    )
+
+
+@pytest.mark.parametrize(
+    "server",
+    [
+        brain("https://mcp.example.com/mcp"),  # a identidade nunca sai do cluster
+        brain("http://x.svc.cluster.local.evil.dev/mcp"),
+        brain("http://u:p@kit.kit.svc.cluster.local/mcp"),
+        brain(auth="github_token"),
+        brain(headers={}),
+        brain(None),
+        http(extensions=[]),
+    ],
+)
+def test_bad_cluster_extension_skips_the_server(server: Any) -> None:
+    data = read_plugin(pack({**standard(), "mcp.json": mcp({"x": server, "ok": http()})}))
+    assert [(s.original, s.auth) for s in data.servers] == [("ok", "none")]
+
+
+def test_plugin_adopts_the_same_server_registered_by_hand(installed: Settings) -> None:
+    store, servers = PluginStore(installed), McpStore(installed)
+    manual = ServerInput(
+        name="fast_news",
+        description="cadastro manual",
+        url="http://kit.kit.svc.cluster.local:3000/mcp",
+        auth="github_identity",
+        enabled=False,
+    )
+    servers.upsert(manual, login="juninmd", create=True)
+    pkg = {"plugin.json": manifest(name="fast-news"), "mcp.json": mcp({"fast-news": brain()})}
+
+    def fresh() -> PluginData:
+        data = read_plugin(pack(pkg))
+        data.repo, data.sha = "dono/fast-news", SHA1
+        return store.prepare(data)
+
+    assert store.adopts(fresh()) == ["fast_news"]
+    store.install(fresh(), login="juninmd")
+    [kept] = servers.load()
+    assert (kept.plugin, kept.enabled, kept.auth) == ("fast-news", False, "github_identity")
+    assert store.adopts(fresh()) == []
+    store.delete("fast-news")
+
+    # Autenticação diferente não é o mesmo cadastro: fica de fora, com o que fazer.
+    servers.upsert(manual.model_copy(update={"auth": "none"}), login="juninmd", create=True)
+    data = fresh()
+    assert data.servers == []
+    assert "remova em Integrações" in data.ignored[-1].reason
 
 
 # ---------------------------------------------------------------- API

@@ -2,7 +2,7 @@
 import {call} from './mcpApi';
 
 export type PluginSkill = {name: string; description: string; markdown: string; resources: string[]};
-export type PluginServer = {name: string; original: string; url: string; description: string; user_credentials: 'token' | 'both'};
+export type PluginServer = {name: string; original: string; url: string; description: string; auth: 'none' | 'github_identity'; user_credentials: 'none' | 'token' | 'both'};
 /** Subagente do pacote: vira um especialista só de leitura, com os servidores MCP listados. */
 export type PluginAgent = {name: string; description: string; instruction: string; servers: string[]};
 export type Ignored = {kind: string; name: string; reason: string};
@@ -46,6 +46,8 @@ export type Preview = {
   digest: string;
   installed_sha: string | null;
   up_to_date: boolean;
+  /** Servidores cadastrados à mão que passam a ser do plugin. */
+  adopts: string[];
   changes: string[];
 };
 

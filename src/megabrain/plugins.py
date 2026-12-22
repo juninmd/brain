@@ -23,6 +23,8 @@ Segurança (um plugin é texto e configuração de terceiros):
   próprios são descartados; `tools` só serve para restringir, nunca para dar ferramentas.
 - Servidores MCP passam pelas mesmas regras de `mcp_store` (https, sem IP privado) e entram em
   somente leitura. Cabeçalhos do pacote nunca são enviados.
+- A identidade GitHub de quem fala só vai para serviços dentro do cluster. Um pacote pede isso
+  na extensão `io.github.juninmd.brain` do servidor (ver docs/mcp-auth.md), e a revisão mostra.
 - O que tem cara de token conhecido é removido antes de ir para o banco.
 """
 
@@ -34,6 +36,7 @@ import posixpath
 import re
 import tomllib
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 import yaml
 from google.adk.skills import Skill, load_skill_from_markdown
@@ -47,6 +50,8 @@ from megabrain.skills import MAX_RESOURCE_BYTES, MAX_SKILL_CHARS
 
 SCHEMA_VERSIONS = ("1.0.0", "1.1.0")
 _SCHEMA = "https://agent-plugins.org/schemas/{version}/{kind}.schema.json"
+# Extensão do padrão lida só por este app, em cada servidor do mcp.json.
+BRAIN_NAMESPACE = "io.github.juninmd.brain"
 _STANDARD_NAME = re.compile(r"[a-z0-9](?:[a-z0-9.-]{0,62}[a-z0-9])?")
 _FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n(.*))?\Z", re.S)
 _PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
@@ -126,7 +131,8 @@ class PluginServer(BaseModel):
     original: str
     url: str
     description: str
-    user_credentials: Literal["token", "both"] = "both"
+    auth: Literal["none", "github_identity"] = "none"
+    user_credentials: Literal["none", "token", "both"] = "both"
     secret_header: str = "Authorization"  # noqa: S105 - nome do cabeçalho
     user_scheme: str = "Bearer"
 
@@ -631,6 +637,30 @@ def _credential(headers: Any) -> tuple[str, str] | None:
     return header, scheme.group(1) if scheme else ""
 
 
+def _cluster_url(raw: dict[str, Any]) -> str:
+    """Endereço interno do serviço, pedido na extensão do servidor. "" = sem extensão.
+
+    O padrão exige https fora de loopback, então a `url` fica pública (vale para qualquer
+    cliente) e o endereço do cluster vai na extensão. Com ele, a autenticação é a identidade
+    GitHub: por isso só `*.svc.cluster.local`, nunca um host da internet.
+    """
+    extensions = raw.get("extensions", {})
+    if not isinstance(extensions, dict):
+        raise PluginError("extensions precisa ser um objeto")
+    ours = extensions.get(BRAIN_NAMESPACE)
+    if ours is None:
+        return ""
+    if not isinstance(ours, dict) or set(ours) != {"clusterUrl", "auth"}:
+        raise PluginError(f"{BRAIN_NAMESPACE} aceita só clusterUrl e auth")
+    url = ours["clusterUrl"]
+    host = urlsplit(url).hostname if isinstance(url, str) else None
+    if not host or not host.endswith(".svc.cluster.local"):
+        raise PluginError("clusterUrl precisa ser um serviço do cluster (*.svc.cluster.local)")
+    if ours["auth"] != "github_identity":
+        raise PluginError("auth da extensão só aceita github_identity")
+    return str(url)
+
+
 def _read_server(data: PluginData, key: str, raw: Any, *, standard: bool) -> PluginServer:
     if not isinstance(raw, dict):
         raise PluginError("configuração inválida")
@@ -652,20 +682,23 @@ def _read_server(data: PluginData, key: str, raw: Any, *, standard: bool) -> Plu
     if _PLACEHOLDER.search(url):
         raise PluginError("a URL tem variáveis para preencher")
     credential = _credential(raw.get("headers"))
+    internal = _cluster_url(raw) if standard else ""
     base, own = snake(data.name), snake(key)
     about = f"{key} (plugin {data.title})" + (f": {data.description}" if data.description else "")
     try:
         checked = ServerInput(
             name=own if own.startswith(base) else snake(f"{base}_{own}"),
             description=_clip(about, 300),
-            url=url,
+            url=internal or url,
         )
     except ValidationError as e:
         raise PluginError(str(e.errors()[0]["msg"]).removeprefix("Value error, ")) from e
     server = PluginServer(
         name=checked.name, original=key, url=checked.url, description=checked.description
     )
-    if credential:
+    if internal:
+        server.auth, server.user_credentials = "github_identity", "none"
+    elif credential:
         server.user_credentials = "token"
         server.secret_header, server.user_scheme = credential
     return server
