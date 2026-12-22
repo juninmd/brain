@@ -30,7 +30,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 
 | | |
 |---|---|
-| ![Início](docs/img/ui-inicio.png) **Início**: saudação, composer em pílula e atalhos; menu lateral recolhível. | ![PRs](docs/img/ui-prs.png) **PRs esperando por você**: o agente responde com uma superfície A2UI interativa. |
+| ![Início](docs/img/ui-inicio.png) **Início**: saudação, campo de pergunta e quatro atalhos; menu lateral recolhível, tema escuro ou claro. | ![PRs](docs/img/ui-prs.png) **PRs esperando por você**: o agente responde com uma superfície A2UI interativa. |
 | ![Aprovação](docs/img/ui-aprovacao.png) **Aprovação humana**: ação de escrita pausa até você aprovar ou negar. | ![Memória](docs/img/ui-memoria.png) **Memória**: fatos e conversas lembradas, busca por significado. |
 | ![Conhecimento](docs/img/ui-conhecimento.png) **Conhecimento**: docs dos repositórios indexadas no pgvector. | ![Resposta com fonte](docs/img/ui-conhecimento-chat.png) **RAG na conversa**: a resposta cita o arquivo e a seção de origem. |
 | ![Skills](docs/img/ui-skills.png) **Skills**: receitas em SKILL.md que o agente carrega sob demanda. | ![Editor de skill](docs/img/ui-skills-editor.png) **Nova skill**: escreva o SKILL.md e o agente usa na próxima mensagem. |

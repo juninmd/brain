@@ -78,7 +78,7 @@ export function RoutinesPage({onOpenConversation, onChanged}: {onOpenConversatio
         <div>
           <h1>Rotinas</h1>
           <p className="muted">
-            Perguntas que o megabrain faz sozinho, em horário fixo ou de tempos em tempos, e entrega {telegram ? 'no Telegram' : 'aqui em Conversas'}.
+            Perguntas que o Brain faz sozinho, em horário fixo ou de tempos em tempos, e entrega {telegram ? 'no Telegram' : 'aqui em Conversas'}.
             Rodam em somente leitura: uma ação de escrita espera a sua aprovação.
           </p>
         </div>
