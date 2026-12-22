@@ -1,4 +1,4 @@
-# Integrações oficiais e genéricas que vêm com o megabrain (cada uma liga quando a
+# Integrações oficiais e genéricas que vêm com o Brain (cada uma liga quando a
 # credencial existe). Os MCPs próprios de cada instalação ficam no banco de configuração.
 #
 # Campos:
@@ -66,7 +66,7 @@ servers:
   - name: cluster
     kind: cluster
     description: >-
-      Cluster Kubernetes onde o megabrain roda (somente leitura): pods, deployments,
+      Cluster Kubernetes onde o Brain roda (somente leitura): pods, deployments,
       eventos, logs, namespaces, nós e consumo. Secrets são negados.
     transport: stdio
     command: kubernetes-mcp-server

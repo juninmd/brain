@@ -361,7 +361,7 @@ class OAuthClient:
             resp = await client.post(
                 server.registration_endpoint,
                 json={
-                    "client_name": "megabrain",
+                    "client_name": "Brain",
                     "redirect_uris": [redirect_uri],
                     "grant_types": ["authorization_code", "refresh_token"],
                     "response_types": ["code"],

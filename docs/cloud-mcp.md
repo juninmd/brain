@@ -1,6 +1,6 @@
 # Nuvens públicas via MCP (AWS, Azure, Google Cloud)
 
-O megabrain usa os servidores MCP **oficiais** de cada provedor. Todos já estão em
+O Brain usa os servidores MCP **oficiais** de cada provedor. Todos já estão em
 [`config/mcp_servers.yaml`](../config/mcp_servers.yaml) (`kind: cloud`) e ligam
 sozinhos quando a credencial existe. Sem credencial, ficam desligados.
 
@@ -8,9 +8,9 @@ sozinhos quando a credencial existe. Sem credencial, ficam desligados.
 
 | Camada | AWS | Azure | Google Cloud |
 |---|---|---|---|
-| Servidor MCP | `awslabs.aws-api-mcp-server` com `READ_OPERATIONS_ONLY=true`: recusa qualquer operação fora da lista oficial de leitura e marca `call_aws` com `readOnlyHint=true` | Azure MCP Server com `--read-only`: só registra tools de leitura (todas com `readOnlyHint=true`) | Servidores MCP gerenciados do Google; só tools com `readOnlyHint=true` passam pelo filtro do megabrain |
+| Servidor MCP | `awslabs.aws-api-mcp-server` com `READ_OPERATIONS_ONLY=true`: recusa qualquer operação fora da lista oficial de leitura e marca `call_aws` com `readOnlyHint=true` | Azure MCP Server com `--read-only`: só registra tools de leitura (todas com `readOnlyHint=true`) | Servidores MCP gerenciados do Google; só tools com `readOnlyHint=true` passam pelo filtro do Brain |
 | Identidade na nuvem | Usuário IAM só com `ReadOnlyAccess` (ou `ViewOnlyAccess`) | Service principal com papel `Reader` | Service account com `roles/viewer`, `roles/logging.viewer`, `roles/monitoring.viewer` e `roles/mcp.toolUser` |
-| megabrain | `mode: read_only` (fail-closed: tool sem anotação some) | idem | idem |
+| Brain | `mode: read_only` (fail-closed: tool sem anotação some) | idem | idem |
 
 Escrita nunca está ligada. Para ligar no futuro: trocar o modo do servidor no YAML
 para `confirm_writes` (cada escrita vira um card de aprovação do admin) **e** dar
@@ -33,7 +33,7 @@ Outros cuidados:
 ## Como ligar cada um
 
 Grave as chaves no `sops-master-secret` (app-charts) com o prefixo `megabrain_` e
-rode o sync. O ExternalSecret do megabrain já as mapeia como opcionais.
+rode o sync. O ExternalSecret do Brain já as mapeia como opcionais.
 
 ### AWS
 ```bash
@@ -48,7 +48,7 @@ Chaves: `megabrain_aws_access_key_id`, `megabrain_aws_secret_access_key`,
 > A AWS recomenda migrar, no futuro, para o AWS MCP Server gerenciado
 > (`https://aws-mcp.us-east-1.api.aws/mcp` via `mcp-proxy-for-aws`). Hoje ele expõe
 > `run_script` (Python arbitrário) sem anotação de leitura, então não cabe no modelo
-> somente leitura do megabrain sem aprovação a cada chamada. Reavaliar quando houver.
+> somente leitura do Brain sem aprovação a cada chamada. Reavaliar quando houver.
 
 ### Azure
 ```bash

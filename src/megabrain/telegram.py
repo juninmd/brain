@@ -236,7 +236,7 @@ class TelegramBridge:
         used = f"{g.budget.used}/{g.budget.cap}" if g else "?"
         killed = "LIGADO ⛔" if g and g.killed() else "desligado"
         return (
-            f"🧠 megabrain\nIntegrações: {', '.join(names) or 'nenhuma'}\n"
+            f"🧠 Brain\nIntegrações: {', '.join(names) or 'nenhuma'}\n"
             f"Chamadas LLM hoje: {used}\nKill switch: {killed}"
         )
 

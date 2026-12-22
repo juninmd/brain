@@ -54,13 +54,13 @@ VENDOR_MANIFESTS = {
 }
 # Componentes que existem nos formatos, mas que o megabrain não usa.
 _UNSUPPORTED = {
-    "hooks": "hooks executam comandos; o megabrain não roda código de plugins",
-    "commands": "comandos de barra não existem no megabrain; só skills",
+    "hooks": "hooks executam comandos; o Brain não roda código de plugins",
+    "commands": "comandos de barra não existem no Brain; só skills",
     "agents": "subagentes de plugin não são suportados",
     "lspServers": "servidores de linguagem não se aplicam aqui",
     "outputStyles": "estilos de saída não se aplicam aqui",
     "workflows": "workflows executam código",
-    "bin": "executáveis não rodam no megabrain",
+    "bin": "executáveis não rodam no Brain",
 }
 _UNSUPPORTED_PATHS = {
     "hooks": ("hooks/", "hooks.json"),
@@ -424,7 +424,7 @@ def _credential(headers: Any) -> tuple[str, str] | None:
         if str(k).lower() == "authorization" or _PLACEHOLDER.search(str(v))
     ]
     if len(secret) != len(headers) or len(secret) > 1:
-        raise PluginError("exige cabeçalhos fixos que o megabrain não envia")
+        raise PluginError("exige cabeçalhos fixos que o Brain não envia")
     header, value = secret[0]
     if not HEADER_RE.fullmatch(header):
         raise PluginError("nome de cabeçalho inválido")
@@ -439,7 +439,7 @@ def _read_server(data: PluginData, key: str, raw: Any, *, standard: bool) -> Plu
     if kind == "stdio" or "command" in raw:
         raise PluginError("servidor local (stdio) executaria um comando; só servidores remotos")
     if kind == "sse":
-        raise PluginError("só SSE (legado); o megabrain usa Streamable HTTP")
+        raise PluginError("só SSE (legado); o Brain usa Streamable HTTP")
     if standard:
         if kind != "streamable-http":
             raise PluginError("type não suportado")
