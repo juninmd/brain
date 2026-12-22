@@ -90,6 +90,17 @@ def redact(text: str) -> str:
     return out
 
 
+def redact_tokens(text: str) -> str:
+    """Como `redact`, mas só com formatos de token conhecidos (texto técnico de terceiros).
+
+    A regra genérica (`token: xyz`) estragaria a documentação que vem em plugins.
+    """
+    for pattern in _SECRET_PATTERNS:
+        if pattern.groups < 3:
+            text = pattern.sub(REDACTED, text)
+    return text
+
+
 def _fold(text: str) -> str:
     norm = unicodedata.normalize("NFKD", text.lower())
     return "".join(c for c in norm if not unicodedata.combining(c))

@@ -1,0 +1,10 @@
+# Marketplaces de agent plugins sugeridos na tela Plugins (só admin).
+# Cada um é um repositório do GitHub com marketplace.json. O admin também pode digitar outro.
+# Estar aqui não instala nada: todo plugin passa pela revisão antes de entrar.
+marketplaces:
+  - repo: anthropics/claude-plugins-official
+    title: Claude Code (oficial)
+    description: Diretório mantido pela Anthropic, com plugins próprios e de parceiros.
+  - repo: awslabs/agent-plugins
+    title: AWS
+    description: Skills e servidores MCP da AWS para arquitetura, serverless e deploy.

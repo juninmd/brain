@@ -1,7 +1,7 @@
 // API de skills (só admin). Mutação exige X-Megabrain-Request (CSRF).
 import {ApiError} from './mcpApi';
 
-export type SkillSource = 'gitops' | 'custom';
+export type SkillSource = 'gitops' | 'custom' | 'plugin';
 export type SkillInfo = {
   name: string;
   description: string;
@@ -11,6 +11,7 @@ export type SkillInfo = {
   resources: string[];
   error: string | null;
   updated_by: string | null;
+  plugin: string | null;
 };
 
 const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};

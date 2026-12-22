@@ -1,0 +1,84 @@
+// API de agent plugins (só admin). Instalar é sempre: revisar (preview) e depois confirmar.
+import {call} from './mcpApi';
+
+export type PluginSkill = {name: string; description: string; markdown: string; resources: string[]};
+export type PluginServer = {name: string; original: string; url: string; description: string; user_credentials: 'token' | 'both'};
+export type Ignored = {kind: string; name: string; reason: string};
+
+export type PluginInfo = {
+  name: string;
+  title: string;
+  version: string;
+  description: string;
+  author: string;
+  license: string;
+  homepage: string;
+  format: string;
+  repo: string;
+  path: string;
+  sha: string;
+  skills: PluginSkill[];
+  servers: PluginServer[];
+  ignored: Ignored[];
+};
+export type InstalledPlugin = PluginInfo & {
+  source: {repo: string; path: string; ref: string; marketplace: string; entry: string};
+  enabled: boolean; updated_by: string; updated_at: string};
+export type SuggestedMarketplace = {repo: string; title: string; description: string};
+export type MarketEntry = {
+  name: string;
+  title: string;
+  description: string;
+  category: string;
+  version: string;
+  author: string;
+  homepage: string;
+  repo: string;
+  installable: boolean;
+  reason: string;
+};
+export type PluginOrigin = {source: string} | {marketplace: string; entry: string};
+export type Preview = {
+  plugin: PluginInfo;
+  digest: string;
+  installed_sha: string | null;
+  up_to_date: boolean;
+  changes: string[];
+};
+
+const at = (name: string) => `/api/plugins/${encodeURIComponent(name)}`;
+
+export const listPlugins = () => call<{plugins: InstalledPlugin[]; marketplaces: SuggestedMarketplace[]}>('GET', '/api/plugins');
+export const browse = (repo: string) =>
+  call<{repo: string; entries: MarketEntry[]}>('GET', `/api/plugins/marketplace?repo=${encodeURIComponent(repo)}`);
+export const previewPlugin = (origin: PluginOrigin) => call<Preview>('POST', '/api/plugins/preview', origin);
+export const previewUpdate = (name: string) => call<Preview>('POST', `${at(name)}/preview`);
+export const installPlugin = (origin: PluginOrigin, p: Preview, servers: string[]) =>
+  call<InstalledPlugin>('POST', '/api/plugins', {...origin, sha: p.plugin.sha, digest: p.digest, servers});
+export const setPluginEnabled = (name: string, enabled: boolean) => call<InstalledPlugin>('POST', `${at(name)}/enabled`, {enabled});
+export const deletePlugin = (name: string) => call<{deleted: string}>('DELETE', at(name));
+
+const KIND: Record<string, string> = {
+  hooks: 'Hooks',
+  commands: 'Comandos',
+  agents: 'Subagentes',
+  lspServers: 'Servidores de linguagem',
+  outputStyles: 'Estilos de saída',
+  workflows: 'Workflows',
+  bin: 'Executáveis',
+  script: 'Scripts',
+  anexo: 'Anexos',
+  mcp: 'Servidor MCP',
+  skill: 'Skill',
+};
+export const kindLabel = (kind: string): string => KIND[kind] ?? kind;
+
+/** "2 skills · 1 servidor MCP" */
+export function contents(p: Pick<PluginInfo, 'skills' | 'servers'>): string {
+  const plural = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
+  return [...plural(p.skills.length, 'skill', 'skills'), ...plural(p.servers.length, 'servidor MCP', 'servidores MCP')].join(' · ');
+}
+
+/** Link para a pasta do plugin no commit exato que foi revisado. */
+export const commitUrl = (p: Pick<PluginInfo, 'repo' | 'path' | 'sha'>): string =>
+  `https://github.com/${p.repo}/tree/${p.sha}${p.path ? `/${p.path.split('/').map(encodeURIComponent).join('/')}` : ''}`;
