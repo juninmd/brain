@@ -4,6 +4,7 @@ import type {Overview} from './adk';
 import {getPlatform, parseRepos, savePlatform, type PlatformValues, type PlatformView} from './platformApi';
 import {UsageSection} from './Usage';
 import {UsersUsage} from './UsersUsage';
+import {LimitsSection} from './Limits';
 
 /** Configurações gerais: uso, ajustes da plataforma (banco) e usuários. Integrações têm a tela própria. */
 export function ConfigPage({
@@ -69,6 +70,8 @@ export function ConfigPage({
 
 
       {isAdmin && <UsersUsage />}
+
+      {isAdmin && <LimitsSection onSaved={onSaved} />}
 
       {isAdmin && <PlatformForm onSaved={onSaved} />}
     </div>

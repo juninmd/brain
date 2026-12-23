@@ -22,6 +22,7 @@ from megabrain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agent
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
 from megabrain.knowledge import KnowledgeStore
 from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
+from megabrain.limits import make_limits_plugin
 from megabrain.mcp_registry import (
     Kind,
     Mode,
@@ -350,7 +351,12 @@ def build_app(
         tools=tools,
         sub_agents=[*specialists, *from_plugins, *custom],
     )
-    plugins: list[Any] = [guardrails or make_guardrails(settings)]
+    guard = guardrails or make_guardrails(settings)
+    plugins: list[Any] = [guard]
+    # Tetos por pessoa e por agente (tela Configurações), depois do orçamento fixo.
+    limits = make_limits_plugin(settings, guard.audit, directory)
+    if limits is not None:
+        plugins.append(limits)
     if memory is not None:
         plugins.append(memory)
     plugins.append(A2uiRetryGuard())

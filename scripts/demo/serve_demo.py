@@ -42,7 +42,8 @@ class AnyVerifier(GitHubTokenVerifier):
         super().__init__(["juninmd"])
 
     async def login_for(self, token: str) -> str | None:
-        return "juninmd"
+        # "Bearer maria" mostra a tela como usuária comum (aviso de limite); o resto é o admin.
+        return "maria" if token == "maria" else "juninmd"
 
 
 def _call(name: str, text: str | None = None, /, **args: Any) -> LlmResponse:
@@ -454,6 +455,18 @@ async def seed_extras(runtime: AppRuntime) -> None:
                         tokens_out=tout,
                     )
                 )
+    from megabrain.limits import LimitsConfig, LimitsStore, UserLimit
+
+    LimitsStore(settings).save(
+        LimitsConfig(
+            user_daily_tokens=300_000,
+            user_monthly_tokens=4_000_000,
+            agent_daily_tokens=600_000,
+            per_user={"maria": UserLimit(daily_tokens=170_000)},
+            per_agent={"custom_revisor_de_prs": 200_000},
+        ),
+        login="juninmd",
+    )
     total = base + 1.84
 
     def key_info(request: httpx.Request) -> httpx.Response:
