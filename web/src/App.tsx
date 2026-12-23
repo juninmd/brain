@@ -23,6 +23,7 @@ import {
   MessageSquare,
   Blocks,
   History,
+  Route,
   Menu,
   Moon,
   PanelLeft,
@@ -65,6 +66,7 @@ import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, traceMs
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, type Theme} from './theme';
+import {TracePanel} from './Trace';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
 const IntegrationsPage = lazy(() => import('./Integrations').then(m => ({default: m.IntegrationsPage})));
@@ -184,6 +186,7 @@ export default function App() {
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem(RAIL_KEY) !== 'closed');
   const [theme, setTheme] = useState<Theme>(savedTheme);
   const [activityOpen, setActivityOpen] = useState(false);
+  const [traceOpen, setTraceOpen] = useState(false);
   // Celular: o menu lateral vira gaveta (fechada por padrão, fecha ao navegar).
   const [navOpen, setNavOpen] = useState(false);
   const [overviewTick, setOverviewTick] = useState(0);
@@ -535,7 +538,18 @@ export default function App() {
               )}
             </div>
           )}
-          <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => setActivityOpen(o => !o)} aria-label="Atividade auditada" title="Atividade auditada">
+          {shown === 'chat' && session && (
+            <button
+              className={`top-btn ${traceOpen ? 'on' : ''}`}
+              onClick={() => (setActivityOpen(false), setTraceOpen(o => !o))}
+              aria-label="Rastro desta conversa"
+              aria-expanded={traceOpen}
+              title="Rastro desta conversa"
+            >
+              <Route size={18} />
+            </button>
+          )}
+          <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => (setTraceOpen(false), setActivityOpen(o => !o))} aria-label="Atividade auditada" title="Atividade auditada">
             <History size={18} />
           </button>
         </header>
@@ -624,6 +638,9 @@ export default function App() {
         </Suspense>
       </main>
       {activityOpen && <Activity overview={overview} onClose={() => setActivityOpen(false)} />}
+      {traceOpen && shown === 'chat' && session && (
+        <TracePanel sessionId={session} tick={busy ? -1 : (overview?.budget.used ?? 0)} onClose={() => setTraceOpen(false)} />
+      )}
     </div>
   );
 }

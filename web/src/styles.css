@@ -928,3 +928,26 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 }
 .pick-list button { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12.5px; }
 .agent-instruction { min-height: 180px; resize: vertical; font-size: 13.5px; line-height: 1.55; }
+
+/* Rastro da conversa */
+.trace { width: 400px; overflow-y: auto; }
+.trace .activity-head > span { display: flex; gap: 2px; }
+.trace-totals { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin: 4px 0 12px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--line); }
+.trace-totals > div { display: grid; gap: 2px; padding: 10px 12px; background: var(--surface); }
+.trace-totals strong { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 600; }
+.trace-totals span { color: var(--muted); font-size: 12px; }
+.trace-steps { list-style: none; margin: 6px 0 14px; padding: 0; display: grid; gap: 0; }
+.tstep { display: grid; grid-template-columns: 18px 1fr; align-items: start; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.tstep-icon { display: flex; width: 18px; height: 18px; align-items: center; justify-content: center; margin-top: 1px; color: var(--muted); }
+.tstep > div { display: grid; gap: 3px; min-width: 0; }
+.tstep-top { color: var(--text-2); }
+.tstep p { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.tstep--user .tstep-icon, .tstep--answer .tstep-icon { color: var(--accent); }
+.tstep--tool.is-ok .tstep-icon { color: var(--green); }
+.tstep--tool.is-error .tstep-icon { color: var(--red); }
+.tstep code { font-size: 12px; }
+.tstep pre { margin: 0; padding: 6px 8px; border-radius: 8px; background: rgb(var(--ink-rgb) / 0.04); font-family: var(--mono); font-size: 11.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-2); }
+.tstep-result.is-error { color: var(--red); }
+.tstep pre { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 0 8px; border: 6px solid transparent; border-left: 0; border-right: 0; }
+.tstep--answer p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+@media (max-width: 760px) { .trace { width: 100%; } }
