@@ -53,9 +53,9 @@ export const addMemory = (text: string) => call<Memory>('POST', '/api/memory', {
 export const deleteMemory = (id: string) => call<{deleted: string}>('DELETE', `/api/memory/${encodeURIComponent(id)}`);
 
 /** Episódios chegam como "<Nome> perguntou: ...\nBrain respondeu: ...".
- * Os gravados antes do rebrand dizem "brain respondeu". */
+ * Os gravados antes do rebrand dizem "megabrain respondeu". */
 export function splitEpisode(text: string): {question: string; answer: string} | null {
-  const m = /^[^\n]{1,60}? perguntou: ([\s\S]*?)\n(?:Brain|brain) respondeu: ([\s\S]*)$/.exec(text);
+  const m = /^[^\n]{1,60}? perguntou: ([\s\S]*?)\n(?:Brain|megabrain) respondeu: ([\s\S]*)$/.exec(text);
   return m ? {question: m[1], answer: m[2]} : null;
 }
 
