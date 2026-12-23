@@ -53,6 +53,8 @@ _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"DELETE"}), re.compile(r"^/api/credentials/[a-z][a-z0-9_]{1,40}$")),
     # Catálogo curado, para conectar a própria conta (a rota recusa o registro oficial).
     (frozenset({"GET"}), re.compile(r"^/api/mcp/marketplace$")),
+    # Rastro da conversa: a rota só abre sessões do próprio login (admin pode ver outras).
+    (frozenset({"GET"}), re.compile(r"^/api/trace/[A-Za-z0-9_-]{1,128}$")),
     (frozenset({"GET"}), re.compile(r"^/list-apps$")),
     (frozenset({"GET"}), re.compile(r"^/apps/[^/]+/app-info$")),
     (frozenset({"GET", "POST", "PATCH", "DELETE"}), re.compile(r"^/apps/[^/]+/users/[^/]+/")),

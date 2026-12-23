@@ -42,6 +42,7 @@ from megabrain.runtime import AppRuntime
 from megabrain.settings_api import make_settings_router, require_same_origin
 from megabrain.skills import library_from_settings
 from megabrain.skills_api import make_skills_router
+from megabrain.trace import make_trace_router
 from megabrain.usage import SpendTracker, UsageStore, make_usage_router
 from megabrain.users import User, UserDirectory
 
@@ -288,6 +289,7 @@ def create_server(
     api.include_router(make_approvals_router(sessions, runtime.app.name))
     api.include_router(
         make_evals_router(lambda: runtime.settings, lambda: runtime.app, guard.audit, directory)
+        make_trace_router(sessions, runtime.app.name, usage_store, directory, guard.audit)
     )
     api.include_router(
         make_routines_router(

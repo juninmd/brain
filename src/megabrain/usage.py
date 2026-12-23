@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from megabrain.config import Settings
@@ -140,6 +140,19 @@ class UsageStore:
                     tokens_out=usage_users.c.tokens_out + max(0, tokens_out),
                 )
             )
+
+    def spend_per_token(self, day: str) -> float | None:
+        """Gasto real do dia no LiteLLM dividido pelos tokens do dia (None sem gasto lido)."""
+        with self._engine().connect() as conn:
+            row = conn.execute(select(usage_days).where(usage_days.c.day == day)).mappings().first()
+            tokens = conn.execute(
+                select(func.sum(usage_users.c.tokens_in + usage_users.c.tokens_out)).where(
+                    usage_users.c.day == day
+                )
+            ).scalar()
+        if not row or row["spend_start"] is None or row["spend_last"] is None or not tokens:
+            return None
+        return max(0.0, row["spend_last"] - row["spend_start"]) / float(tokens)
 
     def ranking(self, month: str) -> dict[str, Any]:
         """Uso do mês (AAAA-MM) por login e por modelo, com o gasto estimado.
