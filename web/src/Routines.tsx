@@ -14,17 +14,18 @@ import {
   type RoutineInput,
   type RoutinesView,
 } from './routinesApi';
+import {locale, tr} from './i18n';
 
 const STATUS: Record<string, [string, string]> = {
-  ok: ['entregue', 'ok'],
-  silent: ['nada novo', 'neutral'],
-  approval: ['esperando aprovação', 'warn'],
-  error: ['falhou', 'bad'],
-  skipped: ['pulada', 'neutral'],
+  ok: [tr('entregue'), 'ok'],
+  silent: [tr('nada novo'), 'neutral'],
+  approval: [tr('esperando aprovação'), 'warn'],
+  error: [tr('falhou'), 'bad'],
+  skipped: [tr('pulada'), 'neutral'],
 };
 
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
+  iso ? new Date(iso).toLocaleString(locale(), {weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}) : '—';
 
 const blank = (): RoutineInput => ({...PRESETS[0], name: '', prompt: ''});
 
@@ -66,7 +67,7 @@ export function RoutinesPage({onOpenConversation, onChanged}: {onOpenConversatio
 
   const run = (r: RoutineInfo) =>
     void act(r.id, () => runRoutine(r.id), out => {
-      const [label] = STATUS[out.last_status ?? ''] ?? ['rodou'];
+      const [label] = STATUS[out.last_status ?? ''] ?? [tr('rodou')];
       return `${r.name}: ${label}.`;
     });
 
@@ -76,22 +77,21 @@ export function RoutinesPage({onOpenConversation, onChanged}: {onOpenConversatio
     <div className="settings">
       <header className="settings-head">
         <div>
-          <h1>Rotinas</h1>
+          <h1>{tr('Rotinas')}</h1>
           <p className="muted">
-            Perguntas que o Brain faz sozinho, em horário fixo ou de tempos em tempos, e entrega {telegram ? 'no Telegram' : 'aqui em Conversas'}.
-            Rodam em somente leitura: uma ação de escrita espera a sua aprovação.
+            {tr(telegram ? 'Perguntas que o Brain faz sozinho, em horário fixo ou de tempos em tempos, e entrega no Telegram. Rodam em somente leitura: uma ação de escrita espera a sua aprovação.' : 'Perguntas que o Brain faz sozinho, em horário fixo ou de tempos em tempos, e entrega aqui em Conversas. Rodam em somente leitura: uma ação de escrita espera a sua aprovação.')}
           </p>
         </div>
         {!editing && (
           <button className="btn primary" onClick={() => setEditing({id: null, value: blank()})}>
-            <Plus size={15} /> Nova rotina
+            <Plus size={15} /> {tr('Nova rotina')}
           </button>
         )}
       </header>
 
       {error && <div className="error"><CircleAlert size={15} /> {error}</div>}
       {toast && <div className="notice" role="status"><Check size={15} /> {toast}</div>}
-      {view && !view.running && <div className="error"><CircleAlert size={15} /> O agendador está desligado nesta instalação (ROUTINES_ENABLED=false).</div>}
+      {view && !view.running && <div className="error"><CircleAlert size={15} /> {tr('O agendador está desligado nesta instalação (ROUTINES_ENABLED=false).')}</div>}
 
       {editing && (
         <RoutineForm
@@ -104,7 +104,7 @@ export function RoutinesPage({onOpenConversation, onChanged}: {onOpenConversatio
             if (editing.id) await updateRoutine(editing.id, v);
             else await createRoutine(v);
             setEditing(null);
-            setToast(editing.id ? 'Rotina atualizada.' : 'Rotina criada. Ela roda no próximo horário.');
+            setToast(editing.id ? tr('Rotina atualizada.') : tr('Rotina criada. Ela roda no próximo horário.'));
             load();
             onChanged?.();
           }}
@@ -112,11 +112,11 @@ export function RoutinesPage({onOpenConversation, onChanged}: {onOpenConversatio
       )}
 
       {!view ? (
-        !error && <p className="muted"><Loader2 size={15} className="spin" /> carregando…</p>
+        !error && <p className="muted"><Loader2 size={15} className="spin" /> {tr('carregando…')}</p>
       ) : view.routines.length === 0 && !editing ? (
         <section className="empty-state glass">
           <AlarmClock size={28} />
-          <p>Nenhuma rotina ainda. Comece por um destes:</p>
+          <p>{tr('Nenhuma rotina ainda. Comece por um destes:')}</p>
           <div className="suggestions">
             {PRESETS.map(p => (
               <button key={p.name} className="suggestion" onClick={() => setEditing({id: null, value: {...p, channel: telegram ? 'telegram' : 'web'}})}>
@@ -128,52 +128,52 @@ export function RoutinesPage({onOpenConversation, onChanged}: {onOpenConversatio
       ) : (
         <ul className="routine-list">
           {view.routines.map(r => {
-            const [label, tone] = STATUS[r.last_status ?? ''] ?? ['ainda não rodou', 'neutral'];
+            const [label, tone] = STATUS[r.last_status ?? ''] ?? [tr('ainda não rodou'), 'neutral'];
             return (
               <li key={r.id} className={`routine glass ${r.enabled ? '' : 'off'}`}>
                 <div className="routine-head">
                   <div className="routine-title">
                     <strong>{r.name}</strong>
                     <span className="muted small">
-                      {describeSchedule(r)} · {r.channel === 'telegram' ? 'Telegram' : 'só na web'}
-                      {r.only_on_change ? ' · só se mudar' : ''}
+                      {describeSchedule(r)} · {r.channel === 'telegram' ? 'Telegram' : tr('só na web')}
+                      {r.only_on_change ? tr(' · só se mudar') : ''}
                     </span>
                   </div>
                   <button
                     className="rswitch"
                     role="switch"
                     aria-checked={r.enabled}
-                    aria-label={`${r.enabled ? 'Desligar' : 'Ligar'} ${r.name}`}
+                    aria-label={`${r.enabled ? tr('Desligar') : tr('Ligar')} ${r.name}`}
                     disabled={busy === r.id}
-                    onClick={() => void act(r.id, () => setRoutineEnabled(r.id, !r.enabled), `${r.name} ${r.enabled ? 'desligada' : 'ligada'}.`)}
+                    onClick={() => void act(r.id, () => setRoutineEnabled(r.id, !r.enabled), tr(r.enabled ? '{name} desligada.' : '{name} ligada.', {name: r.name}))}
                   />
                 </div>
                 <p className="routine-prompt">{r.prompt}</p>
                 <div className="routine-meta small">
                   <span className={`pill ${tone}`}>{label}</span>
-                  <span className="muted">última: {when(r.last_run)}</span>
-                  <span className="muted">próxima: {when(r.next_run)}</span>
+                  <span className="muted">{tr('última: {last_run}', {last_run: when(r.last_run)})}</span>
+                  <span className="muted">{tr('próxima: {next_run}', {next_run: when(r.next_run)})}</span>
                   {r.last_error && <span className="muted">· {r.last_error}</span>}
                 </div>
                 <div className="routine-actions">
                   <button className="btn" disabled={busy === r.id} onClick={() => run(r)}>
-                    {busy === r.id ? <Loader2 size={15} className="spin" /> : <Play size={15} />} Rodar agora
+                    {busy === r.id ? <Loader2 size={15} className="spin" /> : <Play size={15} />} {tr('Rodar agora')}
                   </button>
                   {r.last_session && (
                     <button className="btn" onClick={() => onOpenConversation(r.last_session!)}>
-                      <MessageSquare size={15} /> Ver resposta
+                      <MessageSquare size={15} /> {tr('Ver resposta')}
                     </button>
                   )}
-                  <button className="btn" onClick={() => setEditing({id: r.id, value: r})}><Pencil size={15} /> Editar</button>
+                  <button className="btn" onClick={() => setEditing({id: r.id, value: r})}><Pencil size={15} /> {tr('Editar')}</button>
                   {confirmDelete === r.id ? (
                     <>
-                      <button className="btn no" onClick={() => void act(r.id, () => deleteRoutine(r.id), `${r.name} removida.`)}>
-                        <Trash2 size={15} /> Remover mesmo
+                      <button className="btn no" onClick={() => void act(r.id, () => deleteRoutine(r.id), tr('{name} removida.', {name: r.name}))}>
+                        <Trash2 size={15} /> {tr('Remover mesmo')}
                       </button>
-                      <button className="btn" onClick={() => setConfirmDelete(null)}><X size={15} /> Cancelar</button>
+                      <button className="btn" onClick={() => setConfirmDelete(null)}><X size={15} /> {tr('Cancelar')}</button>
                     </>
                   ) : (
-                    <button className="btn" onClick={() => setConfirmDelete(r.id)} aria-label={`Remover ${r.name}`}><Trash2 size={15} /></button>
+                    <button className="btn" onClick={() => setConfirmDelete(r.id)} aria-label={tr('Remover {name}', {name: r.name})}><Trash2 size={15} /></button>
                   )}
                 </div>
               </li>
@@ -229,7 +229,7 @@ function RoutineForm({
   }
 
   return (
-    <form className="platform-form glass routine-form" onSubmit={e => void submit(e)} aria-label={isNew ? 'Nova rotina' : 'Editar rotina'}>
+    <form className="platform-form glass routine-form" onSubmit={e => void submit(e)} aria-label={isNew ? tr('Nova rotina') : tr('Editar rotina')}>
       {isNew && (
         <div className="suggestions left">
           {PRESETS.map(p => (
@@ -240,43 +240,43 @@ function RoutineForm({
         </div>
       )}
       <label className="field">
-        <span>Nome</span>
-        <input value={v.name} maxLength={80} required onChange={e => set('name', e.target.value)} placeholder="Briefing da manhã" />
+        <span>{tr('Nome')}</span>
+        <input value={v.name} maxLength={80} required onChange={e => set('name', e.target.value)} placeholder={tr('Briefing da manhã')} />
       </label>
       <label className="field">
-        <span>O que perguntar</span>
-        <textarea rows={3} maxLength={2000} required value={v.prompt} onChange={e => set('prompt', e.target.value)} placeholder="Algum certificado vence nos próximos 15 dias?" />
-        <small>É uma instrução para o agente, como uma mensagem sua. Não ponha segredos.</small>
+        <span>{tr('O que perguntar')}</span>
+        <textarea rows={3} maxLength={2000} required value={v.prompt} onChange={e => set('prompt', e.target.value)} placeholder={tr('Algum certificado vence nos próximos 15 dias?')} />
+        <small>{tr('É uma instrução para o agente, como uma mensagem sua. Não ponha segredos.')}</small>
       </label>
       <div className="field-row">
         <label className="field">
-          <span>Quando</span>
+          <span>{tr('Quando')}</span>
           <select value={v.kind} onChange={e => set('kind', e.target.value as RoutineInput['kind'])}>
-            <option value="daily">Horário fixo</option>
-            <option value="interval">De tempos em tempos</option>
+            <option value="daily">{tr('Horário fixo')}</option>
+            <option value="interval">{tr('De tempos em tempos')}</option>
           </select>
         </label>
         {v.kind === 'daily' ? (
           <label className="field">
-            <span>Horário ({timezone || 'fuso da instalação'})</span>
+            <span>{tr('Horário ({timezone})', {timezone: timezone || tr('fuso da instalação')})}</span>
             <input type="time" value={v.time} required onChange={e => set('time', e.target.value)} />
           </label>
         ) : (
           <label className="field">
-            <span>A cada (minutos)</span>
+            <span>{tr('A cada (minutos)')}</span>
             <input type="number" min={15} max={1440} step={5} value={v.every_minutes} onChange={e => set('every_minutes', Number(e.target.value))} />
           </label>
         )}
         <label className="field">
-          <span>Entregar em</span>
+          <span>{tr('Entregar em')}</span>
           <select value={v.channel} onChange={e => set('channel', e.target.value as RoutineInput['channel'])}>
-            <option value="telegram" disabled={!telegram}>Telegram{telegram ? '' : ' (não configurado)'}</option>
-            <option value="web">Só na web (Conversas)</option>
+            <option value="telegram" disabled={!telegram}>Telegram{telegram ? '' : tr(' (não configurado)')}</option>
+            <option value="web">{tr('Só na web (Conversas)')}</option>
           </select>
         </label>
       </div>
       {v.kind === 'daily' && (
-        <div className="day-picker" role="group" aria-label="Dias da semana">
+        <div className="day-picker" role="group" aria-label={tr('Dias da semana')}>
           {WEEKDAYS.map((d, i) => (
             <button type="button" key={d} aria-pressed={v.weekdays.includes(i)} onClick={() => toggleDay(i)}>{d}</button>
           ))}
@@ -284,13 +284,13 @@ function RoutineForm({
       )}
       <label className="check">
         <input type="checkbox" checked={v.only_on_change} onChange={e => set('only_on_change', e.target.checked)} />
-        <span>Só avisar se houver algo novo ou anormal (bom para vigias)</span>
+        <span>{tr('Só avisar se houver algo novo ou anormal (bom para vigias)')}</span>
       </label>
       {error && <div className="error"><CircleAlert size={15} /> {error}</div>}
       <div className="form-actions">
-        <button type="button" className="btn" onClick={onCancel}>Cancelar</button>
+        <button type="button" className="btn" onClick={onCancel}>{tr('Cancelar')}</button>
         <button type="submit" className="btn primary" disabled={saving}>
-          {saving ? <Loader2 size={15} className="spin" /> : <Check size={15} />} {isNew ? 'Criar rotina' : 'Salvar'}
+          {saving ? <Loader2 size={15} className="spin" /> : <Check size={15} />} {isNew ? tr('Criar rotina') : tr('Salvar')}
         </button>
       </div>
     </form>

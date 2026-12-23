@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from megabrain.audit import AuditLog, verify
+from brain.audit import AuditLog, verify
 
 
 def test_chain_verifies_and_detects_tampering(tmp_path: Path) -> None:

@@ -1,4 +1,4 @@
-// API da tela "Conhecimento" (RAG). Reindexar exige X-Megabrain-Request (CSRF).
+// API da tela "Conhecimento" (RAG). Reindexar exige X-Brain-Request (CSRF).
 
 export type RepoStats = {repo: string; documents: number; chunks: number; indexed_at: string | null};
 export type RepoRun = {ok: boolean; documents?: number; updated?: number; removed?: number; chunks_written?: number; error?: string};
@@ -21,7 +21,7 @@ async function call<T>(method: string, path: string): Promise<T> {
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: method === 'GET' ? undefined : {'X-Megabrain-Request': '1'},
+    headers: method === 'GET' ? undefined : {'X-Brain-Request': '1'},
   });
   if (!res.ok) {
     let detail = `${res.status} ${res.statusText}`;

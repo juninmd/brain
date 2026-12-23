@@ -11,9 +11,9 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 
-from megabrain.a2ui_catalog import CATALOG_ID as CATALOG
-from megabrain.a2ui_support import A2UI_TOOL_NAME, A2UI_VALIDATED_JSON_KEY, STATE_KEY
-from megabrain.config import Settings
+from brain.a2ui_catalog import CATALOG_ID as CATALOG
+from brain.a2ui_support import A2UI_TOOL_NAME, A2UI_VALIDATED_JSON_KEY, STATE_KEY
+from brain.config import Settings
 from tests.test_agent_flow import _setup, call, declared, run, text, user
 
 PAYLOAD = [
@@ -45,7 +45,7 @@ PAYLOAD = [
 async def enable_web(runner: InMemoryRunner, sid: str) -> None:
     """Simula a UI web: marca a sessão como cliente A2UI (como o state_delta do /run_sse)."""
     session = await runner.session_service.get_session(
-        app_name="megabrain", user_id="juninmd", session_id=sid
+        app_name="brain", user_id="juninmd", session_id=sid
     )
     assert session is not None
     await runner.session_service.append_event(
@@ -114,7 +114,7 @@ def test_devops_catalog_validates_custom_components() -> None:
     from a2ui.core import A2uiValidationError
     from a2ui.utils import validate_payload
 
-    from megabrain.a2ui_support import a2ui_processor
+    from brain.a2ui_support import a2ui_processor
 
     def msgs(tone: str) -> list[dict[str, Any]]:
         comps = [
@@ -127,7 +127,7 @@ def test_devops_catalog_validates_custom_components() -> None:
             {
                 "id": "i1",
                 "component": "ListItem",
-                "title": "megabrain",
+                "title": "brain",
                 "status": "Running",
                 "tone": "success",
                 "url": "https://example.com",
@@ -155,8 +155,8 @@ def test_devops_catalog_validates_custom_components() -> None:
 def test_instruction_example_is_valid_for_the_catalog() -> None:
     from a2ui.utils import validate_payload
 
-    from megabrain.a2ui_catalog import INSTRUCTIONS
-    from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, a2ui_processor
+    from brain.a2ui_catalog import INSTRUCTIONS
+    from brain.a2ui_support import ROOT_A2UI_INSTRUCTION, a2ui_processor
 
     line = next(ln for ln in INSTRUCTIONS.splitlines() if ln.startswith('[{"version"'))
     example = json.loads(line)
@@ -179,7 +179,7 @@ async def test_repeated_invalid_a2ui_is_cut_off(tmp_path: Path, settings: Settin
 
 
 def test_repair_closers_fixes_swapped_brackets_only() -> None:
-    from megabrain.a2ui_support import repair_closers
+    from brain.a2ui_support import repair_closers
 
     good = json.dumps(PAYLOAD)
     # o erro visto em produção: }]}]}] no lugar de }]}}] no fim

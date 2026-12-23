@@ -11,9 +11,10 @@ import {
   type MyCredential,
   type MyCredentials,
 } from './credentialsApi';
+import {locale, tr} from './i18n';
 
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('pt-BR', {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
+  iso ? new Date(iso).toLocaleString(locale(), {day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit'}) : '';
 
 /** "Minhas contas" na tela de Integrações: credencial própria de cada usuário nos MCPs. */
 export function CredentialsPanel() {
@@ -32,8 +33,8 @@ export function CredentialsPanel() {
     // Volta do OAuth: mostra o resultado e limpa a URL.
     const outcome = oauthOutcome(location.search);
     if (outcome) {
-      if (outcome.ok) setToast(`${outcome.server ?? 'Conta'} conectado. As próximas perguntas já usam a sua credencial.`);
-      else setError(`Não deu para conectar: ${outcome.error}`);
+      if (outcome.ok) setToast(tr('{server} conectado. As próximas perguntas já usam a sua credencial.', {server: outcome.server ?? tr('Conta')}));
+      else setError(tr('Não deu para conectar: {error}', {error: outcome.error}));
       history.replaceState(null, '', '/#integracoes/contas');
     }
   }, [load]);
@@ -50,22 +51,21 @@ export function CredentialsPanel() {
   return (
     <div className="credentials">
       <p className="muted section-sub">
-        Conecte a sua própria conta nos servidores que aceitam. As perguntas que você fizer passam a usar a sua credencial, com as suas
-        permissões, e não a do Brain.
+        {tr('Conecte a sua própria conta nos servidores que aceitam. As perguntas que você fizer passam a usar a sua credencial, com as suas permissões, e não a do Brain.')}
       </p>
 
       <section className="memory-stats">
         <div className="stat glass">
           <Link2 size={18} />
-          <div><strong>{connected}/{servers.length}</strong><span>conectados</span></div>
+          <div><strong>{connected}/{servers.length}</strong><span>{tr('conectados')}</span></div>
         </div>
         <div className="stat glass wide">
           <UserRound size={18} />
-          <div><strong>{data?.login ?? '—'}</strong><span>só suas</span></div>
+          <div><strong>{data?.login ?? '—'}</strong><span>{tr('só suas')}</span></div>
         </div>
         <div className="stat glass wide">
           <LockKeyhole size={18} />
-          <div><strong>Cifradas</strong><span>nunca voltam ao navegador</span></div>
+          <div><strong>{tr('Cifradas')}</strong><span>{tr('nunca voltam ao navegador')}</span></div>
         </div>
       </section>
 
@@ -73,12 +73,12 @@ export function CredentialsPanel() {
         <p className="error" role="alert"><CircleAlert size={15} /> {error}</p>
       )}
       {data && !data.storage_enabled && (
-        <p className="error"><CircleAlert size={15} /> O admin ainda não configurou a MCP_SECRETS_KEY: não dá para guardar credenciais.</p>
+        <p className="error"><CircleAlert size={15} /> {tr('O admin ainda não configurou a MCP_SECRETS_KEY: não dá para guardar credenciais.')}</p>
       )}
 
       {!data && !error && <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /></div>}
       {data && servers.length === 0 && (
-        <p className="muted">Nenhum servidor aceita credencial por usuário ainda. O admin disponibiliza no Marketplace (ou no cadastro do servidor).</p>
+        <p className="muted">{tr('Nenhum servidor aceita credencial por usuário ainda. O admin disponibiliza no Marketplace (ou no cadastro do servidor).')}</p>
       )}
 
       <div className="server-grid">
@@ -100,7 +100,7 @@ function CredentialCard(props: ControlsProps) {
         <span className="int-icon project"><Plug size={16} /></span>
         <div className="server-id">
           <strong>{s.server.replace(/_/g, '-')}</strong>
-          <span className="mono muted">{s.modes.map(m => (m === 'oauth' ? 'OAuth' : 'token pessoal')).join(' · ')}</span>
+          <span className="mono muted">{s.modes.map(m => (m === 'oauth' ? 'OAuth' : tr('token pessoal'))).join(' · ')}</span>
         </div>
         <ConnectionTag item={s} />
       </div>
@@ -113,9 +113,9 @@ function CredentialCard(props: ControlsProps) {
 /** Situação da conta do usuário neste servidor. */
 export function ConnectionTag({item: s}: {item: MyCredential}) {
   return s.connected ? (
-    <span className="tag ui"><Check size={12} /> Conectado</span>
+    <span className="tag ui"><Check size={12} /> {tr('Conectado')}</span>
   ) : (
-    <span className="tag">{s.fallback ? 'Usando a do Brain' : 'Desconectado'}</span>
+    <span className="tag">{s.fallback ? tr('Usando a do Brain') : tr('Desconectado')}</span>
   );
 }
 
@@ -149,7 +149,7 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
     void run('token', async () => {
       await saveToken(s.server, token.trim());
       setToken('');
-      onToast(`Token salvo para ${s.server}.`);
+      onToast(tr('Token salvo para {server}.', {server: s.server}));
       onChanged();
     });
   };
@@ -158,21 +158,21 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
     run('oauth', async () => {
       const {authorize_url} = await startOAuth(s.server);
       const url = safeAuthorizeUrl(authorize_url);
-      if (!url) throw new Error('endereço de autorização inválido');
+      if (!url) throw new Error(tr('endereço de autorização inválido'));
       location.assign(url);
     });
 
   const test = () =>
     run('test', async () => {
       const r = await testMine(s.server);
-      setProbe(r.ok ? (() => { const n = r.tools.filter(t => t.exposed).length; return `Funcionou: ${n} ${n === 1 ? 'ferramenta' : 'ferramentas'} de leitura com a sua conta.`; })() : `Falhou: ${r.error}`);
+      setProbe(r.ok ? (() => { const n = r.tools.filter(t => t.exposed).length; return tr('Funcionou: {n} {n2} de leitura com a sua conta.', {n, n2: n === 1 ? tr('ferramenta') : tr('ferramentas')}); })() : tr('Falhou: {error}', {error: r.error}));
     });
 
   const remove = () =>
     run('forget', async () => {
       await forget(s.server);
       setProbe(null);
-      onToast(`Credencial de ${s.server} apagada.`);
+      onToast(tr('Credencial de {server} apagada.', {server: s.server}));
       onChanged();
     });
 
@@ -187,25 +187,25 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
           </span>
         )}
         {s.connected && s.type === 'oauth' && s.expires_at && (
-          <span className="badge"><RefreshCw size={13} /> renova sozinho</span>
+          <span className="badge"><RefreshCw size={13} /> {tr('renova sozinho')}</span>
         )}
       </div>
 
       {!s.connected && s.modes.includes('token') && (
         <form className="field-row" onSubmit={submitToken}>
           <label className="field grow">
-            <span>Token pessoal</span>
+            <span>{tr('Token pessoal')}</span>
             <input
               type="password"
               autoComplete="off"
               value={token}
               onChange={e => setToken(e.target.value)}
-              placeholder="cole o seu token (de preferência só leitura)"
+              placeholder={tr('cole o seu token (de preferência só leitura)')}
               disabled={disabled}
             />
           </label>
           <button className="btn primary" disabled={disabled || !token.trim() || busy !== null}>
-            {busy === 'token' ? <Loader2 className="spin" size={14} /> : <KeyRound size={14} />} Salvar
+            {busy === 'token' ? <Loader2 className="spin" size={14} /> : <KeyRound size={14} />} {tr('Salvar')}
           </button>
         </form>
       )}
@@ -213,17 +213,17 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
       <div className="server-actions">
         {!s.connected && s.modes.includes('oauth') && (
           <button className="btn primary" onClick={oauth} disabled={disabled || busy !== null}>
-            {busy === 'oauth' ? <Loader2 className="spin" size={14} /> : <ExternalLink size={14} />} Conectar com OAuth
+            {busy === 'oauth' ? <Loader2 className="spin" size={14} /> : <ExternalLink size={14} />} {tr('Conectar com OAuth')}
           </button>
         )}
         {s.connected && (
           <>
             <button className="btn ghost" onClick={test} disabled={busy !== null}>
-              {busy === 'test' ? <Loader2 className="spin" size={14} /> : <Plug size={14} />} Testar
+              {busy === 'test' ? <Loader2 className="spin" size={14} /> : <Plug size={14} />} {tr('Testar')}
             </button>
             <span className="spacer" />
-            <button className="btn ghost" onClick={remove} disabled={busy !== null} aria-label={`Desconectar ${s.server}`}>
-              <Trash2 size={14} /> Desconectar
+            <button className="btn ghost" onClick={remove} disabled={busy !== null} aria-label={tr('Desconectar {server}', {server: s.server})}>
+              <Trash2 size={14} /> {tr('Desconectar')}
             </button>
           </>
         )}

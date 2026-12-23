@@ -5,6 +5,8 @@ import type {IntegrationsTab} from './App';
 import {McpServers} from './McpServers';
 import {CredentialsPanel} from './Credentials';
 import {Marketplace} from './Marketplace';
+import {tr} from './i18n';
+import {Rich} from './Rich';
 
 type Icon = (p: {size?: number}) => React.ReactNode;
 
@@ -31,28 +33,28 @@ export function IntegrationsPage({
 }) {
   const [addSignal, setAddSignal] = useState(0);
   const tabs: [IntegrationsTab, Icon, string, boolean][] = [
-    ['servers', Plug, 'Servidores', true],
-    ['accounts', KeyRound, 'Minhas contas', true],
+    ['servers', Plug, tr('Servidores'), true],
+    ['accounts', KeyRound, tr('Minhas contas'), true],
     ['market', Store, 'Marketplace', true],
   ];
   return (
     <div className="settings integrations-page">
       <header className="settings-head">
         <div>
-          <h1>Integrações</h1>
+          <h1>{tr('Integrações')}</h1>
           <p className="muted">
-            Tudo o que liga o Brain ao resto: servidores MCP, as suas contas pessoais em cada um e o catálogo para conectar novos.
+            {tr('Tudo o que liga o Brain ao resto: servidores MCP, as suas contas pessoais em cada um e o catálogo para conectar novos.')}
           </p>
         </div>
         {isAdmin && tab !== 'accounts' && (
           <button className="btn primary" onClick={() => (onTab('servers'), setAddSignal(n => n + 1))}>
-            <Plus size={16} /> Adicionar servidor
+            <Plus size={16} /> {tr('Adicionar servidor')}
           </button>
         )}
       </header>
 
-      <section aria-label="Integrações ativas">
-        <h2 className="section-title">Ativas agora <span className="count">{integrations.length}</span></h2>
+      <section aria-label={tr('Integrações ativas')}>
+        <h2 className="section-title">{tr('Ativas agora')} <span className="count">{integrations.length}</span></h2>
         <ul className="int-tiles">
           {integrations.map(i => {
             const KIcon = kindIcon(i.kind);
@@ -63,13 +65,13 @@ export function IntegrationsPage({
                   <span className="int-name">{i.name.replace(/_/g, '-')}</span>
                   <span className="int-desc">{i.description}</span>
                 </span>
-                <span className={`mode ${i.mode}`} title={i.mode === 'read_only' ? 'Somente leitura' : 'Escritas pedem aprovação'}>
+                <span className={`mode ${i.mode}`} title={i.mode === 'read_only' ? tr('Somente leitura') : tr('Escritas pedem aprovação')}>
                   {i.mode === 'read_only' ? <ShieldCheck size={14} /> : <ShieldAlert size={14} />}
                 </span>
               </li>
             );
           })}
-          {integrations.length === 0 && <li className="muted">Nenhuma integração habilitada.</li>}
+          {integrations.length === 0 && <li className="muted">{tr('Nenhuma integração habilitada.')}</li>}
         </ul>
       </section>
 
@@ -97,8 +99,10 @@ export function IntegrationsPage({
         />
       ) : (
         <p className="muted">
-          Só o admin cadastra ou altera servidores. Em <button className="link" onClick={() => onTab('accounts')}>Minhas contas</button> você conecta
-          a sua própria credencial nos servidores que aceitam.
+          <Rich
+            text="Só o admin cadastra ou altera servidores. Em <a>Minhas contas</a> você conecta a sua própria credencial nos servidores que aceitam."
+            tags={{a: s => <button className="link" onClick={() => onTab('accounts')}>{s}</button>}}
+          />
         </p>
       )}
     </div>

@@ -10,10 +10,10 @@ import pytest
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
-from megabrain import custom_agents
-from megabrain.config import Settings
-from megabrain.custom_agents import AgentStore, CustomAgent
-from megabrain.factory import build_app
+from brain import custom_agents
+from brain.config import Settings
+from brain.custom_agents import AgentStore, CustomAgent
+from brain.factory import build_app
 from tests.conftest import ScriptedLlm, fake_server_yaml
 from tests.test_agent_flow import audit_kinds, call, declared, final_texts, text, user
 
@@ -33,7 +33,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
         update={
             "mcp_servers_file": fake_server_yaml(tmp_path, "confirm_writes"),
             "skills_dir": skills,
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
 
@@ -75,7 +75,7 @@ async def test_main_agent_has_the_tools_and_lists(s: Settings) -> None:
 
     model = ScriptedLlm(script=[first, text("nenhum ainda")], requests=[])
     runner = InMemoryRunner(app=build_app(s, {}, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     events = await _run(runner, "juninmd", session.id, user("quais agentes existem?"))
     await runner.close()
     assert {"list_agents", "create_agent", "update_agent", "ask_agent"} <= seen["tools"]
@@ -97,7 +97,7 @@ async def test_create_pauses_for_approval_and_then_saves(
         script=[call("create_agent", **NEW), text("Criei o revisor."), text("ok")], requests=[]
     )
     runner = InMemoryRunner(app=build_app(s, {}, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     first = await _run(runner, "juninmd", session.id, user("crie um revisor"))
     [ask] = _asks(first)
     assert ask.args["originalFunctionCall"]["name"] == "create_agent"
@@ -129,7 +129,7 @@ async def test_invalid_create_errors_without_a_card_and_denial_saves_nothing(s: 
         requests=[],
     )
     runner = InMemoryRunner(app=build_app(s, {}, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     events = await _run(runner, "juninmd", session.id, user("crie"))
     assert not _asks(events)
     assert "não existem" in _responses(events, "create_agent")[0]["error"]
@@ -153,7 +153,7 @@ async def test_members_cannot_create_or_update(s: Settings) -> None:
         requests=[],
     )
     runner = InMemoryRunner(app=build_app(s, {}, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="maria")
+    session = await runner.session_service.create_session(app_name="brain", user_id="maria")
     events = await _run(runner, "maria", session.id, user("mude o revisor"))
     await runner.close()
     assert not _asks(events)
@@ -184,7 +184,7 @@ async def test_update_keeps_writes_and_ask_agent_runs_read_only(
         requests=[],
     )
     runner = InMemoryRunner(app=build_app(s, {}, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     first = await _run(runner, "juninmd", session.id, user("ajuste o revisor"))
     [ask] = _asks(first)
     await _run(runner, "juninmd", session.id, _answer(ask, True))

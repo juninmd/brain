@@ -55,6 +55,6 @@ describe('rotinas e custo', () => {
     expect(usd(1.5)).toBe('US$ 1,50');
     expect(tokens(1500)).toBe('1.5 mil');
     expect(agentLabel('cluster_agent')).toBe('cluster');
-    expect(agentLabel('megabrain')).toBe('coordenador');
+    expect(agentLabel('brain')).toBe('coordenador');
   });
 });

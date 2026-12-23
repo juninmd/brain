@@ -677,7 +677,7 @@ a.badge:hover { color: var(--text); text-decoration: underline; }
 .form-actions { display: flex; justify-content: flex-end; }
 @media (max-width: 720px) { .platform-form .field-row { flex-direction: column; } }
 
-/* ---------- A2UI: catálogo DevOps do megabrain ---------- */
+/* ---------- A2UI: catálogo DevOps do Brain ---------- */
 .surface-body { position: relative; overflow: clip; }
 .tone-success { --tone: var(--green); --tone-bg: rgb(var(--green-rgb) / 0.12); }
 .tone-warning { --tone: var(--amber); --tone-bg: rgb(var(--amber-rgb) / 0.12); }

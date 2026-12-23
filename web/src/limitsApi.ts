@@ -1,5 +1,6 @@
 // Tetos de uso por pessoa e por agente (`/api/limits`, só admin) e o aviso de quem está perto do limite.
 import {call} from './mcpApi';
+import {tr} from './i18n';
 
 export type UserLimit = {daily_tokens: number | null; monthly_tokens: number | null};
 export type LimitsValues = {
@@ -26,7 +27,7 @@ export function parseAgentCaps(text: string): Record<string, number> {
     const line = raw.trim();
     if (!line) continue;
     const m = /^([\w.-]+)\s*[:=]\s*([\d.\s]+)$/.exec(line);
-    if (!m) throw new Error(`Linha inválida: "${line}". Use agente: tokens.`);
+    if (!m) throw new Error(tr('Linha inválida: "{line}". Use agente: tokens.', {line}));
     out[m[1]] = Number(m[2].replace(/[.\s]/g, ''));
   }
   return out;
@@ -42,14 +43,14 @@ export const overrideValue = (text: string): number | null => (text.trim() === '
 
 /** Frase curta para o medidor ("1,2 mil de 5 mil tokens"). */
 export function meterText(m: Meter, fmt: (n: number) => string): string {
-  return m.cap > 0 ? `${fmt(m.used)} de ${fmt(m.cap)} tokens` : `${fmt(m.used)} tokens · sem teto`;
+  return m.cap > 0 ? tr('{used} de {cap} tokens', {used: fmt(m.used), cap: fmt(m.cap)}) : tr('{used} tokens · sem teto', {used: fmt(m.used)});
 }
 
 /** Aviso para a própria pessoa, ou null quando está longe do limite. */
 export function ownWarning(s: LimitStatus | null | undefined): string | null {
   if (!s || s.exempt) return null;
-  if (s.day.blocked || s.month.blocked) return `Você chegou ao seu limite ${s.day.blocked ? 'de hoje' : 'do mês'}. Fale com um admin para aumentar.`;
+  if (s.day.blocked || s.month.blocked) return tr('Você chegou ao seu limite {blocked}. Fale com um admin para aumentar.', {blocked: s.day.blocked ? tr('de hoje') : tr('do mês')});
   const near = s.day.warning ? s.day : s.month.warning ? s.month : null;
   if (!near) return null;
-  return `Você já usou ${Math.round(near.percent ?? 0)}% do seu limite ${near === s.day ? 'de hoje' : 'do mês'}.`;
+  return tr('Você já usou {percent}% do seu limite {day}.', {percent: Math.round(near.percent ?? 0), day: near === s.day ? tr('de hoje') : tr('do mês')});
 }

@@ -1,6 +1,7 @@
 // Uso e custo (`/api/usage`): chamadas do dia, gasto em US$ lido do LiteLLM e tokens por agente.
 import type {LimitStatus} from './limitsApi';
 import {call} from './mcpApi';
+import {locale, tr} from './i18n';
 
 export type UsageDay = {day: string; llm_calls: number; spend: number | null; tokens_in: number; tokens_out: number};
 export type UsageAgent = {agent: string; calls: number; tokens_in: number; tokens_out: number};
@@ -15,13 +16,13 @@ export type Usage = {
 export const getUsage = (days = 7) => call<Usage>('GET', `/api/usage?days=${days}`);
 
 export const usd = (v: number | null | undefined) =>
-  v === null || v === undefined ? '—' : `US$ ${v.toLocaleString('pt-BR', {minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 3 : 2})}`;
+  v === null || v === undefined ? '—' : `US$ ${v.toLocaleString(locale(), {minimumFractionDigits: 2, maximumFractionDigits: v < 1 ? 3 : 2})}`;
 
 export const tokens = (n: number) =>
-  n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} mi` : n >= 1000 ? `${(n / 1000).toFixed(1)} mil` : String(n);
+  n >= 1_000_000 ? tr('{n} mi', {n: (n / 1_000_000).toFixed(1)}) : n >= 1000 ? tr('{n} mil', {n: (n / 1000).toFixed(1)}) : String(n);
 
 /** Nome amigável do agente ("cluster_agent" -> "cluster"). */
-export const agentLabel = (a: string) => (a === 'megabrain' ? 'coordenador' : a.replace(/_agent$/, ''));
+export const agentLabel = (a: string) => (a === 'brain' || a === 'megabrain' ? tr('coordenador') : a.replace(/_agent$/, ''));
 
 export type UsageBucket = {calls: number; tokens_in: number; tokens_out: number; spend: number | null};
 export type ModelUsage = UsageBucket & {model: string};
@@ -39,7 +40,7 @@ export type UsersRanking = {
 export const getUsersRanking = (month = '') =>
   call<UsersRanking>('GET', `/api/usage/users${month ? `?month=${encodeURIComponent(month)}` : ''}`);
 
-const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const MONTHS = [tr('jan'), tr('fev'), tr('mar'), tr('abr'), tr('mai'), tr('jun'), tr('jul'), tr('ago'), tr('set'), tr('out'), tr('nov'), tr('dez')];
 
 /** "2026-12" -> "dez/2026". */
 export const monthLabel = (m: string) => {

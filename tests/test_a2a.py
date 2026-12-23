@@ -10,15 +10,15 @@ from fastapi.testclient import TestClient
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
-from megabrain.config import Settings
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
+from brain.config import Settings
+from brain.runtime import AppRuntime
+from brain.server import create_server
 from tests.conftest import ScriptedLlm, fake_server_yaml
 from tests.test_github_auth import StaticVerifier
 
 AUTH = {"Authorization": "Bearer good", "A2A-Version": "1.0"}
-RPC = "/a2a/megabrain"
-CARD = "/a2a/megabrain/.well-known/agent-card.json"
+RPC = "/a2a/brain"
+CARD = "/a2a/brain/.well-known/agent-card.json"
 
 
 def call(tool: str, **args: Any) -> LlmResponse:
@@ -82,15 +82,15 @@ def test_a2a_requires_github_auth(tmp_path: Path, settings: Settings) -> None:
 
 def test_agent_card_declares_bearer_and_specialists(tmp_path: Path, settings: Settings) -> None:
     client, _, _ = _client(
-        tmp_path, settings, [], a2a_public_url="https://megabrain.example/a2a/megabrain/"
+        tmp_path, settings, [], a2a_public_url="https://brain.example/a2a/brain/"
     )
     with client:
         card = client.get(CARD, headers=AUTH).json()
     assert card["name"] == "Brain"
-    assert card["supportedInterfaces"][0]["url"] == "https://megabrain.example/a2a/megabrain"
+    assert card["supportedInterfaces"][0]["url"] == "https://brain.example/a2a/brain"
     assert card["securitySchemes"]["github"]["httpAuthSecurityScheme"]["scheme"] == "bearer"
     assert card["securityRequirements"] == [{"schemes": {"github": {}}}]
-    assert {s["id"] for s in card["skills"]} >= {"megabrain", "fake_agent"}
+    assert {s["id"] for s in card["skills"]} >= {"brain", "fake_agent"}
 
 
 def test_a2a_runs_agent_as_separate_read_only_user(tmp_path: Path, settings: Settings) -> None:
@@ -135,7 +135,7 @@ async def test_a2a_does_not_write_memory(tmp_path: Path, settings: Settings) -> 
         assert runtime.memory_plugin is not None
         await runtime.memory_plugin.drain()
         assert runtime.memory is not None
-        _, total = await runtime.memory.list_items(app_name="megabrain", user_id="juninmd")
+        _, total = await runtime.memory.list_items(app_name="brain", user_id="juninmd")
     assert total == 0
 
 
@@ -147,21 +147,21 @@ def test_a2a_survives_app_reload(tmp_path: Path, settings: Settings) -> None:
         resp = client.post(
             "/api/mcp/servers",
             json={"name": "x_proj", "description": "projeto x", "url": "https://x.example.com/mcp"},
-            headers={**AUTH, "X-Megabrain-Request": "1"},
+            headers={**AUTH, "X-Brain-Request": "1"},
         )
         assert resp.status_code == 201, resp.text
         assert runtime.version == 1
         assert "segunda" in _texts(_send(client, "de novo").json())
 
 
-async def test_adk_remote_agent_talks_to_megabrain(tmp_path: Path, settings: Settings) -> None:
-    """Interop: um agente ADK (RemoteA2aAgent) consome o megabrain via Agent Card + JSON-RPC."""
+async def test_adk_remote_agent_talks_to_brain(tmp_path: Path, settings: Settings) -> None:
+    """Interop: um agente ADK (RemoteA2aAgent) consome o Brain via Agent Card + JSON-RPC."""
     import httpx
     from google.adk.a2a.agent import RemoteA2aAgent
     from google.adk.runners import InMemoryRunner
 
     s = settings.model_copy(
-        update={"a2a_enabled": True, "a2a_public_url": "http://127.0.0.1/a2a/megabrain"}
+        update={"a2a_enabled": True, "a2a_public_url": "http://127.0.0.1/a2a/brain"}
     )
     runtime = AppRuntime(s, {}, model=ScriptedLlm(script=[text("pong via A2A")], requests=[]))
     api = create_server(s, runtime, web=False, verifier=StaticVerifier())
@@ -171,7 +171,7 @@ async def test_adk_remote_agent_talks_to_megabrain(tmp_path: Path, settings: Set
         headers={"Authorization": "Bearer good"},
     )
     remote = RemoteA2aAgent(
-        name="megabrain_remote", agent_card=f"http://127.0.0.1{CARD}", httpx_client=http
+        name="brain_remote", agent_card=f"http://127.0.0.1{CARD}", httpx_client=http
     )
     runner = InMemoryRunner(agent=remote, app_name="cliente")
     sess = await runner.session_service.create_session(app_name="cliente", user_id="u")
