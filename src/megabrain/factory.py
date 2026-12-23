@@ -24,6 +24,7 @@ from megabrain.guardrails import DailyBudget, GuardrailsPlugin
 from megabrain.hooks import make_hooks_plugin
 from megabrain.knowledge import KnowledgeStore
 from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
+from megabrain.limits import make_limits_plugin
 from megabrain.mcp_registry import (
     Kind,
     Mode,
@@ -367,6 +368,10 @@ def build_app(
         sub_agents=[*specialists, *from_plugins, *custom],
     )
     plugins: list[Any] = [guard]
+    # Tetos por pessoa e por agente (tela Configurações), depois do orçamento fixo.
+    limits = make_limits_plugin(settings, guard.audit, directory)
+    if limits is not None:
+        plugins.append(limits)
     # Hooks depois dos guardrails: kill switch, orçamento e bloqueios valem antes deles.
     hooks = make_hooks_plugin(settings, guard.audit, directory)
     if hooks is not None:
