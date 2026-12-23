@@ -289,6 +289,8 @@ def create_server(
     api.include_router(make_approvals_router(sessions, runtime.app.name))
     api.include_router(
         make_evals_router(lambda: runtime.settings, lambda: runtime.app, guard.audit, directory)
+    )
+    api.include_router(
         make_trace_router(sessions, runtime.app.name, usage_store, directory, guard.audit)
     )
     api.include_router(
