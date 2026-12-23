@@ -1,7 +1,7 @@
 // Tema da interface: escuro por padrão; a escolha fica neste navegador.
 export type Theme = 'dark' | 'light';
 
-const THEME_KEY = 'megabrain.theme';
+const THEME_KEY = 'brain.theme';
 const BAR_COLOR: Record<Theme, string> = {dark: '#0e0e10', light: '#f1f1f3'};
 
 export function savedTheme(): Theme {

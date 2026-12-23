@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from megabrain.config import Settings
-from megabrain.mcp_registry import (
+from brain.config import Settings
+from brain.mcp_registry import (
     Auth,
     Kind,
     Mode,

@@ -3,7 +3,7 @@
 // que o admin revisa no editor da tela Skills antes de salvar. Nada é salvo daqui.
 import type {Item, ToolStep, Turn} from './conversation';
 
-const DRAFT_KEY = 'megabrain.skillDraft';
+const DRAFT_KEY = 'brain.skillDraft';
 
 export function slugify(text: string): string {
   const base = text

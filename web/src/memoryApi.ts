@@ -1,4 +1,4 @@
-// API da tela de memória. Mutação exige X-Megabrain-Request (CSRF), como as configurações.
+// API da tela de memória. Mutação exige X-Brain-Request (CSRF), como as configurações.
 
 export type MemoryKind = 'fact' | 'episode';
 
@@ -25,7 +25,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'},
+    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Brain-Request': '1'},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
@@ -53,9 +53,9 @@ export const addMemory = (text: string) => call<Memory>('POST', '/api/memory', {
 export const deleteMemory = (id: string) => call<{deleted: string}>('DELETE', `/api/memory/${encodeURIComponent(id)}`);
 
 /** Episódios chegam como "<Nome> perguntou: ...\nBrain respondeu: ...".
- * Os gravados antes do rebrand dizem "megabrain respondeu". */
+ * Os gravados antes do rebrand dizem "brain respondeu". */
 export function splitEpisode(text: string): {question: string; answer: string} | null {
-  const m = /^[^\n]{1,60}? perguntou: ([\s\S]*?)\n(?:Brain|megabrain) respondeu: ([\s\S]*)$/.exec(text);
+  const m = /^[^\n]{1,60}? perguntou: ([\s\S]*?)\n(?:Brain|brain) respondeu: ([\s\S]*)$/.exec(text);
   return m ? {question: m[1], answer: m[2]} : null;
 }
 

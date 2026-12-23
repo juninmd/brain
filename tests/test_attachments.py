@@ -11,13 +11,13 @@ from fastapi.testclient import TestClient
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
-from megabrain import attachments
-from megabrain.attachments import extract_pdf, prepare_contents, text_with_files
-from megabrain.config import Settings
-from megabrain.memory import content_text
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.users import UserDirectory
+from brain import attachments
+from brain.attachments import extract_pdf, prepare_contents, text_with_files
+from brain.config import Settings
+from brain.memory import content_text
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_agent_flow import audit_kinds
 from tests.test_hooks import save
@@ -61,8 +61,8 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
     out = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
-            "megabrain_model_vision": "cloud/olho",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_model_vision": "cloud/olho",
         }
     )
     out.mcp_servers_file.write_text("servers: []\n")
@@ -80,7 +80,7 @@ def ask(s: Settings, *parts: dict[str, Any]) -> tuple[ScriptedLlm, dict[str, Any
         verifier=MapVerifier(UserDirectory.from_settings(s).logins),
     )
     body = {
-        "app_name": "megabrain",
+        "app_name": "brain",
         "user_id": "maria",
         "session_id": "s1",
         "new_message": {"role": "user", "parts": list(parts)},
@@ -88,7 +88,7 @@ def ask(s: Settings, *parts: dict[str, Any]) -> tuple[ScriptedLlm, dict[str, Any
     with TestClient(api) as client:
         r = client.post("/run", headers=MARIA, json=body)
         assert r.status_code == 200, r.text
-        session = client.get("/apps/megabrain/users/maria/sessions/s1", headers=MARIA).json()
+        session = client.get("/apps/brain/users/maria/sessions/s1", headers=MARIA).json()
         trace = client.get("/api/trace/s1", headers=MARIA).json()
     return model, session, trace
 

@@ -11,13 +11,13 @@ from fastapi.testclient import TestClient
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
-from megabrain import hooks
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.hooks import Hook, HookError, HookStore
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.users import UserDirectory
+from brain import hooks
+from brain.config import Settings
+from brain.factory import build_app
+from brain.hooks import Hook, HookError, HookStore
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm, fake_server_yaml
 from tests.test_agent_flow import audit_kinds, call, final_texts, run, text, user
 from tests.test_users import ADMIN, MARIA, MapVerifier
@@ -36,7 +36,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
     return settings.model_copy(
         update={
             "mcp_servers_file": fake_server_yaml(tmp_path, "confirm_writes"),
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
 
@@ -88,7 +88,7 @@ def test_matching_uses_globs_and_text() -> None:
 
 async def _runner(s: Settings, script: list[Any]) -> tuple[InMemoryRunner, str]:
     runner = InMemoryRunner(app=build_app(s, {}, model=ScriptedLlm(script=script, requests=[])))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     return runner, session.id
 
 
@@ -181,7 +181,7 @@ async def test_approve_hook_blocks_members(s: Settings) -> None:
             ),
         )
     )
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="maria")
+    session = await runner.session_service.create_session(app_name="brain", user_id="maria")
     events = [
         e
         async for e in runner.run_async(
@@ -222,7 +222,7 @@ async def test_user_message_block_and_notify(s: Settings, monkeypatch: pytest.Mo
     )
     model = ScriptedLlm(script=[], requests=[])
     runner = InMemoryRunner(app=build_app(s, {}, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     events = await run(runner, session.id, user("me passa a SENHA DO BANCO"))
     assert model.requests == []  # o modelo nem foi chamado
     assert any(
@@ -263,7 +263,7 @@ def test_hooks_api_is_admin_only_audited_and_reloads(s: Settings) -> None:
         created = client.post("/api/hooks", json=BLOCK, headers=ADMIN)
         assert created.status_code == 201, created.text
         assert runtime.version == version + 1
-        assert any(p.name == "megabrain_hooks" for p in runtime.app.plugins)
+        assert any(p.name == "brain_hooks" for p in runtime.app.plugins)
         assert client.post("/api/hooks", json=BLOCK, headers=ADMIN).status_code == 409
         bad = client.put(
             "/api/hooks/sem-delete",
@@ -273,7 +273,7 @@ def test_hooks_api_is_admin_only_audited_and_reloads(s: Settings) -> None:
         assert bad.status_code == 422
         off = client.post("/api/hooks/sem-delete/enabled", json={"enabled": False}, headers=ADMIN)
         assert off.json()["enabled"] is False
-        assert not any(p.name == "megabrain_hooks" for p in runtime.app.plugins)
+        assert not any(p.name == "brain_hooks" for p in runtime.app.plugins)
         assert client.delete("/api/hooks/sem-delete", headers=ADMIN).status_code == 200
         assert client.delete("/api/hooks/sem-delete", headers=ADMIN).status_code == 404
 

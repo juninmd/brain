@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import httpx
 from pydantic import SecretStr
 
-from megabrain.server import dependency_checks
+from brain.server import dependency_checks
 
 
 def fake_settings(tmp_path, *, key="sk-test"):

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
-# megabrain — Google ADK + LiteLLM + MCP
+# brain — Google ADK + LiteLLM + MCP
 
-# UI web (React + A2UI), build estático servido pelo próprio megabrain.
+# UI web (React + A2UI), build estático servido pelo próprio Brain.
 FROM node:24-trixie-slim AS web
 WORKDIR /web
 COPY web/package.json web/package-lock.json ./
@@ -18,7 +18,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-install-project
 COPY src ./src
-# Tira a UI de admin do proxy do LiteLLM (~20MB de estáticos): o megabrain só usa o SDK.
+# Tira a UI de admin do proxy do LiteLLM (~20MB de estáticos): o Brain só usa o SDK.
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev --no-editable \
     && rm -rf /app/.venv/lib/python3.13/site-packages/litellm/proxy/_experimental/out
 
@@ -84,7 +84,7 @@ COPY mcp/node/package.json mcp/node/package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --omit=dev --ignore-scripts --no-audit --no-fund
 
 FROM python:3.13-slim-trixie AS runtime
-RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin megabrain
+RUN useradd --uid 10001 --create-home --shell /usr/sbin/nologin brain
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
 COPY --from=kmcp /kubernetes-mcp-server /usr/local/bin/kubernetes-mcp-server
@@ -102,7 +102,7 @@ RUN ln -s /opt/aws-mcp/bin/awslabs.aws-api-mcp-server /usr/local/bin/aws-api-mcp
 COPY config ./config
 COPY skills ./skills
 COPY --from=web /web/dist ./web/dist
-RUN mkdir -p /app/data && chown megabrain:megabrain /app/data
+RUN mkdir -p /app/data && chown brain:brain /app/data
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 \
@@ -121,5 +121,5 @@ ENV PATH="/app/.venv/bin:${PATH}" \
 USER 10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)"
-ENTRYPOINT ["megabrain"]
+ENTRYPOINT ["brain"]
 CMD ["serve", "--web"]

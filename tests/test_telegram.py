@@ -6,9 +6,9 @@ import httpx
 from google.adk.runners import InMemoryRunner
 from pydantic import SecretStr
 
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.telegram import TelegramBridge, split_message
+from brain.config import Settings
+from brain.factory import build_app
+from brain.telegram import TelegramBridge, split_message
 from tests.conftest import ScriptedLlm, fake_server_yaml
 from tests.test_agent_flow import call, text
 

@@ -1,12 +1,12 @@
-// Catálogo A2UI do megabrain: o básico v1.0 + componentes de DevOps com visual próprio.
-// O schema espelha src/megabrain/a2ui_catalog.py (mesmo CATALOG_ID e mesmas props).
+// Catálogo A2UI do brain: o básico v1.0 + componentes de DevOps com visual próprio.
+// O schema espelha src/brain/a2ui_catalog.py (mesmo CATALOG_ID e mesmas props).
 import {z} from 'zod';
 import {createComponentImplementation, type ReactCatalogComponent} from '@a2ui/react';
 import {Catalog} from '@a2ui/web_core';
 import {basicCatalog} from '@a2ui/web_core/catalogs/basic/v1';
 import {ChildSchema, CommonSchemas} from '@a2ui/web_core/v1_0';
 
-export const CATALOG_ID = 'https://megabrain.dev/a2ui/catalogs/devops/v1.json';
+export const CATALOG_ID = 'https://brain.dev/a2ui/catalogs/devops/v1.json';
 
 const Tone = z.enum(['success', 'warning', 'danger', 'info', 'neutral']).optional();
 type ToneName = z.infer<typeof Tone>;
@@ -178,10 +178,15 @@ const ListItem = createComponentImplementation(ListItemApi, ({props, buildChild}
 
 const DEVOPS = [Header, StatusBadge, Metric, Progress, ListItem] as ReactCatalogComponent[];
 
-/** Básico + DevOps sob o ID do megabrain. */
-export const devopsCatalog = new Catalog<ReactCatalogComponent>(
-  CATALOG_ID,
-  '1.0',
-  [...(basicCatalog.components.values() as Iterable<ReactCatalogComponent>), ...DEVOPS],
-  [...basicCatalog.functions.values()],
-);
+const devopsCatalogAs = (id: string) =>
+  new Catalog<ReactCatalogComponent>(
+    id,
+    '1.0',
+    [...(basicCatalog.components.values() as Iterable<ReactCatalogComponent>), ...DEVOPS],
+    [...basicCatalog.functions.values()],
+  );
+
+/** Básico + DevOps sob o ID do Brain. */
+export const devopsCatalog = devopsCatalogAs(CATALOG_ID);
+/** O mesmo catálogo com o ID antigo: painéis de conversas salvas antes da troca de nome. */
+export const legacyDevopsCatalog = devopsCatalogAs('https://megabrain.dev/a2ui/catalogs/devops/v1.json');

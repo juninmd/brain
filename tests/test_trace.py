@@ -11,11 +11,11 @@ from google.adk.events import Event
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
-from megabrain.config import Settings
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.trace import build_trace
-from megabrain.users import UserDirectory
+from brain.config import Settings
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.trace import build_trace
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_agent_flow import audit_kinds
 from tests.test_users import ADMIN, MARIA, MapVerifier
@@ -52,13 +52,13 @@ def test_build_trace_pairs_tools_counts_tokens_and_redacts() -> None:
     events = [
         ev("user", 100.0, types.Part(text="liste os PRs"), role="user"),
         ev(
-            "megabrain",
+            "brain",
             101.5,
             fcall("transfer_to_agent", "t1", agent_name="github_agent"),
             usage_metadata=usage(1200, 40),
             model_version="openai/gpt-5-mini",
         ),
-        ev("megabrain", 101.6, fresp("transfer_to_agent", "t1", {}), role="user"),
+        ev("brain", 101.6, fresp("transfer_to_agent", "t1", {}), role="user"),
         ev(
             "github_agent",
             103.0,
@@ -97,7 +97,7 @@ def test_build_trace_pairs_tools_counts_tokens_and_redacts() -> None:
         "tool_errors": 1,
         "seconds": 6.0,
     }
-    assert [a["agent"] for a in out["agents"]] == ["github_agent", "megabrain"]
+    assert [a["agent"] for a in out["agents"]] == ["brain", "github_agent"]
     assert out["models"] == ["openai/gpt-5-mini"]
     assert out["steps"][-1]["text"] == "Há 2 PRs abertos."
 
@@ -121,7 +121,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
     out = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     out.mcp_servers_file.write_text("servers: []\n")
@@ -139,7 +139,7 @@ def test_trace_api_own_sessions_and_admin_view_is_audited(s: Settings) -> None:
         s, runtime, web=False, verifier=MapVerifier(UserDirectory.from_settings(s).logins)
     )
     body = {
-        "app_name": "megabrain",
+        "app_name": "brain",
         "user_id": "maria",
         "session_id": "s-maria",
         "new_message": {"role": "user", "parts": [{"text": "olá"}]},
