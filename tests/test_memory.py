@@ -416,3 +416,48 @@ def test_tool_continuation_detection() -> None:
     assert not is_tool_continuation(SimpleNamespace(contents=[user]))
     assert is_tool_continuation(SimpleNamespace(contents=[user, tool_response]))
     assert not is_tool_continuation(SimpleNamespace(contents=[]))
+
+
+async def _episodes_then_fact(service: MegabrainMemoryService, app: str) -> None:
+    # Episódios que casam melhor que o fato, em número suficiente para vencer o peso extra do fato.
+    for i in range(20):
+        await service.add_events_to_memory(
+            app_name=app,
+            user_id="juninmd",
+            events=[
+                _user(f"como foi o deploy do meu-blog, rodada {i}?", inv=f"e{i}"),
+                _answer(f"Deploy do meu-blog ok na rodada {i}: pods prontos.", inv=f"e{i}"),
+            ],
+        )
+    await service.add_facts(
+        app_name=app, user_id="juninmd", texts=["Antonio faz deploy às sextas"], reason="test"
+    )
+
+
+async def test_search_by_kind_filters_before_the_cut(service: MegabrainMemoryService) -> None:
+    app = _app()
+    await _episodes_then_fact(service, app)
+    top = await service.search(
+        app_name=app, user_id="juninmd", query="deploy meu-blog pods", limit=1
+    )
+    assert top and top[0].kind == EPISODE
+    facts = await service.search(
+        app_name=app, user_id="juninmd", query="deploy meu-blog pods", limit=1, kind=FACT
+    )
+    assert [f.text for f in facts] == ["Antonio faz deploy às sextas"]
+
+
+def test_memory_api_search_respects_kind_and_limit(settings: Settings) -> None:
+    runtime = AppRuntime(settings, {}, model=ScriptedLlm(script=[], requests=[]))
+    assert runtime.memory is not None
+    api = create_server(settings, runtime, web=False, verifier=StaticVerifier())
+    with TestClient(api) as client:
+        svc = runtime.memory
+
+        async def seed() -> None:
+            await _episodes_then_fact(svc, "megabrain")
+
+        client.portal.call(seed)
+        q = {"q": "deploy meu-blog pods", "kind": "fact", "limit": 1}
+        found = client.get("/api/memory", params=q, headers=OK).json()
+        assert [i["text"] for i in found["items"]] == ["Antonio faz deploy às sextas"]

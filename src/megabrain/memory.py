@@ -750,8 +750,15 @@ class MegabrainMemoryService(BaseMemoryService):
         return items, int(total or 0)
 
     async def search(
-        self, *, app_name: str, user_id: str, query: str, limit: int | None = None
+        self,
+        *,
+        app_name: str,
+        user_id: str,
+        query: str,
+        limit: int | None = None,
+        kind: str | None = None,
     ) -> list[MemoryItem]:
+        """Busca híbrida. `kind` filtra nas consultas, antes do corte em `limit`."""
         query = " ".join(query.split())[:1000]
         if not query:
             return []
@@ -764,10 +771,12 @@ class MegabrainMemoryService(BaseMemoryService):
             qvec = vectors[0] if vectors else None
         async with engine.connect() as conn:
             if self.is_postgres:
-                by_vector = await self._pg_vector(conn, app_name, owner, qvec, k * 3)
-                by_text = await self._pg_text(conn, app_name, owner, query, k * 3)
+                by_vector = await self._pg_vector(conn, app_name, owner, qvec, k * 3, kind)
+                by_text = await self._pg_text(conn, app_name, owner, query, k * 3, kind)
             else:
-                by_vector, by_text = await self._sqlite_rank(conn, app_name, owner, query, qvec)
+                by_vector, by_text = await self._sqlite_rank(
+                    conn, app_name, owner, query, qvec, kind
+                )
         return self._fuse(by_vector, by_text, k)
 
     def _fuse(
@@ -789,8 +798,12 @@ class MegabrainMemoryService(BaseMemoryService):
         best = sorted(scores, key=lambda rid: scores[rid], reverse=True)[:k]
         return [self._item(rows[rid], scores[rid]) for rid in best]
 
+    def _scope(self, app: str, owner: str, kind: str | None) -> list[Any]:
+        t = self.table
+        return [t.c.app == app, t.c.owner == owner, *([t.c.kind == kind] if kind else [])]
+
     async def _pg_vector(
-        self, conn: Any, app: str, owner: str, qvec: list[float] | None, k: int
+        self, conn: Any, app: str, owner: str, qvec: list[float] | None, k: int, kind: str | None
     ) -> list[tuple[Any, float]]:
         if qvec is None:
             return []
@@ -808,7 +821,7 @@ class MegabrainMemoryService(BaseMemoryService):
                 t.c.created_at,
                 distance.label("distance"),
             )
-            .where(t.c.app == app, t.c.owner == owner, t.c.embedding.is_not(None))
+            .where(*self._scope(app, owner, kind), t.c.embedding.is_not(None))
             .where(distance <= 1.0 - self.min_similarity)
             .order_by(distance)
             .limit(k)
@@ -816,7 +829,7 @@ class MegabrainMemoryService(BaseMemoryService):
         return [(r, 1.0 - float(r.distance)) for r in rows]
 
     async def _pg_text(
-        self, conn: Any, app: str, owner: str, query: str, k: int
+        self, conn: Any, app: str, owner: str, query: str, k: int, kind: str | None
     ) -> list[tuple[Any, float]]:
         t = self.table
         doc = sa.func.to_tsvector(sa.literal_column("'portuguese'::regconfig"), t.c.text)
@@ -832,14 +845,20 @@ class MegabrainMemoryService(BaseMemoryService):
                 t.c.created_at,
                 rank.label("rank"),
             )
-            .where(t.c.app == app, t.c.owner == owner, doc.op("@@")(tsq))
+            .where(*self._scope(app, owner, kind), doc.op("@@")(tsq))
             .order_by(rank.desc())
             .limit(k)
         )
         return [(r, float(r.rank)) for r in rows]
 
     async def _sqlite_rank(
-        self, conn: Any, app: str, owner: str, query: str, qvec: list[float] | None
+        self,
+        conn: Any,
+        app: str,
+        owner: str,
+        query: str,
+        qvec: list[float] | None,
+        kind: str | None,
     ) -> tuple[list[tuple[Any, float]], list[tuple[Any, float]]]:
         t = self.table
         rows = list(
@@ -853,7 +872,7 @@ class MegabrainMemoryService(BaseMemoryService):
                     t.c.created_at,
                     t.c.embedding,
                 )
-                .where(t.c.app == app, t.c.owner == owner)
+                .where(*self._scope(app, owner, kind))
                 .order_by(t.c.created_at.desc())
                 .limit(5000)
             )
