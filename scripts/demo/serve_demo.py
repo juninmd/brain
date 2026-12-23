@@ -605,12 +605,20 @@ async def seed_extras(runtime: AppRuntime) -> None:
                 )
             )
     from megabrain.config_db import usage_users
+    from megabrain.users import UserDirectory
+
+    # Quem entrou por grupo de e-mail aparece na tela depois do primeiro acesso.
+    groups = UserDirectory.from_settings(settings)
+    groups.admit("carla", ["carla@empresa.com"])
+    groups.admit("davi", ["davi@empresa.com"])
 
     with get_engine(settings).begin() as conn:
         conn.execute(usage_users.delete())
         for i in range(6, -1, -1):
             day = (today - timedelta(days=i)).isoformat()
             for login, model, tin, tout in [
+                ("carla", "anthropic/claude-sonnet", 120_000, 15_000),
+                ("davi", "openai/gpt-5-mini", 30_000, 4_000),
                 ("juninmd", "anthropic/claude-sonnet", 180_000, 21_000),
                 ("juninmd", "openai/gpt-5-mini", 60_000, 9_000),
                 ("maria", "openai/gpt-5-mini", 90_000, 12_000),
@@ -847,6 +855,7 @@ servers:
         plugin_marketplaces_file=marketplaces,
         litellm_api_key=SecretStr("demo"),
         megabrain_users="juninmd:admin:Antonio,maria:member:Maria,joao:member:João",
+        megabrain_groups="plataforma=admin:carla@empresa.com;time=member:@empresa.com",
         megabrain_owner_name="Antonio",
         mcp_servers_file=registry,
         audit_dir=data / "audit",
