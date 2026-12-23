@@ -7,7 +7,7 @@ describe('memória', () => {
       question: 'o CI passou?',
       answer: 'Sim.\nTudo verde.',
     });
-    expect(splitEpisode('Maria Silva perguntou: e o deploy?\nbrain respondeu: Ok.')).toEqual({
+    expect(splitEpisode('Maria Silva perguntou: e o deploy?\nmegabrain respondeu: Ok.')).toEqual({
       question: 'e o deploy?',
       answer: 'Ok.',
     });
