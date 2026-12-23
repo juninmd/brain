@@ -65,6 +65,8 @@ class Settings(BaseSettings):
 
     # --- Skills (agentskills.io, ver skills.py) ---
     skills_enabled: bool = True
+    # Agente principal com ferramentas para listar, criar, editar e conversar com agentes da tela.
+    custom_agents_tools_enabled: bool = True
     # Skills revisadas em PR (uma pasta por skill, com SKILL.md).
     skills_dir: Path = _REPO_ROOT / "skills"
     # Skills cadastradas pela tela de configurações (só admin). No cluster: PVC.

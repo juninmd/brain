@@ -93,6 +93,16 @@ def make_agents_router(
                 "servers": servers,
                 "skills": skills,
                 "default_model": settings().megabrain_model,
+                # O agente principal (coordenador) existe sempre e não fica no banco.
+                "principal": {
+                    "name": "megabrain",
+                    "model": settings().megabrain_model,
+                    "tools": (
+                        ["list_agents", "create_agent", "update_agent", "ask_agent"]
+                        if settings().custom_agents_tools_enabled
+                        else []
+                    ),
+                },
             }
 
         return await asyncio.to_thread(read)
