@@ -12,12 +12,12 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import ValidationError
 
-from megabrain.config import Settings
-from megabrain.evals import EvalCase, EvalSuite, Observed, grade, observe
-from megabrain.factory import build_app
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.users import UserDirectory
+from brain.config import Settings
+from brain.evals import EvalCase, EvalSuite, Observed, grade, observe
+from brain.factory import build_app
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_agent_flow import audit_kinds
 from tests.test_users import ADMIN, MARIA, MapVerifier
@@ -37,7 +37,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
     out = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     out.mcp_servers_file.write_text("servers: []\n")

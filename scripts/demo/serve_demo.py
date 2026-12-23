@@ -1,4 +1,4 @@
-"""Sobe o megabrain local com um modelo roteirizado e MCPs fictícios (sem LiteLLM nem tokens).
+"""Sobe o Brain local com um modelo roteirizado e MCPs fictícios (sem LiteLLM nem tokens).
 
 Uso: uv run python scripts/demo/serve_demo.py  -> http://127.0.0.1:8080
 Serve para ver/fotografar a UI (web/dist) e homologar o fluxo A2UI ponta a ponta.
@@ -24,12 +24,12 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import SecretStr
 
-from megabrain.a2ui_catalog import CATALOG_ID
-from megabrain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
-from megabrain.config import Settings
-from megabrain.github_auth import GitHubTokenVerifier
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
+from brain.a2ui_catalog import CATALOG_ID
+from brain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
+from brain.config import Settings
+from brain.github_auth import GitHubTokenVerifier
+from brain.runtime import AppRuntime
+from brain.server import create_server
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
@@ -386,8 +386,8 @@ async def seed_extras(runtime: AppRuntime) -> None:
     from google.adk.runners import Runner
     from google.adk.sessions import DatabaseSessionService
 
-    from megabrain.config_db import get_engine, usage_agents, usage_days
-    from megabrain.routines import Routine, RoutineStore
+    from brain.config_db import get_engine, usage_agents, usage_days
+    from brain.routines import Routine, RoutineStore
 
     settings = runtime.settings
     service = DatabaseSessionService(db_url=settings.session_db_url)
@@ -415,7 +415,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
             pass
     await runner.close()
 
-    from megabrain.evals import EvalCase, EvalStore, EvalSuite
+    from brain.evals import EvalCase, EvalStore, EvalSuite
 
     evals = EvalStore(settings)
     deploy = EvalSuite(
@@ -515,7 +515,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
         ],
     )
 
-    from megabrain.hooks import Hook, HookStore
+    from brain.hooks import Hook, HookStore
 
     hook_store = HookStore(settings)
     for data in (
@@ -543,7 +543,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
         },
     ):
         hook_store.save(Hook.validate(data), login="juninmd", create=True)
-    from megabrain.custom_agents import AgentStore, CustomAgent
+    from brain.custom_agents import AgentStore, CustomAgent
 
     agents = AgentStore(settings)
     for data in (
@@ -575,7 +575,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
         agents.save(CustomAgent.validate(data), login="juninmd", create=True)
     runtime.reload()
 
-    from megabrain.policies import GuardrailConfig, GuardrailStore
+    from brain.policies import GuardrailConfig, GuardrailStore
 
     GuardrailStore(settings).save(
         GuardrailConfig(
@@ -607,7 +607,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
             usage_days.insert().values(day=today.isoformat(), llm_calls=37, spend_start=base)
         )
         for agent, tin, tout in [
-            ("megabrain", 410_000, 52_000),
+            ("brain", 410_000, 52_000),
             ("cluster_agent", 260_000, 31_000),
             ("github_agent", 190_000, 22_000),
             ("meu_blog_agent", 70_000, 9_000),
@@ -617,8 +617,8 @@ async def seed_extras(runtime: AppRuntime) -> None:
                     day=today.isoformat(), agent=agent, calls=40, tokens_in=tin, tokens_out=tout
                 )
             )
-    from megabrain.config_db import usage_users
-    from megabrain.users import UserDirectory
+    from brain.config_db import usage_users
+    from brain.users import UserDirectory
 
     # Quem entrou por grupo de e-mail aparece na tela depois do primeiro acesso.
     groups = UserDirectory.from_settings(settings)
@@ -647,7 +647,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
                         tokens_out=tout,
                     )
                 )
-    from megabrain.limits import LimitsConfig, LimitsStore, UserLimit
+    from brain.limits import LimitsConfig, LimitsStore, UserLimit
 
     LimitsStore(settings).save(
         LimitsConfig(
@@ -726,15 +726,15 @@ async def seed_memory(runtime: AppRuntime) -> None:
         )
         events.append(
             Event(
-                author="megabrain",
+                author="brain",
                 invocation_id=f"seed{i}",
                 timestamp=ts + 5,
                 content=types.Content(role="model", parts=[types.Part(text=a)]),
             )
         )
-    await svc.add_events_to_memory(app_name="megabrain", user_id="juninmd", events=events)
+    await svc.add_events_to_memory(app_name="brain", user_id="juninmd", events=events)
     await svc.add_facts(
-        app_name="megabrain",
+        app_name="brain",
         user_id="juninmd",
         texts=[
             "Antonio prefere deploys depois das 22h, fora do horário de uso",
@@ -749,7 +749,7 @@ async def seed_memory(runtime: AppRuntime) -> None:
     if store is None or indexer is None:
         return
     sources = {
-        "juninmd/megabrain": ROOT,
+        "juninmd/brain": ROOT,
         "juninmd/app-charts": ROOT.parent / "app-charts",
     }
     for repo, base in sources.items():
@@ -767,7 +767,7 @@ async def seed_memory(runtime: AppRuntime) -> None:
             )
     indexer.status.finished_at = datetime.now(UTC).isoformat(timespec="seconds")
     indexer.status.repos = {
-        "juninmd/megabrain": {"ok": True, "documents": 4, "updated": 4, "removed": 0},
+        "juninmd/brain": {"ok": True, "documents": 4, "updated": 4, "removed": 0},
         "juninmd/app-charts": {"ok": True, "documents": 2, "updated": 0, "removed": 0},
     }
     await store.close()
@@ -826,7 +826,7 @@ def main() -> None:
     import demo_plugins
 
     demo_plugins.install()
-    data = Path(tempfile.mkdtemp(prefix="megabrain-demo-"))
+    data = Path(tempfile.mkdtemp(prefix="brain-demo-"))
     registry = data / "mcp.yaml"
     registry.write_text(
         f"""
@@ -867,9 +867,9 @@ servers:
         _env_file=None,
         plugin_marketplaces_file=marketplaces,
         litellm_api_key=SecretStr("demo"),
-        megabrain_users="juninmd:admin:Antonio,maria:member:Maria,joao:member:João",
-        megabrain_groups="plataforma=admin:carla@empresa.com;time=member:@empresa.com",
-        megabrain_owner_name="Antonio",
+        brain_users="juninmd:admin:Antonio,maria:member:Maria,joao:member:João",
+        brain_groups="plataforma=admin:carla@empresa.com;time=member:@empresa.com",
+        brain_owner_name="Antonio",
         mcp_servers_file=registry,
         audit_dir=data / "audit",
         kill_file=data / "KILL",
@@ -882,7 +882,7 @@ servers:
         knowledge_refresh_hours=0,
         github_token=SecretStr("demo-sem-rede"),  # só para a tela mostrar o indexador ativo
         knowledge_repos=[
-            "juninmd/megabrain",
+            "juninmd/brain",
             "juninmd/app-charts",
             "juninmd/meu-blog",
             "juninmd/loja-exemplo",

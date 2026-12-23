@@ -1,4 +1,4 @@
-// API de agentes da tela (só admin). Mutação exige X-Megabrain-Request (CSRF).
+// API de agentes da tela (só admin). Mutação exige X-Brain-Request (CSRF).
 import {ApiError} from './mcpApi';
 import {tr} from './i18n';
 
@@ -23,7 +23,7 @@ export type SkillOption = {name: string; description: string; source: string};
 export type Principal = {name: string; model: string; tools: string[]};
 export type AgentsList = {agents: AgentInfo[]; servers: ServerOption[]; skills: SkillOption[]; default_model: string; principal?: Principal};
 
-const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
+const headers = {'Content-Type': 'application/json', 'X-Brain-Request': '1'};
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {

@@ -91,7 +91,7 @@ function Github({size = 16}: {size?: number}) {
   );
 }
 
-const SESSION_KEY = 'megabrain.session';
+const SESSION_KEY = 'brain.session';
 
 function suggestionsFor(integrations: Integration[]) {
   const out: {icon: typeof Boxes; title: string; text: string}[] = [];
@@ -183,7 +183,7 @@ const HASH_OF_TAB: Record<IntegrationsTab, string> = {
   accounts: '#integracoes/contas',
   market: '#integracoes/marketplace',
 };
-const RAIL_KEY = 'megabrain.rail';
+const RAIL_KEY = 'brain.rail';
 
 export default function App() {
   const [overview, setOverview] = useState<Overview | null>(null);

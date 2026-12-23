@@ -37,7 +37,7 @@ export function UsersUsage() {
         )}
       </h2>
       <p className="muted small section-sub">
-        <Rich text="Quem entra e o perfil vêm de <code>MEGABRAIN_USERS</code> e dos grupos por e-mail de <code>MEGABRAIN_GROUPS</code> no deploy (e do <code>--github-user</code> do oauth2-proxy); não dá para editar aqui. O gasto de cada pessoa é estimado: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia." />
+        <Rich text="Quem entra e o perfil vêm de <code>BRAIN_USERS</code> e dos grupos por e-mail de <code>BRAIN_GROUPS</code> no deploy (e do <code>--github-user</code> do oauth2-proxy); não dá para editar aqui. O gasto de cada pessoa é estimado: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia." />
       </p>
       {error && <div className="error"><CircleAlert size={15} /> {error}</div>}
       {!data && !error && <p className="muted"><Loader2 size={15} className="spin" /> {tr('carregando uso…')}</p>}

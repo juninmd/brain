@@ -5,8 +5,10 @@ modelos servidos por um **LiteLLM** seu. Ele conversa com seus projetos, nuvens 
 através de **MCP**, sempre autenticado com **GitHub**, e com o **cluster Kubernetes** onde roda,
 em modo somente leitura.
 
-O projeto se chamava **megabrain**. O nome continua nos identificadores técnicos: pacote,
-imagem, CLI, namespace, variáveis `MEGABRAIN_*`, banco e rota `/a2a/megabrain`.
+O projeto se chamava **megabrain**. Ao subir, o `brain serve` leva sozinho as conversas, a memória
+e a base de conhecimento gravadas com o nome antigo (`src/brain/rename.py`; o SQLite de sessões ganha
+antes uma cópia `.pre-brain`). As variáveis `MEGABRAIN_*`, a rota `/a2a/megabrain` e o cabeçalho
+`X-Megabrain-Request` ainda são aceitos.
 
 O repositório não guarda nada de quem instala: os MCPs dos seus projetos, as credenciais de
 cada usuário, as skills criadas na tela e os ajustes (modelo, orçamento, repositórios do RAG,
@@ -15,7 +17,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 
 ```
                        ┌────────────────── Brain (ADK App) ──────────────────┐
- UI web (A2UI) ─────▶ │ coordenador `megabrain` (LiteLlm → cloud/auto)       │
+ UI web (A2UI) ─────▶ │ coordenador `brain` (LiteLlm → cloud/auto)           │
  Telegram (auth GH)    │   ├─ github_agent ──▶ GitHub MCP oficial (read-only)  │
                        │   ├─ cluster_agent ─▶ kubernetes-mcp-server (stdio)   │
                        │   ├─ argocd/grafana/aws/... ─▶ MCPs oficiais         │
@@ -46,7 +48,7 @@ A UI em `web/` (React 19 + Vite) é servida pelo próprio Brain em `/`, atrás d
 autenticação GitHub. Ela fala com a API HTTP do ADK (`/run_sse`, streaming) e renderiza
 **A2UI 1.0** (Agent-to-UI, Google) com `@a2ui/react` e um catálogo próprio: o básico v1 mais
 componentes de DevOps com visual pronto e responsivo (`Header`, `Metric`, `StatusBadge`,
-`Progress`, `ListItem`), definidos em `src/megabrain/a2ui_catalog.py` e `web/src/a2uiCatalog.tsx`.
+`Progress`, `ListItem`), definidos em `src/brain/a2ui_catalog.py` e `web/src/a2uiCatalog.tsx`.
 No celular o menu vira gaveta e as telas se ajustam à largura:
 
 - o agente raiz ganha a ferramenta `send_a2ui_json_to_client` (`a2ui-adk`) **só em sessões da UI web**
@@ -102,7 +104,7 @@ somente leitura, como qualquer outro. Só admin acessa.
 
 Regras de segurança (mais rígidas que o YAML do GitOps):
 - só quem passa na autenticação GitHub (allowlist) altera; rotas de escrita exigem o cabeçalho
-  `X-Megabrain-Request` e mesma origem (anti-CSRF, já que o login do browser é por cookie);
+  `X-Brain-Request` e mesma origem (anti-CSRF, já que o login do browser é por cookie);
 - só HTTP: **stdio nunca** pela tela (seria execução de comando). URL `https://`, ou `http://` só
   para `*.svc.cluster.local`; loopback, link-local (metadata), IP privado literal e credenciais
   na URL são recusados;
@@ -132,8 +134,8 @@ O Brain não espera só você perguntar:
   imagens (as grandes são reduzidas no navegador), PDF e qualquer arquivo de texto em UTF-8. Do PDF
   fica só o texto, extraído num processo à parte com limite de tempo e memória; PDF digitalizado,
   Word e Excel não são lidos. O conteúdo vai ao modelo marcado como dado, não vira memória e não
-  aparece na auditoria. Conversa com imagem usa `MEGABRAIN_MODEL_VISION`: defina um modelo que
-  enxergue imagem, se nem todos por trás do `MEGABRAIN_MODEL` enxergam.
+  aparece na auditoria. Conversa com imagem usa `BRAIN_MODEL_VISION`: defina um modelo que
+  enxergue imagem, se nem todos por trás do `BRAIN_MODEL` enxergam.
 - **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela.
 - **Aprovações pendentes**: o sino na barra de cima lista toda ação de escrita parada nas suas
   conversas e rotinas (`GET /api/approvals`, só leitura). Aprovar ou negar dali manda o mesmo
@@ -150,7 +152,7 @@ O Brain não espera só você perguntar:
   ter respondido, então aparece o real por trás de `cloud/auto`). O gasto por pessoa é
   **estimado**: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
   A2A e Telegram contam para a pessoa por trás deles. Quem entra e o perfil continuam só no
-  deploy (`MEGABRAIN_USERS`).
+  deploy (`BRAIN_USERS`).
 - **Avaliações** (tela própria, só admin): conjuntos de perguntas de teste com o que a resposta
   precisa ter: trechos que devem ou não aparecer, agentes e ferramentas que devem participar ou
   não, se o Brain deve pedir aprovação e um teto de tokens. *Rodar* manda cada pergunta ao Brain
@@ -187,7 +189,7 @@ O Brain não espera só você perguntar:
 ### Memória de longo prazo
 
 O Brain lembra de conversas anteriores. É um `BaseMemoryService` próprio do ADK
-(`src/megabrain/memory.py`), no Postgres do cluster com **pgvector** (o Qdrant da versão antiga
+(`src/brain/memory.py`), no Postgres do cluster com **pgvector** (o Qdrant da versão antiga
 não existe mais no cluster):
 
 - **Fatos**: coisas duradouras que você disse ("prefiro deploys depois das 22h"). O agente salva
@@ -209,7 +211,7 @@ Regras de segurança:
   próprias memórias; rotas de escrita exigem o cabeçalho anti-CSRF.
 - Toda gravação e remoção vai para a auditoria (`memory_write`, `memory_delete`) só com tamanho
   e hash, nunca o texto.
-- O Telegram fala como o primeiro admin de `MEGABRAIN_USERS`: o que você conta lá, ele lembra
+- O Telegram fala como o primeiro admin de `BRAIN_USERS`: o que você conta lá, ele lembra
   na web e vice-versa. Cada usuário tem a própria memória; ninguém lê a de outro.
 
 ### Base de conhecimento (RAG com pgvector)
@@ -299,7 +301,7 @@ Regras de segurança (instruções são tratadas como código, igual às skills 
 
 ### Agente principal: cria, edita e conversa com os outros agentes
 
-O coordenador (`megabrain`) é o agente principal: existe sempre, não fica no banco e não pode
+O coordenador (`brain`) é o agente principal: existe sempre, não fica no banco e não pode
 ser removido. Pela conversa ele tem quatro ferramentas para os agentes da tela:
 
 | Ferramenta | O que faz | Aprovação |
@@ -368,8 +370,8 @@ para a auditoria (`plugin_config`) com repositório, commit e hash.
 Com `A2A_ENABLED=true`, o Brain fala [A2A](https://a2a-protocol.org) 1.0 (e aceita clientes
 0.3):
 
-- `POST /a2a/megabrain`: JSON-RPC (SendMessage, streaming, tarefas).
-- `GET /a2a/megabrain/.well-known/agent-card.json`: Agent Card com o esquema `github` (bearer) e
+- `POST /a2a/brain`: JSON-RPC (SendMessage, streaming, tarefas).
+- `GET /a2a/brain/.well-known/agent-card.json`: Agent Card com o esquema `github` (bearer) e
   uma skill por especialista. O card se atualiza quando um MCP novo é cadastrado.
 
 Exemplo com ADK em outro projeto:
@@ -378,9 +380,9 @@ Exemplo com ADK em outro projeto:
 import httpx
 from google.adk.a2a.agent import RemoteA2aAgent
 
-megabrain = RemoteA2aAgent(
-    name="megabrain",
-    agent_card="https://megabrain.example.com/a2a/megabrain/.well-known/agent-card.json",
+brain = RemoteA2aAgent(
+    name="brain",
+    agent_card="https://brain.example.com/a2a/brain/.well-known/agent-card.json",
     httpx_client=httpx.AsyncClient(
         headers={"Authorization": f"Bearer {token_github}"}, timeout=120
     ),
@@ -388,7 +390,7 @@ megabrain = RemoteA2aAgent(
 ```
 
 Regras de segurança:
-- **Mesma autenticação da API.** Token GitHub de um login em `MEGABRAIN_USERS` (um PAT
+- **Mesma autenticação da API.** Token GitHub de um login em `BRAIN_USERS` (um PAT
   sem permissão de repo basta). Card e RPC exigem o token; sem ele, 401.
 - **Sem aprovações via A2A.** Outro agente não substitui um humano: numa sessão A2A, nenhuma
   ferramenta que pede aprovação roda (bloqueio `a2a_write` na auditoria).
@@ -401,7 +403,7 @@ Regras de segurança:
 | Decisão | Motivo |
 |---|---|
 | ADK em Python | É o SDK de referência do ADK (2.x): sub-agentes `single_turn`, `McpToolset`, plugins, confirmação humana nativa e Dev UI. |
-| LiteLLM via `litellm_proxy/<modelo>` | Toda IA passa pelo proxy, com chave virtual própria (`user_id=megabrain`). Provider e fallback ficam com o LiteLLM. |
+| LiteLLM via `litellm_proxy/<modelo>` | Toda IA passa pelo proxy, com chave virtual própria (`user_id=brain`). Provider e fallback ficam com o LiteLLM. |
 | Um especialista por servidor MCP | Modelos `cloud/*` escolhem melhor a ferramenta com poucas tools por agente. |
 | GitHub MCP remoto em read-only + lockdown | Cobre todos os repos. `X-MCP-Lockdown` esconde conteúdo de quem não tem push (anti prompt-injection). |
 | kubernetes-mcp-server por **stdio** dentro do pod | Nenhuma porta nova no cluster. Usa o ServiceAccount do Brain (ClusterRole `view`, que não lê Secrets) + `read_only`, `disable_destructive` e `denied_resources`. |
@@ -433,30 +435,30 @@ A auditoria (`guardrail`, `guardrail_config`) guarda só o tipo e a quantidade, 
 - **Aprovação humana para escrita.** Em `mode: confirm_writes` as tools de escrita pausam com
   `adk_request_confirmation` (botões no Telegram ou card na Dev UI). Nada roda antes do "Aprovar".
 - **Auditoria imutável.** Toda mensagem (só o hash), chamada e resultado de tool vão para
-  `data/audit/audit.jsonl` com hash-chain. `megabrain audit-verify` detecta adulteração.
+  `data/audit/audit.jsonl` com hash-chain. `brain audit-verify` detecta adulteração.
 - **Kill switch.** Arquivo `data/KILL` ou `/kill` no Telegram param modelo e tools na hora.
 - **Orçamento.** `DAILY_LLM_CALL_CAP` por dia (persistido no banco) e `MAX_LLM_CALLS_PER_RUN` por
   pedido; teto opcional em dólar por dia (`DAILY_SPEND_CAP_USD`, lido do LiteLLM).
 - **API autenticada com GitHub.** Toda rota (menos `/healthz`) exige token GitHub de um login em
-  `MEGABRAIN_USERS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
+  `BRAIN_USERS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
   WebSockets (`/run_live` do ADK) são recusados: a UI não usa e eles ficavam fora da checagem.
-- **Multiusuário com allowlist.** `MEGABRAIN_USERS=login:papel:Nome,...` (sem padrão no código:
+- **Multiusuário com allowlist.** `BRAIN_USERS=login:papel:Nome,...` (sem padrão no código:
   sem a variável, ninguém entra). Usuários continuam fora do banco de propósito: quem entra é
   decidido no deploy, nunca pela tela. Cada login só acessa as próprias sessões (`/apps/*/users/<login>/…`
   e o `user_id` de `/run`/`/run_sse` precisam ser o próprio login, para o admin também), a própria
   memória e os próprios eventos da auditoria. Membros não abrem configurações, não reindexam, não
   usam as rotas de dev/eval do ADK e não aprovam escrita (bloqueio `member_write`). Para liberar
-  alguém: adicione o login em `MEGABRAIN_USERS` **e** no `--github-user` do oauth2-proxy.
-- **Grupos por e-mail.** `MEGABRAIN_GROUPS=nome=papel:email,@dominio;...` (também só no deploy)
+  alguém: adicione o login em `BRAIN_USERS` **e** no `--github-user` do oauth2-proxy.
+- **Grupos por e-mail.** `BRAIN_GROUPS=nome=papel:email,@dominio;...` (também só no deploy)
   libera quem tem um e-mail **verificado** na conta GitHub que case com um grupo: primeiro o
   e-mail exato, depois o domínio, na ordem dos grupos. O papel vem do grupo e é recalculado a
   cada validação do token (5 minutos de cache); tirar o e-mail do grupo tira o acesso no próximo
   ciclo. Os e-mails vêm de `GET /user/emails` (escopo `user:email`, que o oauth2-proxy já pede);
-  sem o escopo, a pessoa fica de fora. Quem está em `MEGABRAIN_USERS` mantém o papel de lá. O
+  sem o escopo, a pessoa fica de fora. Quem está em `BRAIN_USERS` mantém o papel de lá. O
   oauth2-proxy também precisa deixar essas pessoas entrarem (`--email-domain` ou
   `--authenticated-emails-file`). A tela de usuários mostra o grupo ao lado do papel. Limites:
   quem entra por grupo só aparece na tela depois do primeiro acesso, e o Telegram continua
-  falando como o primeiro admin de `MEGABRAIN_USERS`.
+  falando como o primeiro admin de `BRAIN_USERS`.
 - **Segredos só no ambiente ou cifrados no banco.** O YAML de MCP recusa `Authorization` literal e
   recusa mandar token por `http://` fora de `*.svc.cluster.local`. O subprocesso stdio não herda o
   ambiente. Tokens cadastrados pela tela/CLI vão cifrados com Fernet (`MCP_SECRETS_KEY`).
@@ -466,9 +468,9 @@ A auditoria (`guardrail`, `guardrail_config`) guarda só o tipo e a quantidade, 
 
 ```bash
 uv sync
-cp .env.example .env          # preencha LITELLM_API_KEY, MEGABRAIN_USERS, MCP_SECRETS_KEY (e tokens)
-uv run megabrain check        # homologa LiteLLM + cada servidor MCP de verdade
-uv run megabrain serve --web  # API ADK + Dev UI em :8080 (auth GitHub)
+cp .env.example .env          # preencha LITELLM_API_KEY, BRAIN_USERS, MCP_SECRETS_KEY (e tokens)
+uv run brain check        # homologa LiteLLM + cada servidor MCP de verdade
+uv run brain serve --web  # API ADK + Dev UI em :8080 (auth GitHub)
 ```
 
 Com Docker (build da imagem + Postgres com pgvector, segredos só no `.env`):
@@ -484,11 +486,11 @@ Chamada pela API do ADK:
 
 ```bash
 curl -s localhost:8080/run -H "Authorization: Bearer $(gh auth token)" -H 'content-type: application/json' \
-  -d '{"appName":"megabrain","userId":"<seu-login>","sessionId":"s1",
+  -d '{"appName":"brain","userId":"<seu-login>","sessionId":"s1",
        "newMessage":{"role":"user","parts":[{"text":"o CI do meu-app passou e o pod está saudável?"}]}}'
 ```
 
-No cluster: imagem `ghcr.io/juninmd/megabrain`, um Deployment com o ServiceAccount de leitura,
+No cluster: imagem `ghcr.io/juninmd/brain`, um Deployment com o ServiceAccount de leitura,
 Postgres com pgvector e um oauth2-proxy com login GitHub na frente (exemplo de manifests com
 Argo CD + External Secrets em `juninmd/app-charts`, pasta `megabrain/`).
 
@@ -498,7 +500,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 
 | Tabela | O que guarda | Onde se edita |
 |---|---|---|
-| `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `megabrain mcp import` |
+| `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `brain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
 | `mb_hooks` | hooks declarativos (momento, filtro, ação) | Hooks |
@@ -517,14 +519,14 @@ a partir do repositório de cada um. Para um servidor que não tem plugin, use a
 o terminal (o segredo vem de variável de ambiente):
 
 ```bash
-cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- megabrain mcp import - --login <seu-login>
+cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- brain mcp import - --login <seu-login>
 servers:
   - name: meu_app
     description: "meu-app: o que ele sabe responder"
     url: http://meu-app.meu-ns.svc.cluster.local:3000/mcp
     auth: github_identity        # none | github_identity | secret (com secret_env: VAR)
 YAML
-kubectl -n megabrain exec deploy/megabrain -- megabrain mcp list
+kubectl -n megabrain exec deploy/megabrain -- brain mcp list
 ```
 
 ## Integrações MCP

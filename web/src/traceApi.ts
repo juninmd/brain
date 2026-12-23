@@ -36,4 +36,4 @@ export const toolState = (s: {ok: boolean | null}) => (s.ok === null ? 'pending'
 
 /** Nome curto do agente, como na tela de uso. */
 export const who = (agent: string) =>
-  agent === 'megabrain' ? tr('coordenador') : agent.replace(/^custom_/, '').replace(/_agent$/, '');
+  agent === 'brain' ? tr('coordenador') : agent.replace(/^custom_/, '').replace(/_agent$/, '');

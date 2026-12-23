@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {reauthPath} from './adk';
 
-const res = (status: number, to?: string) => new Response(null, {status, headers: to ? {'X-Megabrain-Reauth': to} : {}});
+const res = (status: number, to?: string) => new Response(null, {status, headers: to ? {'X-Brain-Reauth': to} : {}});
 
 describe('reauthPath', () => {
   it('segue só caminhos locais em 401', () => {

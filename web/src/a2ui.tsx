@@ -4,7 +4,7 @@ import {A2uiSurface, MarkdownContext, type ReactCatalogComponent} from '@a2ui/re
 import {injectStyles} from '@a2ui/react/styles';
 import {MessageProcessor, type ActionPayload, type SurfaceModel} from '@a2ui/web_core';
 import {basicCatalog} from '@a2ui/web_core/catalogs/basic/v1';
-import {devopsCatalog} from './a2uiCatalog';
+import {devopsCatalog, legacyDevopsCatalog} from './a2uiCatalog';
 import {renderMarkdown} from '@a2ui/markdown-it';
 
 injectStyles();
@@ -53,7 +53,7 @@ export function deliver(processor: Processor, messages: unknown[]): string | nul
 }
 
 export function useProcessor(onAction: (a: ActionPayload) => void, resetKey: string): Processor {
-  return useMemo(() => new MessageProcessor<ReactCatalogComponent>([devopsCatalog, basicCatalog], onAction), [resetKey]);
+  return useMemo(() => new MessageProcessor<ReactCatalogComponent>([devopsCatalog, legacyDevopsCatalog, basicCatalog], onAction), [resetKey]);
 }
 
 function useSurfaces(processor: Processor): ReadonlyMap<string, SurfaceModel<ReactCatalogComponent>> {

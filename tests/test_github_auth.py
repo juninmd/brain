@@ -4,11 +4,11 @@ import respx
 from fastapi.testclient import TestClient
 from google.adk.apps import App
 
-from megabrain.access import reauth_url
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.github_auth import GITHUB_USER_URL, GitHubTokenVerifier
-from megabrain.server import create_server
+from brain.access import reauth_url
+from brain.config import Settings
+from brain.factory import build_app
+from brain.github_auth import GITHUB_USER_URL, GitHubTokenVerifier
+from brain.server import create_server
 from tests.conftest import ScriptedLlm, fake_server_yaml
 
 
@@ -86,7 +86,7 @@ def test_server_requires_github_auth(settings: Settings, tmp_path) -> None:  # t
         assert client.get("/list-apps").status_code == 401
         assert client.get("/list-apps", headers={"Authorization": "Bearer bad"}).status_code == 401
         ok = client.get("/list-apps", headers={"Authorization": "Bearer good"})
-        assert ok.status_code == 200 and ok.json() == ["megabrain"]
+        assert ok.status_code == 200 and ok.json() == ["brain"]
         # token vindo do oauth2-proxy (--pass-access-token)
         via_proxy = client.get("/list-apps", headers={"X-Forwarded-Access-Token": "good"})
         assert via_proxy.status_code == 200
@@ -95,7 +95,7 @@ def test_server_requires_github_auth(settings: Settings, tmp_path) -> None:  # t
 def test_overview_and_web_ui_behind_auth(settings: Settings, tmp_path) -> None:  # type: ignore[no-untyped-def]
     web = tmp_path / "web"
     web.mkdir()
-    (web / "index.html").write_text("<!doctype html><title>megabrain</title>")
+    (web / "index.html").write_text("<!doctype html><title>brain</title>")
     s = settings.model_copy(
         update={"mcp_servers_file": fake_server_yaml(tmp_path), "webui_dir": web}
     )
@@ -106,7 +106,7 @@ def test_overview_and_web_ui_behind_auth(settings: Settings, tmp_path) -> None: 
     with TestClient(api) as client:
         assert client.get("/").status_code == 401
         assert client.get("/api/overview").status_code == 401
-        assert "megabrain" in client.get("/", headers=good).text
+        assert "brain" in client.get("/", headers=good).text
         data = client.get("/api/overview", headers=good).json()
         assert data["login"] == "juninmd"
         assert [i["name"] for i in data["integrations"]] == ["fake"]
@@ -115,13 +115,13 @@ def test_overview_and_web_ui_behind_auth(settings: Settings, tmp_path) -> None: 
         assert data["killed"] is False
         assert data["audit"][0]["data"]["tool"] == "fake_list_items"
         # a API do ADK continua com prioridade sobre a UI estática
-        assert client.get("/list-apps", headers=good).json() == ["megabrain"]
+        assert client.get("/list-apps", headers=good).json() == ["brain"]
 
 
-def test_megabrain_ui_wins_over_adk_dev_ui_redirect(settings: Settings, tmp_path) -> None:  # type: ignore[no-untyped-def]
+def test_brain_ui_wins_over_adk_dev_ui_redirect(settings: Settings, tmp_path) -> None:  # type: ignore[no-untyped-def]
     web = tmp_path / "web"
     web.mkdir()
-    (web / "index.html").write_text("<!doctype html><title>megabrain-ui</title>")
+    (web / "index.html").write_text("<!doctype html><title>brain-ui</title>")
     s = settings.model_copy(update={"mcp_servers_file": tmp_path / "none.yaml", "webui_dir": web})
     s.mcp_servers_file.write_text("servers: []\n")
     app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
@@ -130,7 +130,7 @@ def test_megabrain_ui_wins_over_adk_dev_ui_redirect(settings: Settings, tmp_path
     good = {"Authorization": "Bearer good"}
     with TestClient(api) as client:
         root = client.get("/", headers=good, follow_redirects=False)
-        assert root.status_code == 200 and "megabrain-ui" in root.text
+        assert root.status_code == 200 and "brain-ui" in root.text
         assert client.get("/dev-ui/", headers=good).status_code == 200
 
 
@@ -160,7 +160,7 @@ class RevokedVerifier(StaticVerifier):
 def test_revoked_proxy_token_sends_browser_back_to_login(settings: Settings, tmp_path) -> None:  # type: ignore[no-untyped-def]
     web = tmp_path / "web"
     web.mkdir()
-    (web / "index.html").write_text("<!doctype html><title>megabrain</title>")
+    (web / "index.html").write_text("<!doctype html><title>brain</title>")
     s = settings.model_copy(update={"mcp_servers_file": tmp_path / "none.yaml", "webui_dir": web})
     s.mcp_servers_file.write_text("servers: []\n")
     app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
@@ -176,14 +176,14 @@ def test_revoked_proxy_token_sends_browser_back_to_login(settings: Settings, tmp
         # Na API: 401 com o caminho para a UI seguir.
         overview = client.get("/api/overview", headers=proxy, follow_redirects=False)
         assert overview.status_code == 401
-        assert overview.headers["x-megabrain-reauth"] == "/oauth2/sign_out?rd=%2F"
+        assert overview.headers["x-brain-reauth"] == "/oauth2/sign_out?rd=%2F"
         # Bearer (A2A, CLI) e token só inválido (não revogado): 401 puro, sem redirecionar.
         bearer = client.get(
             "/", headers={"Authorization": "Bearer revoked"}, follow_redirects=False
         )
-        assert bearer.status_code == 401 and "x-megabrain-reauth" not in bearer.headers
+        assert bearer.status_code == 401 and "x-brain-reauth" not in bearer.headers
         other = client.get("/", headers={"X-Forwarded-Access-Token": "bad"}, follow_redirects=False)
-        assert other.status_code == 401 and "x-megabrain-reauth" not in other.headers
+        assert other.status_code == 401 and "x-brain-reauth" not in other.headers
 
 
 def test_reauth_url_only_returns_to_local_ui_paths() -> None:

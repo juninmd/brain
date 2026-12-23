@@ -4,7 +4,7 @@
 import type {Item, ToolStep, Turn} from './conversation';
 import {tr} from './i18n';
 
-const DRAFT_KEY = 'megabrain.skillDraft';
+const DRAFT_KEY = 'brain.skillDraft';
 
 export function slugify(text: string): string {
   const base = text

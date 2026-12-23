@@ -17,16 +17,16 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from megabrain import mcp_store
-from megabrain.config import Settings
-from megabrain.mcp_store import McpStore, ServerInput, StoreError, validate_url
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
+from brain import mcp_store
+from brain.config import Settings
+from brain.mcp_store import McpStore, ServerInput, StoreError, validate_url
+from brain.runtime import AppRuntime
+from brain.server import create_server
 from tests.conftest import ScriptedLlm, dump_config_db, fake_server_yaml
 from tests.test_github_auth import StaticVerifier
 
 TOKEN = "s3cret-token"
-OK = {"Authorization": "Bearer good", "X-Megabrain-Request": "1"}
+OK = {"Authorization": "Bearer good", "X-Brain-Request": "1"}
 
 
 # ---------------------------------------------------------------- validação de URL
@@ -285,7 +285,7 @@ def test_new_server_is_used_by_the_next_run(
     runtime = AppRuntime(ssettings, {}, model=model)
     api = create_server(ssettings, runtime, web=False, verifier=StaticVerifier())
     run = {
-        "app_name": "megabrain",
+        "app_name": "brain",
         "user_id": "juninmd",
         "session_id": "s1",
         "new_message": {"role": "user", "parts": [{"text": "oi"}]},

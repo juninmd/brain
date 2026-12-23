@@ -8,7 +8,7 @@ import es from './locales/es';
 
 type Node = {type: string; [k: string]: any};
 const src = fileURLToPath(new URL('.', import.meta.url));
-const files = readdirSync(src).filter(f => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && f !== 'i18n.ts');
+const files = readdirSync(src).filter(f => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && !['i18n.ts', 'legacyStorage.ts'].includes(f));
 
 // Nomes próprios e termos que não mudam de idioma (e o nome de um ícone).
 const SAME_EVERYWHERE = new Set([

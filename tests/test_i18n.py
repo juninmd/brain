@@ -12,13 +12,13 @@ import pytest
 import yaml
 from fastapi.testclient import TestClient
 
-from megabrain import i18n
-from megabrain.config import Settings
-from megabrain.i18n import lang_from_cookie, language_note, set_lang, tr, translate_error
-from megabrain.locales import en, es
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.telegram import load_lang
+from brain import i18n
+from brain.config import Settings
+from brain.i18n import lang_from_cookie, language_note, set_lang, tr, translate_error
+from brain.locales import en, es
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.telegram import load_lang
 from tests.conftest import ScriptedLlm
 from tests.test_agent_flow import text
 from tests.test_telegram import _bridge, msg
@@ -29,7 +29,14 @@ CATALOGS = {"en": en.TEXTS, "es": es.TEXTS}
 # Nomes próprios e termos que não mudam de idioma.
 SAME_EVERYWHERE = {"Argo CD", "Context7", "AWS", "cluster", "docs", "edge", "gitops"}
 # Só aparecem ao subir o servidor ou na linha de comando, para quem faz o deploy.
-STARTUP_ERRORS = {"CloudAuthError", "UserConfigError", "RegistryError", "TypeError", "RuntimeError"}
+STARTUP_ERRORS = {
+    "RenameError",
+    "CloudAuthError",
+    "UserConfigError",
+    "RegistryError",
+    "TypeError",
+    "RuntimeError",
+}
 
 
 @pytest.fixture(autouse=True)
@@ -43,7 +50,7 @@ def client(settings: Settings, tmp_path: Path) -> Iterator[tuple[TestClient, Scr
     s = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")
@@ -71,7 +78,7 @@ def _template(node: ast.expr) -> str | None:
 
 
 def _calls() -> Iterator[tuple[str, ast.Call, bool]]:
-    for path in sorted((ROOT / "src" / "megabrain").glob("*.py")):
+    for path in sorted((ROOT / "src" / "brain").glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
         raised = {id(n.exc) for n in ast.walk(tree) if isinstance(n, ast.Raise)}
         for node in ast.walk(tree):
@@ -195,10 +202,10 @@ def test_api_errors_follow_the_cookie(client: tuple[TestClient, ScriptedLlm]) ->
 
 
 def _ask(c: TestClient, lang: str) -> str:
-    base = "/apps/megabrain/users/juninmd/sessions"
+    base = "/apps/brain/users/juninmd/sessions"
     session = c.post(base, headers=ADMIN, json={}).json()["id"]
     body = {
-        "app_name": "megabrain",
+        "app_name": "brain",
         "user_id": "juninmd",
         "session_id": session,
         "new_message": {"role": "user", "parts": [{"text": "hi"}]},

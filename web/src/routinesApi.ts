@@ -1,4 +1,4 @@
-// Rotinas agendadas (`/api/routines`, só admin). Mutação exige X-Megabrain-Request (CSRF).
+// Rotinas agendadas (`/api/routines`, só admin). Mutação exige X-Brain-Request (CSRF).
 import {call} from './mcpApi';
 import {tr} from './i18n';
 

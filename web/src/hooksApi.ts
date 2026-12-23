@@ -1,4 +1,4 @@
-// API de hooks declarativos (só admin). Mutação exige X-Megabrain-Request (CSRF).
+// API de hooks declarativos (só admin). Mutação exige X-Brain-Request (CSRF).
 import {call} from './mcpApi';
 import {tr} from './i18n';
 

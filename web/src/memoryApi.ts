@@ -1,6 +1,6 @@
 import {locale, tr} from './i18n';
 
-// API da tela de memória. Mutação exige X-Megabrain-Request (CSRF), como as configurações.
+// API da tela de memória. Mutação exige X-Brain-Request (CSRF), como as configurações.
 
 export type MemoryKind = 'fact' | 'episode';
 
@@ -27,7 +27,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'},
+    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Brain-Request': '1'},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
