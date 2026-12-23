@@ -76,8 +76,19 @@ export function reauthPath(res: Response): string | null {
   return res.status === 401 && to && to.startsWith('/') && !to.startsWith('//') ? to : null;
 }
 
+/** O motivo que o servidor mandou (`error` do controle de acesso, `detail` do FastAPI), ou o status. */
+export async function errorText(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as {error?: unknown; detail?: unknown};
+    for (const why of [data.error, data.detail]) if (typeof why === 'string' && why.trim()) return why;
+  } catch {
+    /* corpo não-JSON */
+  }
+  return `${res.status} ${res.statusText}`.trim();
+}
+
 async function json<T>(res: Response): Promise<T> {
-  if (!res.ok) throw new HttpError(res.status, `${res.status} ${res.statusText}`, reauthPath(res));
+  if (!res.ok) throw new HttpError(res.status, await errorText(res), reauthPath(res));
   return (await res.json()) as T;
 }
 
@@ -139,7 +150,7 @@ export async function deleteSession(user: string, session: string): Promise<void
     ...opts,
     method: 'DELETE',
   });
-  if (!res.ok) throw new HttpError(res.status, `${res.status} ${res.statusText}`);
+  if (!res.ok) throw new HttpError(res.status, await errorText(res));
 }
 
 /** Agrupa por "Hoje", "Ontem", "Últimos 7 dias" e "Mais antigas". */
@@ -190,7 +201,7 @@ export async function runSse(
       state_delta: A2UI_STATE,
     }),
   });
-  if (!res.ok || !res.body) throw new HttpError(res.status, `${res.status} ${res.statusText}`);
+  if (!res.ok || !res.body) throw new HttpError(res.status, res.ok ? `${res.status} ${res.statusText}` : await errorText(res));
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = '';
   for (;;) {
