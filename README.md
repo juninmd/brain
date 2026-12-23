@@ -37,7 +37,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 | ![Integrações](docs/img/ui-integracoes.png) **Integrações**: tela única para servidores MCP, as suas contas e o marketplace. | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: uso do dia, ajustes da plataforma (no banco) e usuários (allowlist do deploy). |
 | ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o Brain roda sozinho e entrega no Telegram. |
 | ![Aprovações pendentes](docs/img/ui-aprovacoes-pendentes.png) **Aprovações pendentes**: o sino reúne as escritas paradas de todas as conversas; no menu, as conversas recentes. | ![Custo](docs/img/ui-custo.png) **Custo**: gasto em dólar lido do LiteLLM, por dia e tokens por especialista. |
-| ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | |
+| ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | ![Agentes](docs/img/ui-agentes.png) **Agentes**: especialistas montados na tela, com instruções, integrações, skills e modelo. |
 
 ## UI web com A2UI
 
@@ -202,6 +202,27 @@ Regras de segurança (skills são instruções para o modelo, então são tratad
 - só admin acessa `/api/skills` (membro recebe 403), com o cabeçalho anti-CSRF; cada mudança
   vai para a auditoria (`skill_config`) só com nome, tamanho e hash.
 
+### Agentes: especialistas montados na tela
+
+A tela **Agentes** (só admin) cria um especialista sem redeploy: nome, quando usar (a frase
+que o coordenador lê para decidir chamar), instruções, quais integrações MCP e quais skills ele
+pode usar e, se quiser, outro modelo do seu LiteLLM. Fica no banco (`mb_agents`) e entra como
+sub-agente `custom_<nome>` na próxima mensagem.
+
+![Editor de agente](docs/img/ui-agentes-editor.png)
+
+Regras de segurança (instruções são tratadas como código, igual às skills da tela):
+- **sem poder extra:** o agente só enxerga os servidores e skills marcados e só as ferramentas
+  de leitura. Escrita só quando o admin liga "escrita com aprovação" **e** o servidor já está em
+  `confirm_writes`; cada escrita continua pausando para aprovação humana;
+- roda dentro do mesmo App: orçamento, kill switch, auditoria e os bloqueios de membro e A2A
+  valem igual;
+- o modelo é só um nome do LiteLLM (`litellm_proxy/<nome>`), nunca um provedor direto;
+- texto com cara de segredo é recusado; integrações ou skills que sumirem ficam de fora e a
+  tela avisa;
+- só admin acessa `/api/agents`, com o cabeçalho anti-CSRF; cada mudança vai para a auditoria
+  (`agent_config`) só com nome, tamanho, hash, integrações e skills.
+
 ### Plugins: skills, subagentes e servidores MCP num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:
@@ -353,6 +374,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 | `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `megabrain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
+| `mb_agents` | agentes criados na tela (instruções, integrações, skills, modelo) | Agentes |
 | `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
 | `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
 | `mb_routines` | rotinas agendadas (pergunta, horário, canal) e o estado da última execução | Rotinas |
