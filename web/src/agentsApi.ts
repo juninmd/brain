@@ -1,5 +1,6 @@
 // API de agentes da tela (só admin). Mutação exige X-Brain-Request (CSRF).
 import {ApiError} from './mcpApi';
+import {errorText} from './httpError';
 import {tr} from './i18n';
 
 export type AgentInfo = {
@@ -33,14 +34,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = (await res.json()) as {detail?: unknown};
-      if (typeof data.detail === 'string') detail = data.detail;
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new ApiError(detail);
+    throw new ApiError(await errorText(res));
   }
   return (await res.json()) as T;
 }

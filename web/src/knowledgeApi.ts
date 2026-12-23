@@ -1,5 +1,7 @@
 // API da tela "Conhecimento" (RAG). Reindexar exige X-Brain-Request (CSRF).
 
+import {errorText} from './httpError';
+
 export type RepoStats = {repo: string; documents: number; chunks: number; indexed_at: string | null};
 export type RepoRun = {ok: boolean; documents?: number; updated?: number; removed?: number; chunks_written?: number; error?: string};
 export type IndexStatus = {running: boolean; started_at: string | null; finished_at: string | null; repos: Record<string, RepoRun>; error: string | null};
@@ -24,14 +26,7 @@ async function call<T>(method: string, path: string): Promise<T> {
     headers: method === 'GET' ? undefined : {'X-Brain-Request': '1'},
   });
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = (await res.json()) as {detail?: unknown};
-      if (typeof data.detail === 'string') detail = data.detail;
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new Error(detail);
+    throw new Error(await errorText(res));
   }
   return (await res.json()) as T;
 }

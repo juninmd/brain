@@ -2,6 +2,8 @@ import {tr} from './i18n';
 
 // API da tela de configurações (servidores MCP). Mutação exige X-Brain-Request (CSRF).
 
+import {errorText} from './httpError';
+
 export type Mode = 'read_only' | 'confirm_writes';
 export type AuthKind = 'none' | 'github_identity' | 'secret' | 'github_token';
 
@@ -64,14 +66,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = (await res.json()) as {detail?: unknown};
-      if (typeof data.detail === 'string') detail = data.detail;
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new ApiError(detail);
+    throw new ApiError(await errorText(res));
   }
   return (await res.json()) as T;
 }

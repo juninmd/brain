@@ -2,6 +2,8 @@ import {locale, tr} from './i18n';
 
 // API da tela de memória. Mutação exige X-Brain-Request (CSRF), como as configurações.
 
+import {errorText} from './httpError';
+
 export type MemoryKind = 'fact' | 'episode';
 
 export type Memory = {
@@ -31,14 +33,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = (await res.json()) as {detail?: unknown};
-      if (typeof data.detail === 'string') detail = data.detail;
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new MemoryApiError(detail);
+    throw new MemoryApiError(await errorText(res));
   }
   return (await res.json()) as T;
 }

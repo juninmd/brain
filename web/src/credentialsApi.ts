@@ -3,6 +3,8 @@ import {tr} from './i18n';
 // API "Minhas credenciais": cada usuário conecta a própria conta nos servidores MCP.
 // Tudo é sempre do login autenticado; mutação exige X-Brain-Request (CSRF).
 
+import {errorText} from './httpError';
+
 export type CredentialMode = 'token' | 'oauth';
 
 export type MyCredential = {
@@ -33,14 +35,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = (await res.json()) as {detail?: unknown};
-      if (typeof data.detail === 'string') detail = data.detail;
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new CredentialsApiError(detail);
+    throw new CredentialsApiError(await errorText(res));
   }
   return (await res.json()) as T;
 }
