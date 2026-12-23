@@ -19,6 +19,7 @@ from google.adk.sessions import DatabaseSessionService
 
 from megabrain import __version__
 from megabrain.access import AccessMiddleware
+from megabrain.agents_api import make_agents_router
 from megabrain.approvals import make_approvals_router
 from megabrain.audit import tail
 from megabrain.config import Settings
@@ -251,6 +252,7 @@ def create_server(
     api.include_router(
         make_plugins_router(settings, library_from_settings(settings), guard.audit, reload)
     )
+    api.include_router(make_agents_router(lambda: runtime.settings, guard.audit, reload))
     api.include_router(make_credentials_router(settings, guard.audit))
     api.include_router(
         make_usage_router(usage_store, spend, lambda: runtime.settings.daily_llm_call_cap)

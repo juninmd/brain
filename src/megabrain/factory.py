@@ -18,6 +18,7 @@ from google.adk.tools.function_tool import FunctionTool
 from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a2ui_toolset
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
+from megabrain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
 from megabrain.knowledge import KnowledgeStore
 from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
@@ -32,7 +33,7 @@ from megabrain.mcp_registry import (
 from megabrain.memory import Embedder, MegabrainMemoryService
 from megabrain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
 from megabrain.plugin_agents import PLUGIN_AGENTS_INSTRUCTION, make_plugin_agents
-from megabrain.skills import SKILLS_INSTRUCTION, make_skill_toolset
+from megabrain.skills import SKILLS_INSTRUCTION, library_from_settings, make_skill_toolset
 from megabrain.users import UserDirectory
 
 APP_NAME = "megabrain"
@@ -172,9 +173,9 @@ def context_block(settings: Settings) -> str:
     )
 
 
-def make_model(settings: Settings, *, long: bool = False) -> LiteLlm:
-    """Modelo via proxy LiteLLM do cluster (OpenAI-compatible)."""
-    name = settings.megabrain_model_long if long else settings.megabrain_model
+def make_model(settings: Settings, *, long: bool = False, name: str = "") -> LiteLlm:
+    """Modelo via proxy LiteLLM do cluster (OpenAI-compatible). `name` vazio = o padrão."""
+    name = name or (settings.megabrain_model_long if long else settings.megabrain_model)
     return LiteLlm(
         model=f"litellm_proxy/{name}",
         api_base=settings.litellm_api_base,
@@ -296,6 +297,19 @@ def build_app(
         extra=context_block(settings),
         speaker=lambda user_id: speaker_note(directory, user_id),
     )
+    active_skills = (
+        library_from_settings(settings).active_skills() if settings.skills_enabled else []
+    )
+    custom = make_custom_agents(
+        settings,
+        specs,
+        active_skills,
+        model=model,
+        make_model=lambda name: make_model(settings, name=name),
+        taken={a.name for a in [*specialists, *from_plugins]},
+        extra=context_block(settings),
+        speaker=lambda user_id: speaker_note(directory, user_id),
+    )
     listing = "\n".join(f"- {a.name}: {a.description}" for a in specialists) or (
         "- (nenhuma integração habilitada: configure os tokens)"
     )
@@ -307,6 +321,9 @@ def build_app(
     if from_plugins:
         lines = "\n".join(f"- {a.name}: {a.description}" for a in from_plugins)
         instruction += PLUGIN_AGENTS_INSTRUCTION + lines + "\n"
+    if custom:
+        lines = "\n".join(f"- {a.name}: {a.description}" for a in custom)
+        instruction += CUSTOM_AGENTS_INSTRUCTION + lines + "\n"
     if memory is not None:
         tools += memory_tools(memory.service)
         instruction += MEMORY_INSTRUCTION
@@ -331,7 +348,7 @@ def build_app(
         model=model or make_model(settings),
         instruction=root_instruction,
         tools=tools,
-        sub_agents=[*specialists, *from_plugins],
+        sub_agents=[*specialists, *from_plugins, *custom],
     )
     plugins: list[Any] = [guardrails or make_guardrails(settings)]
     if memory is not None:

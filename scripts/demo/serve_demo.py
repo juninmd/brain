@@ -370,6 +370,38 @@ async def seed_extras(runtime: AppRuntime) -> None:
             pass
     await runner.close()
 
+    from megabrain.custom_agents import AgentStore, CustomAgent
+
+    agents = AgentStore(settings)
+    for data in (
+        {
+            "name": "revisor_de_prs",
+            "description": "Use para revisar PRs abertos e apontar riscos antes do merge.",
+            "instruction": (
+                "Você revisa PRs.\n1. Leia o diff, os checks e os comentários.\n"
+                "2. Liste os riscos em ordem de gravidade e diga se dá para mergear."
+            ),
+            "servers": ["github"],
+            "skills": ["resumo-de-prs"],
+        },
+        {
+            "name": "plantonista",
+            "description": (
+                "Use quando algo cair no cluster: junta pods, eventos e deploys recentes."
+            ),
+            "instruction": (
+                "Você está de plantão.\n1. Veja pods com erro e eventos recentes.\n"
+                "2. Cruze com o último deploy no GitHub.\n3. Sugira o próximo passo."
+            ),
+            "servers": ["cluster", "github"],
+            "skills": ["diagnosticar-deploy"],
+            "model": "cloud/auto-long",
+            "writes": True,
+        },
+    ):
+        agents.save(CustomAgent.validate(data), login="juninmd", create=True)
+    runtime.reload()
+
     today = date.fromisoformat(datetime.now(UTC).date().isoformat())
     spend = [0.92, 1.31, 0.4, 2.08, 1.12, 0.77]
     calls = [96, 140, 51, 230, 118, 83]
