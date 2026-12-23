@@ -377,6 +377,24 @@ Regras de segurança:
 | Cadastros no banco, não no git | O repositório é genérico e compartilhável; cada instalação guarda os próprios MCPs, contas, skills e ajustes. |
 | MCP dos projetos com **token de identidade GitHub** | O Brain manda um PAT fine-grained **sem permissão de repo**; o servidor valida em `GET /user` e só aceita logins da allowlist. Contrato em [docs/mcp-auth.md](docs/mcp-auth.md). |
 
+### Guardrails na tela
+
+Em *Configurações > Guardrails* (só admin) cada instalação acrescenta proteções às fixas (que
+não se desligam por aqui). Ficam em `mb_settings` (chave `guardrails`) e valem na próxima
+mensagem:
+
+- **segredos nos resultados** (ligado por padrão): tokens, chaves e senhas que uma ferramenta
+  devolver viram `[segredo removido]` antes de chegar ao modelo;
+- **dados pessoais**: CPF, CNPJ, e-mail, telefone e cartão mascarados, cada um à parte;
+- **prompt injection**: resultado com frases como "ignore as instruções anteriores" ganha um
+  aviso para o modelo (padrão) ou é bloqueado;
+- **termos proibidos**: nunca saem na resposta (viram `[removido]`);
+- **ferramentas por pedido**: limite além do de chamadas ao modelo.
+
+A auditoria (`guardrail`, `guardrail_config`) guarda só o tipo e a quantidade, nunca o conteúdo.
+
+![Guardrails](docs/img/ui-guardrails.png)
+
 ## Segurança
 
 - **Somente leitura por padrão.** Em `mode: read_only` só chegam ao modelo as tools que o servidor
