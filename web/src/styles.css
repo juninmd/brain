@@ -931,5 +931,29 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 .guardrails-form textarea { min-height: 96px; }
 .guardrails-form .field-row > .field:not(.grow) { width: 180px; flex: none; }
 @media (max-width: 640px) { .guardrails-form .field-row { flex-direction: column; } .guardrails-form .field-row > .field:not(.grow) { width: auto; } }
+
+/* Limites de uso por pessoa e por agente */
+.check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
+.limit-users { display: grid; gap: 2px; }
+.limit-row { display: grid; grid-template-columns: minmax(150px, 1.2fr) 1fr 1fr minmax(190px, 1fr); gap: 14px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.limit-row.head { padding-top: 0; color: var(--muted); font-size: 12.5px; }
+.limit-who { display: grid; gap: 2px; min-width: 0; }
+.limit-bar .meter { margin: 6px 0 0; }
+.limit-bar.warning .meter > div { background: var(--amber); }
+.limit-bar.blocked .meter > div { background: var(--red); }
+.limit-bar.blocked .mono { color: var(--red); }
+.limit-override { display: flex; gap: 8px; }
+.limit-override input { width: 100%; min-width: 0; height: 36px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; outline: 0; }
+.limit-override input:focus { border-color: var(--accent); }
+.limit-bar > span { color: var(--text-2); font-variant-numeric: tabular-nums; }
+.stat.warning .meter > div { background: var(--amber); }
+.stat.blocked .meter > div { background: var(--red); }
+.limit-warning { display: flex; gap: 8px; align-items: center; padding: 10px 14px; border-radius: 14px; color: var(--amber); background: rgb(var(--amber-rgb) / 0.14); font-size: 13.5px; }
+.limit-warning.blocked { color: var(--red); background: rgb(var(--red-rgb) / 0.1); }
+@media (max-width: 760px) {
+  .limit-row { grid-template-columns: 1fr 1fr; }
+  .limit-row.head { display: none; }
+  .limit-who, .limit-override { grid-column: 1 / -1; }
+}
 .approval { min-width: 0; max-width: 100%; }
 .approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -29,6 +29,7 @@ from megabrain.github_auth import GitHubTokenVerifier
 from megabrain.hooks import set_notifier
 from megabrain.hooks_api import make_hooks_router
 from megabrain.knowledge_api import make_knowledge_router
+from megabrain.limits import LimitsStore, make_limits_router, status_for
 from megabrain.mcp_registry import enabled_specs
 from megabrain.memory import memory_service_factory
 from megabrain.memory_api import make_memory_router
@@ -265,11 +266,22 @@ def create_server(
     api.include_router(
         make_guardrails_router(lambda: runtime.settings, guard.audit, reload, require_same_origin)
     )
+    api.include_router(
+        make_limits_router(
+            lambda: runtime.settings, guard.audit, reload, require_same_origin, directory
+        )
+    )
     set_reloader(reload)  # as ferramentas do agente principal também mudam agentes
     api.include_router(make_credentials_router(settings, guard.audit))
     api.include_router(
         make_usage_router(
-            usage_store, spend, lambda: runtime.settings.daily_llm_call_cap, directory
+            usage_store,
+            spend,
+            lambda: runtime.settings.daily_llm_call_cap,
+            directory,
+            limits_status=lambda login, admin: status_for(
+                LimitsStore(runtime.settings).load(), LimitsStore(runtime.settings), login, admin
+            ),
         )
     )
     api.include_router(make_approvals_router(sessions, runtime.app.name))
