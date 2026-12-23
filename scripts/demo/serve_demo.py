@@ -452,6 +452,18 @@ async def seed_extras(runtime: AppRuntime) -> None:
         agents.save(CustomAgent.validate(data), login="juninmd", create=True)
     runtime.reload()
 
+    from megabrain.policies import GuardrailConfig, GuardrailStore
+
+    GuardrailStore(settings).save(
+        GuardrailConfig(
+            redact_pii=["cpf", "email", "card"],
+            blocked_terms=["Projeto Fênix", "cliente-vip"],
+            max_tool_calls_per_run=12,
+        ),
+        login="juninmd",
+    )
+    runtime.reload()
+
     today = date.fromisoformat(datetime.now(UTC).date().isoformat())
     spend = [0.92, 1.31, 0.4, 2.08, 1.12, 0.77]
     calls = [96, 140, 51, 230, 118, 83]

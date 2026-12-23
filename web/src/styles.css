@@ -928,6 +928,9 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 }
 .pick-list button { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12.5px; }
 .agent-instruction { min-height: 180px; resize: vertical; font-size: 13.5px; line-height: 1.55; }
+.guardrails-form textarea { min-height: 96px; }
+.guardrails-form .field-row > .field:not(.grow) { width: 180px; flex: none; }
+@media (max-width: 640px) { .guardrails-form .field-row { flex-direction: column; } .guardrails-form .field-row > .field:not(.grow) { width: auto; } }
 
 /* Limites de uso por pessoa e por agente */
 .check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-2); }
