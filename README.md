@@ -130,6 +130,15 @@ O Brain não espera só você perguntar:
   **estimado**: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
   A2A e Telegram contam para a pessoa por trás deles. Quem entra e o perfil continuam só no
   deploy (`MEGABRAIN_USERS`).
+- **Rastro da conversa**: o botão de rota no topo da conversa abre o passo a passo dela: o que
+  cada agente pensou (modelo, tokens e tempo), as ferramentas chamadas com os argumentos e um
+  trecho da resposta (verde deu certo, vermelho deu erro), aprovações humanas e a resposta. No
+  topo, o total de tokens, o custo estimado, as ferramentas e o tempo. Vem dos eventos que o ADK
+  já guarda na sessão; os trechos são curtos e passam pelo filtro de segredos. Cada pessoa vê as
+  próprias conversas; um admin pode ver a de outra pessoa pela API (`?user=`), e isso fica na
+  auditoria (`trace_view`).
+
+  ![Rastro da conversa](docs/img/ui-rastro.png)
 - **Limites de uso**: em *Configurações > Limites de uso* (só admin), teto de tokens por pessoa
   (dia e mês), por agente (dia) e um teto próprio para quem precisa de mais ou menos. Perto do
   teto (80% por padrão) a pessoa vê um aviso na tela de uso; no teto, o Brain para de chamar o

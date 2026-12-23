@@ -231,6 +231,15 @@ def _json_in(value: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _metered(llm_request: LlmRequest, response: LlmResponse) -> LlmResponse:
+    size = sum(len(p.text or "") for c in llm_request.contents for p in c.parts or [])
+    response.usage_metadata = types.GenerateContentResponseUsageMetadata(
+        prompt_token_count=1800 + size // 3, candidates_token_count=60
+    )
+    response.model_version = "anthropic/claude-sonnet"
+    return response
+
+
 class DemoLlm(BaseLlm):
     model: str = "demo"
 
@@ -250,13 +259,18 @@ class DemoLlm(BaseLlm):
         # conhecimento ("como" sozinho pegava "Como está o cluster?").
         if docs and DOCS_QUESTION.search(text) and not (last and last.function_response):
             title, url = docs
-            yield _text(
-                "Pela documentação: o deploy é GitOps. O ArgoCD sincroniza os manifests do "
-                "**app-charts**, os segredos vêm do SOPS via ExternalSecret e toda IA passa "
-                f"pelo LiteLLM.\n\nFonte: [{title}]({url})"
+            yield _metered(
+                llm_request,
+                _text(
+                    "Pela documentação: o deploy é GitOps. O ArgoCD sincroniza os manifests do "
+                    "**app-charts**, os segredos vêm do SOPS via ExternalSecret e toda IA passa "
+                    f"pelo LiteLLM.\n\nFonte: [{title}]({url})"
+                ),
             )
             return
-        yield self._step(tools, last)
+        # Um pouco de espera e tokens plausíveis, para o rastro da conversa ter o que mostrar.
+        await asyncio.sleep(0.35)
+        yield _metered(llm_request, self._step(tools, last))
 
     def _step(self, tools: set[str], last: types.Part | None) -> LlmResponse:
         fr = last.function_response if last else None
