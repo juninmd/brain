@@ -76,6 +76,17 @@ plugins = Table(
     Column("updated_at", String(32), nullable=False, default=""),
 )
 
+# Hook declarativo cadastrado pela tela Hooks (só admin): momento, filtro e ação, sem código.
+hooks = Table(
+    "mb_hooks",
+    metadata,
+    Column("name", String(64), primary_key=True),
+    Column("data", Text, nullable=False),  # JSON do Hook (sem segredos)
+    Column("enabled", Boolean, nullable=False, default=True),
+    Column("updated_by", String(64), nullable=False, default=""),
+    Column("updated_at", String(32), nullable=False, default=""),
+)
+
 # Ajustes da plataforma editáveis pela tela (modelo, orçamento, repositórios...).
 platform_settings = Table(
     "mb_settings",

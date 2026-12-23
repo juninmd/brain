@@ -202,6 +202,25 @@ Regras de segurança (skills são instruções para o modelo, então são tratad
 - só admin acessa `/api/skills` (membro recebe 403), com o cabeçalho anti-CSRF; cada mudança
   vai para a auditoria (`skill_config`) só com nome, tamanho e hash.
 
+### Hooks: regras sem código em momentos da conversa
+
+A tela **Hooks** (só admin) cria regras que rodam antes ou depois de uma ferramenta e quando
+chega uma mensagem. Filtra por agente e ferramenta (com `*`) e por um trecho nos argumentos,
+no resultado ou na mensagem, e faz uma ação: **bloquear** (devolve o motivo), **pedir
+aprovação** (o mesmo card Aprovar/Negar das escritas, mesmo numa ferramenta de leitura) ou
+**avisar** (Telegram do admin e auditoria). Ficam em `mb_hooks` e valem na próxima mensagem.
+
+![Hooks](docs/img/ui-hooks.png)
+
+Regras de segurança:
+- **só restringem ou avisam**: nenhum hook libera ferramenta, sobe o modo de um servidor ou
+  pula uma aprovação. Rodam depois dos guardrails (kill switch e orçamento valem antes);
+- **nada executa**: os hooks dos agent plugins (comandos, scripts) continuam ignorados;
+- "pedir aprovação" bloqueia membros, identidades desconhecidas e A2A, que não aprovam;
+- o aviso leva só o nome do hook, a ferramenta e o agente, nunca argumentos nem resultado;
+- texto com cara de segredo é recusado; só admin acessa `/api/hooks` (anti-CSRF) e cada
+  mudança vai para a auditoria (`hook_config`) sem o texto.
+
 ### Plugins: skills, subagentes e servidores MCP num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:
@@ -353,6 +372,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 | `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `megabrain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
+| `mb_hooks` | hooks declarativos (momento, filtro, ação) | Hooks |
 | `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
 | `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
 | `mb_routines` | rotinas agendadas (pergunta, horário, canal) e o estado da última execução | Rotinas |

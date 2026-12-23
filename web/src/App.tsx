@@ -35,6 +35,7 @@ import {
   Square,
   Sun,
   TriangleAlert,
+  Webhook,
   Wrench,
   X,
   Zap,
@@ -70,6 +71,7 @@ const ConfigPage = lazy(() => import('./Config').then(m => ({default: m.ConfigPa
 const MemoryPageView = lazy(() => import('./Memory').then(m => ({default: m.MemoryPageView})));
 const KnowledgePage = lazy(() => import('./Knowledge').then(m => ({default: m.KnowledgePage})));
 const PluginsPage = lazy(() => import('./Plugins').then(m => ({default: m.PluginsPage})));
+const HooksPage = lazy(() => import('./Hooks').then(m => ({default: m.HooksPage})));
 const SkillsPage = lazy(() => import('./Skills').then(m => ({default: m.SkillsPage})));
 const RoutinesPage = lazy(() => import('./Routines').then(m => ({default: m.RoutinesPage})));
 
@@ -137,7 +139,7 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'skills' | 'plugins' | 'routines' | 'settings';
+type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'skills' | 'plugins' | 'hooks' | 'routines' | 'settings';
 export type IntegrationsTab = 'servers' | 'accounts' | 'market';
 const ROUTES: Record<string, [View, IntegrationsTab?]> = {
   '#configuracoes': ['settings'],
@@ -145,6 +147,7 @@ const ROUTES: Record<string, [View, IntegrationsTab?]> = {
   '#conhecimento': ['knowledge'],
   '#skills': ['skills'],
   '#plugins': ['plugins'],
+  '#hooks': ['hooks'],
   '#rotinas': ['routines'],
   '#integracoes': ['integrations', 'servers'],
   '#integracoes/contas': ['integrations', 'accounts'],
@@ -159,6 +162,7 @@ const HASH_OF_VIEW: Record<View, string> = {
   integrations: '#integracoes',
   skills: '#skills',
   plugins: '#plugins',
+  hooks: '#hooks',
   routines: '#rotinas',
   settings: '#configuracoes',
 };
@@ -190,7 +194,7 @@ export default function App() {
   const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
   // Membro que abrir #skills, #plugins ou #rotinas cai na conversa (o servidor também recusa a API).
-  const shown: View = (view === 'skills' || view === 'plugins' || view === 'routines') && overview && !isAdmin ? 'chat' : view;
+  const shown: View = (view === 'skills' || view === 'plugins' || view === 'hooks' || view === 'routines') && overview && !isAdmin ? 'chat' : view;
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
@@ -562,6 +566,10 @@ export default function App() {
             <div className="page">
               <PluginsPage onChanged={changed} onIntegrations={() => go('integrations')} />
             </div>
+          ) : shown === 'hooks' ? (
+            <div className="page">
+              <HooksPage onChanged={changed} />
+            </div>
           ) : shown === 'skills' ? (
             <div className="page">
               <SkillsPage onChanged={changed} />
@@ -676,6 +684,7 @@ function Sidebar({
         {item('integrations', Blocks, 'Integrações')}
         {isAdmin && item('skills', BookMarked, 'Skills')}
         {isAdmin && item('plugins', Puzzle, 'Plugins')}
+        {isAdmin && item('hooks', Webhook, 'Hooks')}
         {isAdmin && item('routines', AlarmClock, 'Rotinas')}
       </nav>
       {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} />}

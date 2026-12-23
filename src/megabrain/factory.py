@@ -19,6 +19,7 @@ from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
+from megabrain.hooks import make_hooks_plugin
 from megabrain.knowledge import KnowledgeStore
 from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
 from megabrain.mcp_registry import (
@@ -333,7 +334,12 @@ def build_app(
         tools=tools,
         sub_agents=[*specialists, *from_plugins],
     )
-    plugins: list[Any] = [guardrails or make_guardrails(settings)]
+    guard = guardrails or make_guardrails(settings)
+    plugins: list[Any] = [guard]
+    # Hooks depois dos guardrails: kill switch, orçamento e bloqueios valem antes deles.
+    hooks = make_hooks_plugin(settings, guard.audit, directory)
+    if hooks is not None:
+        plugins.append(hooks)
     if memory is not None:
         plugins.append(memory)
     plugins.append(A2uiRetryGuard())
