@@ -102,7 +102,8 @@ def test_config_validation_and_plugin_only_when_set(s: Settings) -> None:
     assert "megabrain_limits" not in [p.name for p in build_app(s, {}, model=model).plugins]
     LimitsStore(s).save(LimitsConfig(agent_daily_tokens=10), login="juninmd")
     names = [p.name for p in build_app(s, {}, model=model).plugins]
-    assert names[:2] == ["megabrain_guardrails", "megabrain_limits"]
+    # Logo depois dos guardrails fixos (e dos da tela, quando existem).
+    assert names[0] == "megabrain_guardrails" and "megabrain_limits" in names[:3]
 
 
 def test_api_admin_only_and_usage_shows_own_warning(s: Settings) -> None:
