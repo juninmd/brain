@@ -20,6 +20,7 @@ from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
 from megabrain.audit import AuditLog
+from megabrain.i18n import tr
 from megabrain.users import UserDirectory
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ MEMBER_WRITE_MESSAGE = (
 
 
 def _text(msg: str) -> types.Content:
-    return types.Content(role="model", parts=[types.Part(text=msg)])
+    return types.Content(role="model", parts=[types.Part(text=tr(msg))])
 
 
 class DailyBudget:

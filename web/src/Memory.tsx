@@ -3,14 +3,16 @@ import {createPortal} from 'react-dom';
 import {Brain, Check, CircleAlert, Database, History, Lightbulb, Loader2, Plus, Search, ShieldCheck, Trash2, X} from 'lucide-react';
 import {addMemory, deleteMemory, listMemories, relativeDay, splitEpisode, type Memory, type MemoryKind, type MemoryPage} from './memoryApi';
 import {renderMdInline} from './markdown';
+import {tr} from './i18n';
+import {Rich} from './Rich';
 
 const FILTERS: {id: MemoryKind | ''; label: string}[] = [
-  {id: '', label: 'Tudo'},
-  {id: 'fact', label: 'Fatos'},
-  {id: 'episode', label: 'Conversas'},
+  {id: '', label: tr('Tudo')},
+  {id: 'fact', label: tr('Fatos')},
+  {id: 'episode', label: tr('Conversas')},
 ];
 
-const BACKEND_LABEL: Record<string, string> = {'postgres+pgvector': 'Postgres + pgvector', sqlite: 'SQLite local'};
+const BACKEND_LABEL: Record<string, string> = {'postgres+pgvector': 'Postgres + pgvector', sqlite: tr('SQLite local')};
 
 export function MemoryPageView({onChanged}: {onChanged: () => void}) {
   const [page, setPage] = useState<MemoryPage | null>(null);
@@ -57,7 +59,7 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
     try {
       await addMemory(draft.trim());
       setDraft('');
-      setToast('Anotado. O Brain vai lembrar disso nas próximas conversas.');
+      setToast(tr('Anotado. O Brain vai lembrar disso nas próximas conversas.'));
       load();
       onChanged();
     } catch (err) {
@@ -71,7 +73,7 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
     setConfirming(null);
     try {
       await deleteMemory(id);
-      setToast('Memória apagada.');
+      setToast(tr('Memória apagada.'));
       load();
       onChanged();
     } catch (err) {
@@ -87,10 +89,9 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
     <div className="settings memory">
       <header className="settings-head">
         <div>
-          <h1>Memória</h1>
+          <h1>{tr('Memória')}</h1>
           <p className="muted">
-            O que o Brain lembra de vocês dois. Fatos que você contou e um resumo de cada conversa, buscados por significado a cada
-            nova pergunta.
+            {tr('O que o Brain lembra de vocês dois. Fatos que você contou e um resumo de cada conversa, buscados por significado a cada nova pergunta.')}
           </p>
         </div>
       </header>
@@ -98,24 +99,24 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
       <section className="memory-stats">
         <div className="stat glass">
           <Lightbulb size={18} />
-          <div><strong>{counts.fact}</strong><span>fatos</span></div>
+          <div><strong>{counts.fact}</strong><span>{tr('fatos')}</span></div>
         </div>
         <div className="stat glass">
           <History size={18} />
-          <div><strong>{counts.episode}</strong><span>conversas</span></div>
+          <div><strong>{counts.episode}</strong><span>{tr('conversas')}</span></div>
         </div>
         <div className="stat glass wide">
           <Database size={18} />
           <div>
             <strong>{page ? BACKEND_LABEL[page.backend] ?? page.backend : '—'}</strong>
-            <span>{page?.embeddings ? <>embeddings <code>{page.embeddings}</code> via LiteLLM</> : 'busca só por texto'}</span>
+            <span>{page?.embeddings ? <Rich text="embeddings <code>{model}</code> via LiteLLM" params={{model: page.embeddings}} /> : tr('busca só por texto')}</span>
           </div>
         </div>
         <div className="stat glass wide">
           <ShieldCheck size={18} />
           <div>
-            <strong>Só o que você disse</strong>
-            <span>conteúdo de ferramentas não vira memória · segredos são removidos</span>
+            <strong>{tr('Só o que você disse')}</strong>
+            <span>{tr('conteúdo de ferramentas não vira memória · segredos são removidos')}</span>
           </div>
         </div>
       </section>
@@ -126,20 +127,20 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
           value={draft}
           maxLength={500}
           onChange={e => setDraft(e.target.value)}
-          placeholder="Anote algo para o Brain lembrar. Ex.: prefiro deploys depois das 22h"
-          aria-label="Novo fato"
+          placeholder={tr('Anote algo para o Brain lembrar. Ex.: prefiro deploys depois das 22h')}
+          aria-label={tr('Novo fato')}
         />
         <button className="btn primary" disabled={saving || draft.trim().length < 3}>
-          {saving ? <Loader2 size={15} className="spin" /> : <Plus size={15} />} Anotar
+          {saving ? <Loader2 size={15} className="spin" /> : <Plus size={15} />} {tr('Anotar')}
         </button>
       </form>
 
       <div className="memory-tools">
         <label className="memory-search glass">
           <Search size={16} />
-          <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Buscar por significado…" aria-label="Buscar memórias" />
+          <input value={query} onChange={e => setQuery(e.target.value)} placeholder={tr('Buscar por significado…')} aria-label={tr('Buscar memórias')} />
           {query && (
-            <button type="button" className="icon-btn" onClick={() => setQuery('')} aria-label="Limpar busca"><X size={14} /></button>
+            <button type="button" className="icon-btn" onClick={() => setQuery('')} aria-label={tr('Limpar busca')}><X size={14} /></button>
           )}
         </label>
         <div className="segmented" role="tablist">
@@ -159,8 +160,8 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
         ) : items.length === 0 ? (
           <div className="empty-card glass">
             <Brain size={22} />
-            <strong>{searching ? 'Nada parecido na memória' : 'Memória vazia'}</strong>
-            <span>{searching ? 'Tente outras palavras.' : 'Converse com o Brain ou anote um fato acima.'}</span>
+            <strong>{searching ? tr('Nada parecido na memória') : tr('Memória vazia')}</strong>
+            <span>{searching ? tr('Tente outras palavras.') : tr('Converse com o Brain ou anote um fato acima.')}</span>
           </div>
         ) : (
           items.map((m, idx) => (
@@ -177,7 +178,7 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
           ))
         )}
         {!searching && page && page.total > items.length && (
-          <p className="muted small center">Mostrando as {items.length} mais recentes de {page.total}.</p>
+          <p className="muted small center">{tr('Mostrando as {n} mais recentes de {total}.', {n: items.length, total: page.total})}</p>
         )}
       </section>
 
@@ -217,10 +218,10 @@ function MemoryCard({
           <p className="memory-fact">{m.text}</p>
         )}
         <div className="memory-meta">
-          <span className={`chip ${m.kind === 'fact' ? 'fact' : ''}`}>{m.kind === 'fact' ? 'fato' : 'conversa'}</span>
+          <span className={`chip ${m.kind === 'fact' ? 'fact' : ''}`}>{m.kind === 'fact' ? tr('fato') : tr('conversa')}</span>
           <span className="muted">{relativeDay(m.created_at)}</span>
           {relevance !== undefined && (
-            <span className="relevance" title="relevância">
+            <span className="relevance" title={tr('relevância')}>
               <span style={{width: `${Math.round(relevance * 100)}%`}} />
             </span>
           )}
@@ -229,11 +230,11 @@ function MemoryCard({
       <div className="memory-actions">
         {confirming ? (
           <>
-            <button className="btn danger small" onClick={onConfirm}>Apagar</button>
-            <button className="btn ghost small" onClick={onCancel}>Manter</button>
+            <button className="btn danger small" onClick={onConfirm}>{tr('Apagar')}</button>
+            <button className="btn ghost small" onClick={onCancel}>{tr('Manter')}</button>
           </>
         ) : (
-          <button className="icon-btn" onClick={onAsk} aria-label="Apagar memória"><Trash2 size={15} /></button>
+          <button className="icon-btn" onClick={onAsk} aria-label={tr('Apagar memória')}><Trash2 size={15} /></button>
         )}
       </div>
     </article>

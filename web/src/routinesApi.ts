@@ -1,5 +1,6 @@
 // Rotinas agendadas (`/api/routines`, só admin). Mutação exige X-Megabrain-Request (CSRF).
 import {call} from './mcpApi';
+import {tr} from './i18n';
 
 export type RoutineInput = {
   name: string;
@@ -36,13 +37,13 @@ export const setRoutineEnabled = (id: string, enabled: boolean) =>
 export const runRoutine = (id: string) => call<RoutineInfo>('POST', `/api/routines/${encodeURIComponent(id)}/run`);
 export const deleteRoutine = (id: string) => call<{deleted: string}>('DELETE', `/api/routines/${encodeURIComponent(id)}`);
 
-export const WEEKDAYS = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+export const WEEKDAYS = [tr('seg'), tr('ter'), tr('qua'), tr('qui'), tr('sex'), tr('sáb'), tr('dom')];
 
 /** Atalhos da tela inicial que viram rotinas prontas. */
 export const PRESETS: RoutineInput[] = [
   {
-    name: 'Briefing da manhã',
-    prompt: 'Resumo da noite: saúde do cluster (pods reiniciando ou em erro), PRs esperando minha revisão e CI vermelho nos meus repositórios.',
+    name: tr('Briefing da manhã'),
+    prompt: tr('Resumo da noite: saúde do cluster (pods reiniciando ou em erro), PRs esperando minha revisão e CI vermelho nos meus repositórios.'),
     kind: 'daily',
     time: '08:00',
     weekdays: [0, 1, 2, 3, 4],
@@ -51,8 +52,8 @@ export const PRESETS: RoutineInput[] = [
     channel: 'telegram',
   },
   {
-    name: 'Vigia do cluster',
-    prompt: 'Algum pod em CrashLoopBackOff, OOMKilled, Pending há mais de 10 minutos ou reiniciando sem parar? Diga qual, o motivo e a última linha relevante do log.',
+    name: tr('Vigia do cluster'),
+    prompt: tr('Algum pod em CrashLoopBackOff, OOMKilled, Pending há mais de 10 minutos ou reiniciando sem parar? Diga qual, o motivo e a última linha relevante do log.'),
     kind: 'interval',
     time: '08:00',
     weekdays: [0, 1, 2, 3, 4, 5, 6],
@@ -61,8 +62,8 @@ export const PRESETS: RoutineInput[] = [
     channel: 'telegram',
   },
   {
-    name: 'PRs esperando por mim',
-    prompt: 'Quais PRs abertos nos meus repositórios estão esperando minha revisão há mais de 24 horas? E quais PRs meus estão com checks verdes prontos para merge?',
+    name: tr('PRs esperando por mim'),
+    prompt: tr('Quais PRs abertos nos meus repositórios estão esperando minha revisão há mais de 24 horas? E quais PRs meus estão com checks verdes prontos para merge?'),
     kind: 'daily',
     time: '18:00',
     weekdays: [0, 1, 2, 3, 4],
@@ -73,8 +74,8 @@ export const PRESETS: RoutineInput[] = [
 ];
 
 export function describeSchedule(r: RoutineInput): string {
-  if (r.kind === 'interval') return r.every_minutes % 60 === 0 ? `a cada ${r.every_minutes / 60} h` : `a cada ${r.every_minutes} min`;
+  if (r.kind === 'interval') return r.every_minutes % 60 === 0 ? tr('a cada {every_minutes} h', {every_minutes: r.every_minutes / 60}) : tr('a cada {every_minutes} min', {every_minutes: r.every_minutes});
   const days =
-    r.weekdays.length === 7 ? 'todo dia' : r.weekdays.join() === '0,1,2,3,4' ? 'seg a sex' : r.weekdays.map(d => WEEKDAYS[d]).join(', ');
+    r.weekdays.length === 7 ? tr('todo dia') : r.weekdays.join() === '0,1,2,3,4' ? tr('seg a sex') : r.weekdays.map(d => WEEKDAYS[d]).join(', ');
   return `${days}, ${r.time}`;
 }

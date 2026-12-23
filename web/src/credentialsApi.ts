@@ -1,3 +1,5 @@
+import {tr} from './i18n';
+
 // API "Minhas credenciais": cada usuário conecta a própria conta nos servidores MCP.
 // Tudo é sempre do login autenticado; mutação exige X-Megabrain-Request (CSRF).
 
@@ -58,7 +60,7 @@ export function oauthOutcome(search: string): {ok: boolean; server?: string; err
   if (!status) return null;
   return status === 'conectada'
     ? {ok: true, server: q.get('servidor') ?? undefined}
-    : {ok: false, error: q.get('erro') ?? 'falha na autorização'};
+    : {ok: false, error: q.get('erro') ?? tr('falha na autorização')};
 }
 
 /** Só redireciona para o provedor por https (ou loopback em dev). */

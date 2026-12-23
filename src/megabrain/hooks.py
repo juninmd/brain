@@ -43,6 +43,7 @@ from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.config_db import get_engine
 from megabrain.config_db import hooks as hooks_table
+from megabrain.i18n import tr
 from megabrain.memory import redact
 from megabrain.users import UserDirectory
 
@@ -305,7 +306,13 @@ class HooksPlugin(BasePlugin):
                 await self._notify(hook, user=user)
             elif hook.action == "block":
                 self.audit.append("hook", hook=hook.name, action="block", user=user)
-                return _content(f"Pedido bloqueado pelo hook {hook.name}: {hook.message}")
+                return _content(
+                    tr(
+                        "Pedido bloqueado pelo hook {name}: {message}",
+                        name=hook.name,
+                        message=hook.message,
+                    )
+                )
         return None
 
     async def before_tool_callback(

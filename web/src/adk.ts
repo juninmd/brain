@@ -1,3 +1,5 @@
+import {tr} from './i18n';
+
 // Cliente mínimo da API HTTP do Google ADK (get_fast_api_app) usada pelo megabrain.
 // A autenticação é feita fora daqui: em produção o oauth2-proxy põe o cookie/token.
 
@@ -148,10 +150,10 @@ export function groupSessions(list: SessionMeta[], now = Date.now()): [string, S
   start.setHours(0, 0, 0, 0);
   const today = start.getTime() / 1000;
   const groups: [string, SessionMeta[]][] = [
-    ['Hoje', []],
-    ['Ontem', []],
-    ['Últimos 7 dias', []],
-    ['Mais antigas', []],
+    [tr('Hoje'), []],
+    [tr('Ontem'), []],
+    [tr('Últimos 7 dias'), []],
+    [tr('Mais antigas'), []],
   ];
   for (const s of list) {
     const i = s.updated >= today ? 0 : s.updated >= today - 86400 ? 1 : s.updated >= today - 6 * 86400 ? 2 : 3;

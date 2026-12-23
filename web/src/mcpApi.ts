@@ -1,3 +1,5 @@
+import {tr} from './i18n';
+
 // API da tela de configurações (servidores MCP). Mutação exige X-Megabrain-Request (CSRF).
 
 export type Mode = 'read_only' | 'confirm_writes';
@@ -118,11 +120,11 @@ export function urlProblem(url: string): string | null {
   try {
     u = new URL(url);
   } catch {
-    return 'URL inválida';
+    return tr('URL inválida');
   }
-  if (u.username || u.password) return 'não coloque credenciais na URL';
-  if (u.protocol === 'http:' && !u.hostname.endsWith('.svc.cluster.local')) return 'http:// só para *.svc.cluster.local';
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'use https://';
+  if (u.username || u.password) return tr('não coloque credenciais na URL');
+  if (u.protocol === 'http:' && !u.hostname.endsWith('.svc.cluster.local')) return tr('http:// só para *.svc.cluster.local');
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return tr('use https://');
   return null;
 }
 

@@ -1,5 +1,6 @@
 // API de agent plugins (só admin). Instalar é sempre: revisar (preview) e depois confirmar.
 import {call} from './mcpApi';
+import {tr} from './i18n';
 
 export type PluginSkill = {name: string; description: string; markdown: string; resources: string[]};
 export type PluginServer = {name: string; original: string; url: string; description: string; auth: 'none' | 'github_identity'; user_credentials: 'none' | 'token' | 'both'};
@@ -65,16 +66,16 @@ export const deletePlugin = (name: string) => call<{deleted: string}>('DELETE', 
 
 const KIND: Record<string, string> = {
   hooks: 'Hooks',
-  commands: 'Comandos',
-  agents: 'Subagentes',
-  lspServers: 'Servidores de linguagem',
-  outputStyles: 'Estilos de saída',
+  commands: tr('Comandos'),
+  agents: tr('Subagentes'),
+  lspServers: tr('Servidores de linguagem'),
+  outputStyles: tr('Estilos de saída'),
   workflows: 'Workflows',
-  extensão: 'Extensão',
-  bin: 'Executáveis',
+  extensão: tr('Extensão'),
+  bin: tr('Executáveis'),
   script: 'Scripts',
-  anexo: 'Anexos',
-  mcp: 'Servidor MCP',
+  anexo: tr('Anexos'),
+  mcp: tr('Servidor MCP'),
   skill: 'Skill',
 };
 export const kindLabel = (kind: string): string => KIND[kind] ?? kind;
@@ -84,8 +85,8 @@ export function contents(p: Pick<PluginInfo, 'skills' | 'servers' | 'agents'>): 
   const plural = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
   return [
     ...plural(p.skills.length, 'skill', 'skills'),
-    ...plural(p.agents.length, 'subagente', 'subagentes'),
-    ...plural(p.servers.length, 'servidor MCP', 'servidores MCP'),
+    ...plural(p.agents.length, tr('subagente'), tr('subagentes')),
+    ...plural(p.servers.length, tr('servidor MCP'), tr('servidores MCP')),
   ].join(' · ');
 }
 

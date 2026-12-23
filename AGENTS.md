@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Brain is the owner's central agent: a Google ADK (Python) app. "Brain" is the product name (UI, prompts, docs). `megabrain` stays as the technical identifier (package, CLI, image, namespace, `MEGABRAIN_*`, `/a2a/megabrain`, ADK app name, DB tables, `X-Megabrain-*`): do not rename those. The repo is `juninmd/brain`; the image name is pinned in `docker.yml`. Models go through the cluster's LiteLLM proxy. Capabilities come from MCP servers: GitHub, the K3s cluster and the owner's projects. Docs and UI copy are pt-BR. Code and comments follow the existing language of each file.
+Brain is the owner's central agent: a Google ADK (Python) app. "Brain" is the product name (UI, prompts, docs). `megabrain` stays as the technical identifier (package, CLI, image, namespace, `MEGABRAIN_*`, `/a2a/megabrain`, ADK app name, DB tables, `X-Megabrain-*`): do not rename those. The repo is `juninmd/brain`; the image name is pinned in `docker.yml`. Models go through the cluster's LiteLLM proxy. Capabilities come from MCP servers: GitHub, the K3s cluster and the owner's projects. Docs are pt-BR. UI copy is written in pt-BR and translated to English and Spanish (see i18n in the Map). Code and comments follow the existing language of each file.
 
 ## Commands (run before every push)
 ```bash
@@ -26,6 +26,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | Config DB (MCPs, per-user creds, UI skills, platform settings; sync engine, `mb_*` tables) | `config_db.py`, `platform_settings.py` (`/api/platform`, admin), `offered.py` (GitOps servers the admin offered for personal credentials), CLI `megabrain mcp import/list` |
 | App assembly: root agent + one `LlmAgent(mode="single_turn")` specialist per MCP server | `factory.py`, `runtime.py` (hot reload, evicts ADK's cached Runner), `agent.py` |
 | MCP | `mcp_registry.py` (YAML -> toolsets, read-only filter, confirm-writes, auth headers), `cloud_auth.py` (GCP token refresh), `config/mcp_servers.yaml`, `mcp_store.py` + `settings_api.py` (servers added from the UI), `user_credentials.py` + `credentials_api.py` (per-user token/OAuth, `docs/user-credentials.md`), `marketplace.py` + `config/mcp_catalog.yaml` (curated catalog + official MCP registry search; installing only prefills the form) |
+| i18n (pt, en, es) | The Portuguese sentence is the key. Web: `web/src/i18n.ts` (`tr()`, `locale()`), `web/src/Rich.tsx` (sentences with inline tags), `web/src/locales/{en,es}.ts`. Server: `i18n.py` (`brain_lang` cookie -> `ContextVar`, `LanguageMiddleware` translates `/api/*` JSON, `language_note()` in the root prompt), `locales/{en,es}.py`. Any new or changed text (screen, raised error, YAML or skill description) needs both languages: `i18n.test.ts` and `tests/test_i18n.py` fail without them |
 | UI guardrails | `policies.py` (`GuardrailConfig` in `mb_settings` key `guardrails`, `PolicyPlugin` right after `GuardrailsPlugin`: secret/PII redaction of tool results, injection warn/block, blocked output terms, tool calls per run; `/api/guardrails`, admin only), `web/src/Guardrails.tsx` |
 | Safety | `guardrails.py` (kill switch, daily budget persisted in `mb_usage`, US$ cap, audit, write blocking), `audit.py` (hash-chained JSONL) |
 | Usage and cost | `usage.py` (`UsageStore`: calls/day + tokens per agent and per login/model in `mb_usage*`; `SpendTracker`: LiteLLM `/key/info` spend, day delta; `GET /api/usage`, members too; `GET /api/usage/users?month=`, admin only: monthly ranking, per-person spend is an estimate from the day's token share), `web/src/UsersUsage.tsx` |
@@ -94,6 +95,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 - **DB-registered MCP servers (UI or `megabrain mcp import`):** HTTP only (never stdio), the CLI refuses literal secrets (`secret_env` only), never `GITHUB_TOKEN`, secrets Fernet-encrypted and never returned by the API, `mode` defaults to `read_only`. Mutating `/api/*` requires the `X-Megabrain-Request: 1` header.
 
 ## Gotchas
+- Screen labels in module-level constants are translated at import, so `main.tsx` loads the dictionary before importing `App` and changing the language reloads the page.
 - ADK functionResponse events have role `user`: filter by `author`, not role.
 - Web sessions carry `state.title` (first message) for the Recent list; routine sessions also carry `state.routine`.
 - `llm_request` transient memory/RAG blocks are inserted after the last function response. Scripted test models must skip them.

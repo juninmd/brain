@@ -29,6 +29,7 @@ from megabrain.evals import make_evals_router
 from megabrain.github_auth import GitHubTokenVerifier
 from megabrain.hooks import set_notifier
 from megabrain.hooks_api import make_hooks_router
+from megabrain.i18n import LanguageMiddleware
 from megabrain.knowledge_api import make_knowledge_router
 from megabrain.limits import LimitsStore, make_limits_router, status_for
 from megabrain.mcp_registry import enabled_specs
@@ -394,4 +395,6 @@ def create_server(
         directory=directory,
         public_paths=PUBLIC_PATHS,
     )
+    # Por último = por fora: traduz também o que o AccessMiddleware recusa.
+    api.add_middleware(LanguageMiddleware)
     return api

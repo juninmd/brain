@@ -1,7 +1,8 @@
 """Ponte Telegram (long polling) para conversar com o megabrain.
 
 * Só o chat do dono (`TELEGRAM_CHAT_ID`) é atendido; o resto é ignorado e auditado.
-* `/kill` liga o kill switch, `/status` mostra integrações e orçamento, `/new` abre sessão nova.
+* `/kill` liga o kill switch, `/status` mostra integrações e orçamento, `/new` abre sessão nova,
+  `/lang pt|en|es` troca o idioma dos avisos e botões (as respostas seguem o da mensagem).
 * Pedidos de confirmação do ADK (`adk_request_confirmation`) viram botões Aprovar/Negar.
   Os pendentes não vivem só em memória: ao subir, a ponte varre as sessões dela e manda de
   novo os botões dos pedidos sem resposta (um reinício do pod não perde a aprovação).
@@ -17,9 +18,11 @@ import json
 import logging
 import secrets
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 import httpx
+import sqlalchemy as sa
 from google.adk.agents import BaseAgent
 from google.adk.apps import App
 from google.adk.events import Event
@@ -29,11 +32,14 @@ from google.adk.sessions import DatabaseSessionService
 from google.genai import types
 
 from megabrain.config import Settings
+from megabrain.config_db import get_engine, platform_settings
 from megabrain.guardrails import GuardrailsPlugin
+from megabrain.i18n import DEFAULT, LANGUAGES, set_lang, tr
 
 log = logging.getLogger("megabrain.telegram")
 CONFIRM = "adk_request_confirmation"
 TG_LIMIT = 4000
+LANG_SETTING = "telegram_lang"
 
 
 def split_message(text: str, limit: int = TG_LIMIT) -> list[str]:
@@ -45,7 +51,7 @@ def split_message(text: str, limit: int = TG_LIMIT) -> list[str]:
         text = text[cut:].lstrip("\n")
     if text:
         chunks.append(text)
-    return chunks or ["(sem resposta)"]
+    return chunks or [tr("(sem resposta)")]
 
 
 @dataclass
@@ -64,6 +70,29 @@ def confirmation_requests(event: Event) -> list[tuple[str, str, dict[str, Any]]]
             original = (fc.args or {}).get("originalFunctionCall") or {}
             out.append((fc.id, str(original.get("name", "?")), dict(original.get("args") or {})))
     return out
+
+
+def load_lang(settings: Settings) -> str:
+    column = platform_settings.c
+    try:
+        with get_engine(settings).connect() as conn:
+            query = sa.select(column.value).where(column.key == LANG_SETTING)
+            saved = conn.execute(query).scalar_one_or_none()
+    except Exception:  # banco fora do ar: a ponte sobe em português
+        log.exception("não consegui ler o idioma do Telegram")
+        return DEFAULT
+    return saved if saved in LANGUAGES else DEFAULT
+
+
+def save_lang(settings: Settings, lang: str) -> None:
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    with get_engine(settings).begin() as conn:
+        conn.execute(sa.delete(platform_settings).where(platform_settings.c.key == LANG_SETTING))
+        conn.execute(
+            sa.insert(platform_settings).values(
+                key=LANG_SETTING, value=lang, updated_by="telegram", updated_at=now
+            )
+        )
 
 
 class TelegramBridge:
@@ -93,6 +122,7 @@ class TelegramBridge:
         self.session_id = "telegram-main"
         self.pending: dict[str, PendingConfirmation] = {}
         self._offset = 0
+        self.lang = load_lang(settings)
 
     def _make_runner(self, app: App) -> Runner:
         return Runner(
@@ -143,17 +173,18 @@ class TelegramBridge:
         """Manda os botões Aprovar/Negar de um pedido (de uma conversa daqui ou de uma rotina)."""
         if any(p.call_id == call_id for p in self.pending.values()):
             return
+        set_lang(self.lang)  # uma rotina chama daqui, fora do handle_update
         key = secrets.token_urlsafe(8)
         owner = None if user_id == self.user_id else user_id
         self.pending[key] = PendingConfirmation(session_id, call_id, tool, owner)
         preview = json.dumps(args, ensure_ascii=False)[:1500]
         await self.send(
-            f"⚠️ Aprovação necessária{note}\nTool: {tool}\nArgs: {preview}",
+            f"⚠️ {tr('Aprovação necessária')}{note}\nTool: {tool}\nArgs: {preview}",
             reply_markup={
                 "inline_keyboard": [
                     [
-                        {"text": "✅ Aprovar", "callback_data": f"ok:{key}"},
-                        {"text": "🚫 Negar", "callback_data": f"no:{key}"},
+                        {"text": f"✅ {tr('Aprovar')}", "callback_data": f"ok:{key}"},
+                        {"text": f"🚫 {tr('Negar')}", "callback_data": f"no:{key}"},
                     ]
                 ]
             },
@@ -162,6 +193,8 @@ class TelegramBridge:
     async def restore_pending(self) -> int:
         """Reenvia os botões dos pedidos sem resposta das sessões da ponte (após reinício)."""
         from megabrain.approvals import pending_for_user
+
+        set_lang(self.lang)
 
         try:
             items = await pending_for_user(self.runner.session_service, self.app.name, self.user_id)
@@ -179,7 +212,7 @@ class TelegramBridge:
                 call_id=item["call_id"],
                 tool=item["tool"],
                 args=args if isinstance(args, dict) else {"args": args},
-                note=" (pedido de antes do reinício)",
+                note=tr(" (pedido de antes do reinício)"),
             )
         return len(items)
 
@@ -203,6 +236,7 @@ class TelegramBridge:
                 await asyncio.sleep(5)
 
     async def handle_update(self, upd: dict[str, Any]) -> None:
+        set_lang(self.lang)
         if cb := upd.get("callback_query"):
             await self._handle_callback(cb)
             return
@@ -219,25 +253,39 @@ class TelegramBridge:
             self.settings.kill_file.touch()
             if g := self.guardrails:
                 g.audit.append("kill_switch", source="telegram")
-            await self.send("⛔ Kill switch ligado. Apague o arquivo KILL no volume para religar.")
+            await self.send(
+                tr("⛔ Kill switch ligado. Apague o arquivo KILL no volume para religar.")
+            )
             return
         if text == "/new":
             self.session_id = f"telegram-{secrets.token_hex(4)}"
-            await self.send("🆕 Nova conversa iniciada.")
+            await self.send(tr("🆕 Nova conversa iniciada."))
+            return
+        if text == "/lang" or text.startswith("/lang "):
+            await self._change_lang(text.removeprefix("/lang").strip().lower())
             return
         if text == "/status":
             await self.send(self._status())
             return
         await self._run(types.Content(role="user", parts=[types.Part(text=text)]))
 
+    async def _change_lang(self, lang: str) -> None:
+        if lang not in LANGUAGES:
+            await self.send(tr("Use /lang pt, /lang en ou /lang es."))
+            return
+        await asyncio.to_thread(save_lang, self.settings, lang)
+        self.lang = lang
+        set_lang(lang)
+        await self.send(tr("🌐 Avisos e botões agora em português."))
+
     def _status(self) -> str:
         names = [a.name for a in self.root.sub_agents]
         g = self.guardrails
         used = f"{g.budget.used}/{g.budget.cap}" if g else "?"
-        killed = "LIGADO ⛔" if g and g.killed() else "desligado"
+        killed = tr("LIGADO ⛔") if g and g.killed() else tr("desligado")
         return (
-            f"🧠 Brain\nIntegrações: {', '.join(names) or 'nenhuma'}\n"
-            f"Chamadas LLM hoje: {used}\nKill switch: {killed}"
+            f"🧠 Brain\n{tr('Integrações')}: {', '.join(names) or tr('nenhuma')}\n"
+            f"{tr('Chamadas LLM hoje')}: {used}\nKill switch: {killed}"
         )
 
     async def _handle_callback(self, cb: dict[str, Any]) -> None:
@@ -251,12 +299,12 @@ class TelegramBridge:
             return
         pending = self.pending.pop(key, None)
         if pending is None:
-            await self.send("Esse pedido de aprovação já expirou ou foi respondido.")
+            await self.send(tr("Esse pedido de aprovação já expirou ou foi respondido."))
             return
         approved = action == "ok"
         if g := self.guardrails:
             g.audit.append("confirmation", tool=pending.tool, approved=approved, source="telegram")
-        await self.send(("✅ Aprovado: " if approved else "🚫 Negado: ") + pending.tool)
+        await self.send(f"{tr('✅ Aprovado') if approved else tr('🚫 Negado')}: {pending.tool}")
         reply = types.Content(
             role="user",
             parts=[

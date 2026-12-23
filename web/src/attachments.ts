@@ -1,3 +1,5 @@
+import {tr} from './i18n';
+
 // Arquivos anexados à mensagem, lidos no navegador. O servidor confere tudo de novo
 // (attachments.py); aqui é para avisar antes de enviar e diminuir fotos grandes.
 
@@ -38,11 +40,11 @@ async function shrink(file: File): Promise<Blob> {
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('canvas indisponível');
+    if (!ctx) throw new Error(tr('canvas indisponível'));
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return await new Promise((ok, fail) => canvas.toBlob(b => (b ? ok(b) : fail(new Error('imagem inválida'))), 'image/jpeg', 0.85));
+    return await new Promise((ok, fail) => canvas.toBlob(b => (b ? ok(b) : fail(new Error(tr('imagem inválida')))), 'image/jpeg', 0.85));
   } finally {
     bitmap.close();
   }
@@ -50,21 +52,21 @@ async function shrink(file: File): Promise<Blob> {
 
 /** Lê um arquivo; erro com o motivo em português quando o tipo não serve. */
 export async function readAttachment(file: File): Promise<Attachment> {
-  const name = file.name || 'imagem colada';
+  const name = file.name || tr('imagem colada');
   const make = (mime: string, bytes: Uint8Array): Attachment => ({id: crypto.randomUUID(), name, mime, size: bytes.length, data: toBase64(bytes)});
-  if (file.size === 0) throw new Error(`${name} está vazio.`);
+  if (file.size === 0) throw new Error(tr('{name} está vazio.', {name}));
   if (file.type.startsWith('image/') && file.type !== 'image/svg+xml') {
     const image = await shrink(file).catch(() => {
-      throw new Error(`Não consegui abrir a imagem ${name}.`);
+      throw new Error(tr('Não consegui abrir a imagem {name}.', {name}));
     });
     const a = make(image.type, new Uint8Array(await image.arrayBuffer()));
     return {...a, preview: `data:${a.mime};base64,${a.data}`};
   }
-  if (file.size > MAX_TOTAL_BYTES) throw new Error(`${name} passa de 7 MB.`);
+  if (file.size > MAX_TOTAL_BYTES) throw new Error(tr('{name} passa de 7 MB.', {name}));
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (file.type === 'application/pdf' || /\.pdf$/i.test(name)) return make('application/pdf', bytes);
   if (isText(bytes)) return make('text/plain', bytes);
-  throw new Error(`${name}: só dá para anexar imagem, PDF ou arquivo de texto.`);
+  throw new Error(tr('{name}: só dá para anexar imagem, PDF ou arquivo de texto.', {name}));
 }
 
 /** Junta os novos aos já escolhidos, até os limites; `error` diz o que ficou de fora. */
@@ -72,8 +74,8 @@ export function addWithinLimits(current: Attachment[], added: Attachment[]): {fi
   const files = [...current];
   let total = files.reduce((n, f) => n + f.size, 0);
   for (const f of added) {
-    if (files.length >= MAX_FILES) return {files, error: `São no máximo ${MAX_FILES} arquivos por mensagem.`};
-    if (total + f.size > MAX_TOTAL_BYTES) return {files, error: `${f.name} não coube: os anexos somam mais de 7 MB.`};
+    if (files.length >= MAX_FILES) return {files, error: tr('São no máximo {MAX_FILES} arquivos por mensagem.', {MAX_FILES})};
+    if (total + f.size > MAX_TOTAL_BYTES) return {files, error: tr('{name} não coube: os anexos somam mais de 7 MB.', {name: f.name})};
     files.push(f);
     total += f.size;
   }
