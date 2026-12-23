@@ -359,7 +359,10 @@ def create_server(
     # ASGI puro: cobre HTTP e WebSocket (o antigo BaseHTTPMiddleware deixava /run_live aberto).
     api.add_middleware(
         AccessMiddleware,
-        verifier=verifier or GitHubTokenVerifier(directory.logins),
+        verifier=verifier
+        or GitHubTokenVerifier(
+            directory.logins, admit=directory.admit if directory.groups else None
+        ),
         directory=directory,
         public_paths=PUBLIC_PATHS,
     )

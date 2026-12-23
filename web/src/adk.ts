@@ -38,7 +38,7 @@ export type Integration = {
 };
 export type AuditEvent = {ts: string; kind: string; data: Record<string, unknown>};
 export type Role = 'admin' | 'member';
-export type MegabrainUser = {login: string; role: Role; name: string};
+export type MegabrainUser = {login: string; role: Role; name: string; group?: string};
 
 export type Overview = {
   app: string;

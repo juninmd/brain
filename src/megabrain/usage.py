@@ -387,6 +387,7 @@ def make_usage_router(
             user = known.get(row["login"])
             row["name"] = user.name if user else row["login"]
             row["role"] = user.role.value if user else None
+            row["group"] = user.group if user else ""
         seen = {row["login"] for row in data["users"]}
         # Quem está na allowlist e não usou no mês também aparece (zerado), com o perfil.
         for login, user in known.items():
@@ -396,6 +397,7 @@ def make_usage_router(
                         **_bucket(login=login, models=[]),
                         "name": user.name,
                         "role": user.role.value,
+                        "group": user.group,
                     }
                 )
         return data

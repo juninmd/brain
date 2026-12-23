@@ -356,6 +356,16 @@ Regras de segurança:
   memória e os próprios eventos da auditoria. Membros não abrem configurações, não reindexam, não
   usam as rotas de dev/eval do ADK e não aprovam escrita (bloqueio `member_write`). Para liberar
   alguém: adicione o login em `MEGABRAIN_USERS` **e** no `--github-user` do oauth2-proxy.
+- **Grupos por e-mail.** `MEGABRAIN_GROUPS=nome=papel:email,@dominio;...` (também só no deploy)
+  libera quem tem um e-mail **verificado** na conta GitHub que case com um grupo: primeiro o
+  e-mail exato, depois o domínio, na ordem dos grupos. O papel vem do grupo e é recalculado a
+  cada validação do token (5 minutos de cache); tirar o e-mail do grupo tira o acesso no próximo
+  ciclo. Os e-mails vêm de `GET /user/emails` (escopo `user:email`, que o oauth2-proxy já pede);
+  sem o escopo, a pessoa fica de fora. Quem está em `MEGABRAIN_USERS` mantém o papel de lá. O
+  oauth2-proxy também precisa deixar essas pessoas entrarem (`--email-domain` ou
+  `--authenticated-emails-file`). A tela de usuários mostra o grupo ao lado do papel. Limites:
+  quem entra por grupo só aparece na tela depois do primeiro acesso, e o Telegram continua
+  falando como o primeiro admin de `MEGABRAIN_USERS`.
 - **Segredos só no ambiente ou cifrados no banco.** O YAML de MCP recusa `Authorization` literal e
   recusa mandar token por `http://` fora de `*.svc.cluster.local`. O subprocesso stdio não herda o
   ambiente. Tokens cadastrados pela tela/CLI vão cifrados com Fernet (`MCP_SECRETS_KEY`).

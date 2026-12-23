@@ -22,7 +22,7 @@ export const agentLabel = (a: string) => (a === 'megabrain' ? 'coordenador' : a.
 
 export type UsageBucket = {calls: number; tokens_in: number; tokens_out: number; spend: number | null};
 export type ModelUsage = UsageBucket & {model: string};
-export type UserUsage = UsageBucket & {login: string; name: string; role: 'admin' | 'member' | null; models: ModelUsage[]};
+export type UserUsage = UsageBucket & {login: string; name: string; role: 'admin' | 'member' | null; group?: string; models: ModelUsage[]};
 export type UsersRanking = {
   month: string;
   months: string[];

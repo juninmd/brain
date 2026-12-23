@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     # Usuários e papéis: "login:papel:Nome,..." (papel = admin | member). Vazio = usa
     # ALLOWED_GITHUB_LOGINS, com o primeiro login como admin. Ver users.py.
     megabrain_users: str = ""
+    # Grupos por e-mail verificado no GitHub: "nome=papel:email,@dominio;..." (users.py).
+    megabrain_groups: str = ""
 
     # --- MCP ---
     mcp_servers_file: Path = _REPO_ROOT / "config" / "mcp_servers.yaml"

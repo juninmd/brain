@@ -166,7 +166,12 @@ def test_websocket_is_closed_before_auth(multi: Settings) -> None:
 def test_member_vs_admin_access(multi: Settings) -> None:
     with TestClient(_server(multi)) as client:
         me = client.get("/api/overview", headers=MARIA).json()
-        assert me["user"] == {"login": "maria", "role": "member", "name": "Maria Silva"}
+        assert me["user"] == {
+            "login": "maria",
+            "role": "member",
+            "name": "Maria Silva",
+            "group": "",
+        }
         assert me["users"] == []
         admin = client.get("/api/overview", headers=ADMIN).json()
         assert admin["user"]["role"] == "admin"
