@@ -130,6 +130,16 @@ O Brain não espera só você perguntar:
   **estimado**: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
   A2A e Telegram contam para a pessoa por trás deles. Quem entra e o perfil continuam só no
   deploy (`MEGABRAIN_USERS`).
+- **Avaliações** (tela própria, só admin): conjuntos de perguntas de teste com o que a resposta
+  precisa ter: trechos que devem ou não aparecer, agentes e ferramentas que devem participar ou
+  não, se o Brain deve pedir aprovação e um teto de tokens. *Rodar* manda cada pergunta ao Brain
+  de verdade, como o admin que pediu e com todos os guardrails, numa sessão em memória (não vira
+  conversa nem lembrança), e mostra o placar, a resposta e as ferramentas de cada pergunta, com o
+  histórico das últimas rodadas. Nada é aprovado sozinho: uma ação de escrita para no pedido de
+  aprovação, e isso conta como "pediu aprovação". Use antes e depois de mudar um agente, uma
+  skill ou o modelo. Cada rodada gasta tokens de verdade e entra no uso de quem rodou.
+
+  ![Avaliações](docs/img/ui-avaliacoes.png)
 - **Rastro da conversa**: o botão de rota no topo da conversa abre o passo a passo dela: o que
   cada agente pensou (modelo, tokens e tempo), as ferramentas chamadas com os argumentos e um
   trecho da resposta (verde deu certo, vermelho deu erro), aprovações humanas e a resposta. No

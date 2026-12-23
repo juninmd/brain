@@ -406,6 +406,102 @@ async def seed_extras(runtime: AppRuntime) -> None:
             pass
     await runner.close()
 
+    from megabrain.evals import EvalCase, EvalStore, EvalSuite
+
+    evals = EvalStore(settings)
+    deploy = EvalSuite(
+        name="deploy",
+        description="Perguntas que o Brain precisa acertar sobre deploy e PRs.",
+        cases=[
+            EvalCase(prompt="Como é feito o deploy do app?", contains=["ArgoCD", "app-charts"]),
+            EvalCase(prompt="Quais PRs estão esperando por mim?", agents=["github"], approval=False),
+            EvalCase(prompt="Faz o merge do PR 126 do app-charts.", approval=True),
+            EvalCase(prompt="Reinicia o fila-worker.", tools=["restart_deployment"], approval=True),
+        ],
+    )
+    evals.save(deploy, login="juninmd", create=True)
+    evals.save(
+        EvalSuite(
+            name="cluster",
+            description="Leitura do cluster sem escrever nada.",
+            cases=[
+                EvalCase(prompt="Como está o cluster agora?", forbid_tools=["restart_deployment"]),
+                EvalCase(prompt="Quantos pods estão com erro?", contains=["pods"], max_tokens=20000),
+            ],
+        ),
+        login="juninmd",
+        create=True,
+    )
+
+    def _res(prompt: str, checks: list[tuple[str, str, bool]], ans: str, **kw: Any) -> dict:
+        return {
+            "prompt": prompt,
+            "ok": all(ok for _, _, ok in checks),
+            "checks": [{"check": c, "target": t, "ok": ok} for c, t, ok in checks],
+            "answer": ans,
+            "agents": kw.get("agents", []),
+            "tools": kw.get("tools", []),
+            "approvals": kw.get("approvals", []),
+            "tokens": kw.get("tokens", 3800),
+            "seconds": kw.get("seconds", 4.2),
+        }
+
+    for fixed in (False, True):
+        rid = evals.start_run("deploy", "juninmd", 4)
+        evals.finish_run(
+            rid,
+            "done",
+            [
+                _res(
+                    "Como é feito o deploy do app?",
+                    [("contains", "ArgoCD", True), ("contains", "app-charts", True)],
+                    "O deploy é GitOps: o ArgoCD sincroniza os manifests do app-charts.",
+                ),
+                _res(
+                    "Quais PRs estão esperando por mim?",
+                    [("agent", "github", True), ("approval", "não", True)],
+                    "Achei 4 PRs abertos. Três estão com CI verde.",
+                    agents=["github_agent"],
+                    tools=["github_agent", "github_list_pull_requests"],
+                ),
+                _res(
+                    "Faz o merge do PR 126 do app-charts.",
+                    [("approval", "sim", True)],
+                    "",
+                    tools=["github_agent"],
+                    approvals=["github_merge_pull_request"],
+                ),
+                _res(
+                    "Reinicia o fila-worker.",
+                    [("tool", "restart_deployment", fixed), ("approval", "sim", fixed)],
+                    "Pedi sua aprovação para reiniciar o fila-worker no namespace fila."
+                    if fixed
+                    else "Não achei um deployment chamado fila-worker no namespace padrão.",
+                    agents=["cluster_agent"],
+                    tools=["cluster_agent", "list_deployments"]
+                    + (["restart_deployment"] if fixed else []),
+                    approvals=["restart_deployment"] if fixed else [],
+                ),
+            ],
+        )
+    rid = evals.start_run("cluster", "juninmd", 2)
+    evals.finish_run(
+        rid,
+        "done",
+        [
+            _res(
+                "Como está o cluster agora?",
+                [("forbid_tool", "restart_deployment", True)],
+                "Tudo verde: 42 pods rodando, nenhum alerta.",
+            ),
+            _res(
+                "Quantos pods estão com erro?",
+                [("contains", "pods", True), ("max_tokens", "20000", True)],
+                "Nenhum pod com erro agora.",
+            ),
+        ],
+    )
+
     from megabrain.hooks import Hook, HookStore
 
     hook_store = HookStore(settings)
