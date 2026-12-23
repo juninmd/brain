@@ -21,6 +21,7 @@ from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
 from megabrain.guardrails import DailyBudget, GuardrailsPlugin
+from megabrain.hooks import make_hooks_plugin
 from megabrain.knowledge import KnowledgeStore
 from megabrain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
 from megabrain.mcp_registry import (
@@ -366,6 +367,10 @@ def build_app(
         sub_agents=[*specialists, *from_plugins, *custom],
     )
     plugins: list[Any] = [guard]
+    # Hooks depois dos guardrails: kill switch, orçamento e bloqueios valem antes deles.
+    hooks = make_hooks_plugin(settings, guard.audit, directory)
+    if hooks is not None:
+        plugins.append(hooks)
     if memory is not None:
         plugins.append(memory)
     plugins.append(A2uiRetryGuard())

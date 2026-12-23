@@ -391,6 +391,34 @@ async def seed_extras(runtime: AppRuntime) -> None:
             pass
     await runner.close()
 
+    from megabrain.hooks import Hook, HookStore
+
+    hook_store = HookStore(settings)
+    for data in (
+        {
+            "name": "aprovar-delete",
+            "event": "before_tool",
+            "action": "approve",
+            "tools": ["*delete*", "*restart*"],
+            "message": "apagar ou reiniciar precisa do seu ok",
+        },
+        {
+            "name": "nada-em-prod",
+            "event": "before_tool",
+            "action": "block",
+            "agents": ["cluster_agent"],
+            "contains": "producao",
+            "message": "ações em produção só pelo GitOps",
+        },
+        {
+            "name": "aviso-merge",
+            "event": "after_tool",
+            "action": "notify",
+            "tools": ["*merge*"],
+            "message": "um PR foi mergeado pelo Brain",
+        },
+    ):
+        hook_store.save(Hook.validate(data), login="juninmd", create=True)
     from megabrain.custom_agents import AgentStore, CustomAgent
 
     agents = AgentStore(settings)

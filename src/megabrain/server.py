@@ -26,6 +26,8 @@ from megabrain.config import Settings
 from megabrain.credentials_api import make_credentials_router
 from megabrain.custom_agents import set_reloader
 from megabrain.github_auth import GitHubTokenVerifier
+from megabrain.hooks import set_notifier
+from megabrain.hooks_api import make_hooks_router
 from megabrain.knowledge_api import make_knowledge_router
 from megabrain.mcp_registry import enabled_specs
 from megabrain.memory import memory_service_factory
@@ -174,6 +176,7 @@ def create_server(
             bridge = TelegramBridge(settings, runtime.app, memory_service=runtime.memory)
             runtime.on_reload(bridge.swap_app)
             task = asyncio.create_task(bridge.run_forever(), name="telegram")
+            set_notifier(bridge.send)  # avisos dos hooks
             log.info("ponte Telegram ligada")
             if scheduler is not None:
                 scheduler.notifier = bridge
@@ -188,6 +191,7 @@ def create_server(
                 bg.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await bg
+            set_notifier(None)
             if task:
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
@@ -252,6 +256,9 @@ def create_server(
     )
     api.include_router(
         make_plugins_router(settings, library_from_settings(settings), guard.audit, reload)
+    )
+    api.include_router(
+        make_hooks_router(lambda: runtime.settings, guard.audit, reload, lambda: telegram_on)
     )
     api.include_router(make_agents_router(lambda: runtime.settings, guard.audit, reload))
     set_reloader(reload)  # as ferramentas do agente principal também mudam agentes
