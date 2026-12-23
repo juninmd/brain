@@ -34,7 +34,8 @@ from megabrain.users import User, UserDirectory
 
 _USER_PATH = re.compile(r"^/apps/[^/]+/users/(?P<user>[^/]+)(?:/|$)")
 _RUN_PATHS = frozenset({"/run", "/run_sse"})
-MAX_RUN_BODY = 2_000_000
+# Cabe a mensagem com anexos (7 MB em base64, o teto da UI) com folga.
+MAX_RUN_BODY = 10_000_000
 
 # Rotas da API que um membro pode usar (método, regex). Tudo que não é API é a UI estática.
 _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
@@ -55,6 +56,8 @@ _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"GET"}), re.compile(r"^/api/mcp/marketplace$")),
     # Rastro da conversa: a rota só abre sessões do próprio login (admin pode ver outras).
     (frozenset({"GET"}), re.compile(r"^/api/trace/[A-Za-z0-9_-]{1,128}$")),
+    # Renomear conversa: a rota só acha sessões do próprio login.
+    (frozenset({"PATCH"}), re.compile(r"^/api/sessions/[A-Za-z0-9_-]{1,128}$")),
     (frozenset({"GET"}), re.compile(r"^/list-apps$")),
     (frozenset({"GET"}), re.compile(r"^/apps/[^/]+/app-info$")),
     (frozenset({"GET", "POST", "PATCH", "DELETE"}), re.compile(r"^/apps/[^/]+/users/[^/]+/")),

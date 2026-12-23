@@ -189,7 +189,7 @@ def _last(req: LlmRequest) -> types.Part | None:
                 # contexto de memória/conhecimento injetado a cada chamada, não é a última fala
                 # (antes, um trecho da documentação com "como" virava a "pergunta")
                 continue
-            if part.text or part.function_response or part.function_call:
+            if part.text or part.function_response or part.function_call or part.inline_data:
                 return part
     return None
 
@@ -276,6 +276,8 @@ class DemoLlm(BaseLlm):
         fr = last.function_response if last else None
         text = (last.text or "") if last else ""
         if "cluster_agent" in tools or "github_agent" in tools:  # coordenador
+            if "<ANEXO" in text or (last and last.inline_data):
+                return _text(ATTACHMENT_ANSWER)
             if text.startswith("[Rotina agendada"):
                 return _text(ROUTINE_ANSWER)
             if fr and fr.name == "cluster_agent":
@@ -361,6 +363,13 @@ class DemoLlm(BaseLlm):
         return _text("{}")
 
 
+ATTACHMENT_ANSWER = (
+    "Li o que você anexou. Três pontos chamam atenção:\n\n"
+    "1. O **fila-worker** reiniciou 7 vezes desde ontem.\n"
+    "2. O último deploy foi às 21:40, pouco antes do primeiro erro.\n"
+    "3. A memória do nó passou de 80%.\n\n"
+    "Quer que eu confira o estado atual no cluster?"
+)
 ROUTINE_ANSWER = (
     "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **fila-worker** "
     "reiniciou 7 vezes (CrashLoopBackOff).\n"
@@ -414,7 +423,9 @@ async def seed_extras(runtime: AppRuntime) -> None:
         description="Perguntas que o Brain precisa acertar sobre deploy e PRs.",
         cases=[
             EvalCase(prompt="Como é feito o deploy do app?", contains=["ArgoCD", "app-charts"]),
-            EvalCase(prompt="Quais PRs estão esperando por mim?", agents=["github"], approval=False),
+            EvalCase(
+                prompt="Quais PRs estão esperando por mim?", agents=["github"], approval=False
+            ),
             EvalCase(prompt="Faz o merge do PR 126 do app-charts.", approval=True),
             EvalCase(prompt="Reinicia o fila-worker.", tools=["restart_deployment"], approval=True),
         ],
@@ -426,7 +437,9 @@ async def seed_extras(runtime: AppRuntime) -> None:
             description="Leitura do cluster sem escrever nada.",
             cases=[
                 EvalCase(prompt="Como está o cluster agora?", forbid_tools=["restart_deployment"]),
-                EvalCase(prompt="Quantos pods estão com erro?", contains=["pods"], max_tokens=20000),
+                EvalCase(
+                    prompt="Quantos pods estão com erro?", contains=["pods"], max_tokens=20000
+                ),
             ],
         ),
         login="juninmd",

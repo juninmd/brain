@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {A2UI_TOOL, CONFIRM_TOOL, parseSseChunk, type AdkEvent, type Part} from './adk';
-import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type ToolStep, type Turn} from './conversation';
+import {applyEvent, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type ToolStep, type Turn} from './conversation';
 
 const ev = (author: string, parts: Part[], partial = false): AdkEvent => ({
   author,
@@ -105,5 +105,33 @@ describe('traceMs', () => {
   });
   it('ignora passos sem fim (pausados ou cortados)', () => {
     expect(traceMs([step('x', 0)])).toBe(0);
+  });
+});
+
+describe('anexos e cópia', () => {
+  it('reabre mensagem só com anexo, com a imagem em base64 comum', () => {
+    const turns = replay([
+      {
+        author: 'user',
+        content: {
+          role: 'user',
+          parts: [
+            {inlineData: {mimeType: 'image/png', data: '-_-_', displayName: 'tela.png'}},
+            {inlineData: {mimeType: 'text/plain', data: 'YQ==', displayName: 'log.txt'}},
+          ],
+        },
+      },
+    ]);
+    expect(turns).toMatchObject([{role: 'user', text: '', files: [{name: 'tela.png', image: 'data:image/png;base64,+/+/'}, {name: 'log.txt'}]}]);
+  });
+
+  it('copia a conversa sem ações da interface nem passos de ferramenta', () => {
+    const turns = replay([
+      {author: 'user', content: {parts: [{text: 'resuma'}, {inlineData: {mimeType: 'text/plain', data: 'YQ==', displayName: 'log.txt'}}]}},
+      {author: 'megabrain', content: {parts: [{functionCall: {id: '1', name: 'cluster_agent', args: {}}}]}},
+      {author: 'megabrain', content: {parts: [{text: 'Tudo **certo**.'}]}},
+      {author: 'user', content: {parts: [{text: '[ação na interface] {"name":"x","context":{}}'}]}},
+    ]);
+    expect(conversationText(turns)).toBe('**Você:**\n\nresuma\n📎 log.txt\n\n**Brain:**\n\nTudo **certo**.');
   });
 });

@@ -22,6 +22,9 @@ class Settings(BaseSettings):
     # Modelo lógico do LiteLLM. `cloud/auto` deixa provider/fallback com o proxy.
     megabrain_model: str = "cloud/auto"
     megabrain_model_long: str = "cloud/auto-long"
+    # Modelo usado quando a conversa tem imagem anexada. Vazio = o mesmo de sempre, que só
+    # serve se todos os modelos por trás dele enxergarem imagem.
+    megabrain_model_vision: str = ""
 
     # --- GitHub ---
     # Token usado no MCP oficial do GitHub (fine-grained, só leitura por padrão).

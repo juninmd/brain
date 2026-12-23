@@ -38,6 +38,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 | ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o Brain roda sozinho e entrega no Telegram. |
 | ![Aprovações pendentes](docs/img/ui-aprovacoes-pendentes.png) **Aprovações pendentes**: o sino reúne as escritas paradas de todas as conversas; no menu, as conversas recentes. | ![Custo](docs/img/ui-custo.png) **Custo**: gasto em dólar lido do LiteLLM, por dia e tokens por especialista. |
 | ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | ![Agentes](docs/img/ui-agentes.png) **Agentes**: especialistas montados na tela, com instruções, integrações, skills e modelo. |
+| ![Anexos](docs/img/ui-anexos.png) **Anexos**: imagens, PDFs e arquivos de texto na pergunta; a resposta e a conversa podem ser copiadas. | |
 
 ## UI web com A2UI
 
@@ -112,8 +113,16 @@ O Brain não espera só você perguntar:
   quando o modelo responde `SEM_NOVIDADES`. Atalhos prontos: briefing da manhã, vigia do cluster
   e PRs esperando por você. Execuções não viram memória e a sessão da execução anterior é
   apagada (a não ser que tenha aprovação pendente). `ROUTINES_ENABLED=false` desliga o agendador.
-- **Conversas recentes** no menu lateral, agrupadas por dia, com busca e exclusão. O título é a
-  primeira mensagem (`state.title` da sessão do ADK).
+- **Conversas recentes** no menu lateral, agrupadas por dia, com busca, exclusão e nome
+  editável no lápis (`PATCH /api/sessions/{id}`, só as próprias). O título começa como a primeira
+  mensagem (`state.title` da sessão do ADK).
+- **Anexos**: pelo clipe, colando ou arrastando para o campo. Até 5 por mensagem, 7 MB no total:
+  imagens (as grandes são reduzidas no navegador), PDF e qualquer arquivo de texto em UTF-8. Do PDF
+  fica só o texto, extraído num processo à parte com limite de tempo e memória; PDF digitalizado,
+  Word e Excel não são lidos. O conteúdo vai ao modelo marcado como dado, não vira memória e não
+  aparece na auditoria. Conversa com imagem usa `MEGABRAIN_MODEL_VISION`: defina um modelo que
+  enxergue imagem, se nem todos por trás do `MEGABRAIN_MODEL` enxergam.
+- **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela.
 - **Aprovações pendentes**: o sino na barra de cima lista toda ação de escrita parada nas suas
   conversas e rotinas (`GET /api/approvals`, só leitura). Aprovar ou negar dali manda o mesmo
   `functionResponse` na sessão de origem. O Telegram reenvia os botões dos pedidos sem resposta

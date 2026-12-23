@@ -16,6 +16,7 @@ dependencies = [
   "a2ui-adk==0.5.0",
   "asyncpg>=0.32,<1",
   "psycopg[binary]>=3.3.10,<4",
+  "pypdf>=7.4.2,<8",
 ]
 
 [project.scripts]
