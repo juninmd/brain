@@ -69,6 +69,7 @@ import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
 import {CopyButton} from './CopyButton';
 import {Recent} from './Recent';
+import {locale, tr} from './i18n';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
 const IntegrationsPage = lazy(() => import('./Integrations').then(m => ({default: m.IntegrationsPage})));
@@ -96,24 +97,24 @@ function suggestionsFor(integrations: Integration[]) {
   const out: {icon: typeof Boxes; title: string; text: string}[] = [];
   const kinds = new Set(integrations.map(i => i.kind));
   if (kinds.has('cluster')) {
-    out.push({icon: Boxes, title: 'Saúde do cluster', text: 'Como está o cluster agora? Algum pod reiniciando ou em erro?'});
+    out.push({icon: Boxes, title: tr('Saúde do cluster'), text: tr('Como está o cluster agora? Algum pod reiniciando ou em erro?')});
   }
   if (kinds.has('github')) {
-    out.push({icon: GitPullRequest, title: 'PRs que precisam de mim', text: 'Quais PRs abertos nos meus repositórios estão esperando por mim?'});
+    out.push({icon: GitPullRequest, title: tr('PRs que precisam de mim'), text: tr('Quais PRs abertos nos meus repositórios estão esperando por mim?')});
   }
   const project = integrations.find(i => i.kind === 'project');
   if (project) {
     const name = project.name.replace(/_/g, '-');
-    out.push({icon: Cpu, title: `Status do ${name}`, text: `O que está acontecendo com o ${name} agora?`});
+    out.push({icon: Cpu, title: tr('Status do {name}', {name}), text: tr('O que está acontecendo com o {name} agora?', {name})});
   }
   if (kinds.has('cloud') || kinds.has('ops')) {
-    out.push({icon: ActivityIcon, title: 'Saúde da infraestrutura', text: 'Algum alerta ou problema aberto na infraestrutura?'});
+    out.push({icon: ActivityIcon, title: tr('Saúde da infraestrutura'), text: tr('Algum alerta ou problema aberto na infraestrutura?')});
   }
   if (out.length < 3) {
-    out.push({icon: BookOpen, title: 'Buscar na documentação', text: 'O que está documentado sobre o deploy dos meus projetos?'});
+    out.push({icon: BookOpen, title: tr('Buscar na documentação'), text: tr('O que está documentado sobre o deploy dos meus projetos?')});
   }
   if (out.length < 4) {
-    out.push({icon: Newspaper, title: 'Resumo do dia', text: 'Me dê um resumo do que precisa da minha atenção hoje.'});
+    out.push({icon: Newspaper, title: tr('Resumo do dia'), text: tr('Me dê um resumo do que precisa da minha atenção hoje.')});
   }
   return out.slice(0, 4);
 }
@@ -130,7 +131,7 @@ function kindIcon(kind: Integration['kind']) {
 
 function greeting(): string {
   const h = new Date().getHours();
-  return h < 5 ? 'Boa madrugada' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  return h < 5 ? tr('Boa madrugada') : h < 12 ? tr('Bom dia') : h < 18 ? tr('Boa tarde') : tr('Boa noite');
 }
 
 const short = (v: unknown, max = 80) => {
@@ -141,10 +142,10 @@ const short = (v: unknown, max = 80) => {
 // O ADK manda um texto técnico em inglês quando a ferramenta não define um hint próprio.
 const hintText = (hint: string, tool: string) =>
   !hint || hint.startsWith('Please approve or reject')
-    ? `O Brain quer executar ${tool}, uma ação de escrita. Nada roda sem a sua aprovação.`
+    ? tr('O Brain quer executar {tool}, uma ação de escrita. Nada roda sem a sua aprovação.', {tool})
     : hint;
 
-const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
+const timeOf = (ts: string) => new Date(ts).toLocaleTimeString(locale(), {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
 type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'agents' | 'skills' | 'plugins' | 'hooks' | 'routines' | 'evals' | 'settings';
 export type IntegrationsTab = 'servers' | 'accounts' | 'market';
@@ -233,7 +234,7 @@ export default function App() {
           if (!alive) return;
           // Token do GitHub revogado: sai da sessão do oauth2-proxy e entra de novo.
           if (e instanceof HttpError && e.reauth) location.assign(e.reauth);
-          setAuthError(e instanceof HttpError && e.status === 401 ? 'Sessão GitHub expirada.' : String(e));
+          setAuthError(e instanceof HttpError && e.status === 401 ? tr('Sessão GitHub expirada.') : String(e));
         });
     load();
     const t = setInterval(load, busy ? 3000 : 12000);
@@ -304,7 +305,7 @@ export default function App() {
       .catch(() => {
         if (localStorage.getItem(SESSION_KEY) === id) localStorage.removeItem(SESSION_KEY);
         setSession(null);
-        setToast('Não consegui abrir essa conversa.');
+        setToast(tr('Não consegui abrir essa conversa.'));
       });
   }, [pendingOpen, overview?.login, processor]);
 
@@ -420,7 +421,7 @@ export default function App() {
       if (id === session) newChat();
       setSessions(list => list.filter(s => s.id !== id));
     } catch (e) {
-      setToast(`Não consegui apagar: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(tr('Não consegui apagar: {error}', {error: e instanceof Error ? e.message : String(e)}));
     }
   };
 
@@ -429,7 +430,7 @@ export default function App() {
       const saved = await renameSession(id, title);
       setSessions(list => list.map(s => (s.id === id ? {...s, title: saved} : s)));
     } catch (e) {
-      setToast(`Não consegui renomear: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(tr('Não consegui renomear: {error}', {error: e instanceof Error ? e.message : String(e)}));
     }
   };
 
@@ -450,11 +451,11 @@ export default function App() {
       });
       setToast(
         error
-          ? `Falhou: ${error}`
-          : `${ok ? 'Aprovado' : 'Negado'}: ${a.tool}. A resposta ficou na conversa "${a.session_title || 'sem título'}".`,
+          ? tr('Falhou: {error}', {error})
+          : tr(ok ? 'Aprovado: {tool}. A resposta ficou na conversa "{session_title}".' : 'Negado: {tool}. A resposta ficou na conversa "{session_title}".', { tool: a.tool, session_title: a.session_title || tr('sem título')}),
       );
     } catch (e) {
-      setToast(`Não consegui responder: ${e instanceof Error ? e.message : String(e)}`);
+      setToast(tr('Não consegui responder: {error}', {error: e instanceof Error ? e.message : String(e)}));
     } finally {
       setDeciding(null);
       refreshApprovals();
@@ -506,15 +507,15 @@ export default function App() {
       />
       <main className={`main ${empty ? 'empty' : ''}`}>
         <header className="topbar">
-          <button className="top-btn mobile-menu" onClick={() => setNavOpen(true)} aria-label="Abrir menu" aria-expanded={navOpen}>
+          <button className="top-btn mobile-menu" onClick={() => setNavOpen(true)} aria-label={tr('Abrir menu')} aria-expanded={navOpen}>
             <Menu size={22} />
           </button>
-          <span className="model-chip" title="Modelo via LiteLLM">
+          <span className="model-chip" title={tr('Modelo via LiteLLM')}>
             <span className={`status-dot ${busy ? 'busy' : overview?.killed ? 'killed' : ''}`} />
             {overview?.model ?? '—'}
           </span>
           <div className="topbar-spacer" />
-          <button className="top-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? 'Usar tema claro' : 'Usar tema escuro'} title={theme === 'dark' ? 'Tema claro' : 'Tema escuro'}>
+          <button className="top-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? tr('Usar tema claro') : tr('Usar tema escuro')} title={theme === 'dark' ? tr('Tema claro') : tr('Tema escuro')}>
             {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           {isAdmin && (
@@ -522,9 +523,9 @@ export default function App() {
               <button
                 className={`top-btn ${approvalsOpen ? 'on' : ''}`}
                 onClick={() => (setApprovalsOpen(o => !o), refreshApprovals())}
-                aria-label={`Aprovações pendentes: ${approvals.length}`}
+                aria-label={tr('Aprovações pendentes: {n}', {n: approvals.length})}
                 aria-expanded={approvalsOpen}
-                title="Aprovações pendentes"
+                title={tr('Aprovações pendentes')}
               >
                 <Bell size={18} />
                 {approvals.length > 0 && <span className="bell-badge">{approvals.length}</span>}
@@ -540,29 +541,29 @@ export default function App() {
               )}
             </div>
           )}
-          {shown === 'chat' && turns.length > 0 && <CopyButton className="top-btn" size={18} label="Copiar conversa" text={() => conversationText(turns)} />}
+          {shown === 'chat' && turns.length > 0 && <CopyButton className="top-btn" size={18} label={tr('Copiar conversa')} text={() => conversationText(turns)} />}
           {shown === 'chat' && session && (
             <button
               className={`top-btn ${traceOpen ? 'on' : ''}`}
               onClick={() => (setActivityOpen(false), setTraceOpen(o => !o))}
-              aria-label="Rastro desta conversa"
+              aria-label={tr('Rastro desta conversa')}
               aria-expanded={traceOpen}
-              title="Rastro desta conversa"
+              title={tr('Rastro desta conversa')}
             >
               <Route size={18} />
             </button>
           )}
-          <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => (setTraceOpen(false), setActivityOpen(o => !o))} aria-label="Atividade auditada" title="Atividade auditada">
+          <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => (setTraceOpen(false), setActivityOpen(o => !o))} aria-label={tr('Atividade auditada')} title={tr('Atividade auditada')}>
             <History size={18} />
           </button>
         </header>
 
         {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (
-          <div className="banner"><TriangleAlert size={16} /> {authError} Recarregue a página para entrar de novo.</div>
+          <div className="banner"><TriangleAlert size={16} /> {tr('{authError} Recarregue a página para entrar de novo.', {authError})}</div>
         )}
 
-        <Suspense fallback={<div className="page"><p className="muted page-loading">carregando…</p></div>}>
+        <Suspense fallback={<div className="page"><p className="muted page-loading">{tr('carregando…')}</p></div>}>
           {shown === 'integrations' ? (
             <div className="page">
               <IntegrationsPage
@@ -699,34 +700,34 @@ function Sidebar({
   return (
     <aside className={`rail ${open || mobileOpen ? 'open' : ''} ${mobileOpen ? 'mobile-open' : ''}`}>
       <div className="rail-head">
-        <button className="wordmark" onClick={onNew} title="Nova conversa">
+        <button className="wordmark" onClick={onNew} title={tr('Nova conversa')}>
           <span className="orb" aria-hidden /> Brain
         </button>
-        <button className="top-btn desktop-only" onClick={onToggle} aria-label={open ? 'Recolher menu' : 'Abrir menu'} aria-expanded={open}>
+        <button className="top-btn desktop-only" onClick={onToggle} aria-label={open ? tr('Recolher menu') : tr('Abrir menu')} aria-expanded={open}>
           <PanelLeft size={17} />
         </button>
-        <button className="top-btn mobile-only" onClick={onClose} aria-label="Fechar menu"><X size={18} /></button>
+        <button className="top-btn mobile-only" onClick={onClose} aria-label={tr('Fechar menu')}><X size={18} /></button>
       </div>
-      <button className="nav-item" onClick={onNew} title={open ? undefined : 'Nova conversa'}>
+      <button className="nav-item" onClick={onNew} title={open ? undefined : tr('Nova conversa')}>
         <SquarePen size={17} />
-        <span className="label">Nova conversa</span>
+        <span className="label">{tr('Nova conversa')}</span>
       </button>
-      <nav className="nav" aria-label="Navegação">
-        {item('chat', MessageSquare, 'Conversa')}
-        {item('memory', Brain, 'Memória')}
-        {item('knowledge', BookOpen, 'Conhecimento')}
-        {item('integrations', Blocks, 'Integrações')}
-        {isAdmin && item('agents', Bot, 'Agentes')}
+      <nav className="nav" aria-label={tr('Navegação')}>
+        {item('chat', MessageSquare, tr('Conversa'))}
+        {item('memory', Brain, tr('Memória'))}
+        {item('knowledge', BookOpen, tr('Conhecimento'))}
+        {item('integrations', Blocks, tr('Integrações'))}
+        {isAdmin && item('agents', Bot, tr('Agentes'))}
         {isAdmin && item('skills', BookMarked, 'Skills')}
         {isAdmin && item('plugins', Puzzle, 'Plugins')}
         {isAdmin && item('hooks', Webhook, 'Hooks')}
-        {isAdmin && item('routines', AlarmClock, 'Rotinas')}
-        {isAdmin && item('evals', FlaskConical, 'Avaliações')}
+        {isAdmin && item('routines', AlarmClock, tr('Rotinas'))}
+        {isAdmin && item('evals', FlaskConical, tr('Avaliações'))}
       </nav>
       {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} onRename={onRename} />}
       <div className="rail-spacer" />
-      <nav className="nav" aria-label="Sistema">
-        {item('settings', Settings2, 'Configurações', overview?.login ?? undefined)}
+      <nav className="nav" aria-label={tr('Sistema')}>
+        {item('settings', Settings2, tr('Configurações'), overview?.login ?? undefined)}
       </nav>
     </aside>
   );
@@ -747,7 +748,7 @@ function Welcome({
     <div className="welcome">
       <span className="orb" aria-hidden />
       <h1>{greeting()}{login ? `, ${login}` : ''}</h1>
-      <p>Por onde começamos?</p>
+      <p>{tr('Por onde começamos?')}</p>
       {composer}
       <div className="starters">
         {suggestionsFor(integrations).map(s => (
@@ -776,7 +777,7 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
     <div className="row user">
       <div className="user-turn">
         {turn.files && (
-          <ul className="sent-files" aria-label="Anexos">
+          <ul className="sent-files" aria-label={tr('Anexos')}>
             {turn.files.map((f, i) => (
               <li key={i}>{f.image ? <img src={f.image} alt={f.name} /> : <span className="file-chip"><FileText size={15} aria-hidden /> <span>{f.name}</span></span>}</li>
             ))}
@@ -785,7 +786,7 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
         {turn.text && <div className="bubble">{turn.text}</div>}
         {turn.text && (
           <div className="turn-tools">
-            <CopyButton label="Copiar mensagem" text={() => turn.text} />
+            <CopyButton label={tr('Copiar mensagem')} text={() => turn.text} />
           </div>
         )}
       </div>
@@ -830,17 +831,17 @@ function AgentTurn({
             case 'approval':
               return (
                 <div key={i.callId} className={`approval ${i.state}`}>
-                  <div className="approval-head"><ShieldAlert size={16} /> Aprovação necessária</div>
+                  <div className="approval-head"><ShieldAlert size={16} /> {tr('Aprovação necessária')}</div>
                   <div className="approval-tool mono">{i.tool}</div>
                   <p>{hintText(i.hint, i.tool)}</p>
                   <pre className="mono">{JSON.stringify(i.args, null, 2)}</pre>
                   {i.state === 'pending' ? (
                     <div className="approval-actions">
-                      <button className="btn ok" disabled={busy} onClick={() => onAnswer(i.callId, true)}><Check size={15} /> Aprovar</button>
-                      <button className="btn no" disabled={busy} onClick={() => onAnswer(i.callId, false)}><X size={15} /> Negar</button>
+                      <button className="btn ok" disabled={busy} onClick={() => onAnswer(i.callId, true)}><Check size={15} /> {tr('Aprovar')}</button>
+                      <button className="btn no" disabled={busy} onClick={() => onAnswer(i.callId, false)}><X size={15} /> {tr('Negar')}</button>
                     </div>
                   ) : (
-                    <div className="approval-result">{i.state === 'approved' ? 'Aprovado por você' : 'Negado por você'}</div>
+                    <div className="approval-result">{i.state === 'approved' ? tr('Aprovado por você') : tr('Negado por você')}</div>
                   )}
                 </div>
               );
@@ -852,10 +853,10 @@ function AgentTurn({
         })}
         {done && (copyable || (onSaveSkill && tools.length > 0)) && (
           <div className="turn-tools">
-            {copyable && <CopyButton label="Copiar resposta" text={() => answerText(items)} />}
+            {copyable && <CopyButton label={tr('Copiar resposta')} text={() => answerText(items)} />}
             {onSaveSkill && tools.length > 0 && (
-              <button className="turn-action" onClick={onSaveSkill} title="Transforma os passos desta resposta num rascunho de skill para você revisar">
-                <BookmarkPlus size={14} /> Salvar como skill
+              <button className="turn-action" onClick={onSaveSkill} title={tr('Transforma os passos desta resposta num rascunho de skill para você revisar')}>
+                <BookmarkPlus size={14} /> {tr('Salvar como skill')}
               </button>
             )}
           </div>
@@ -884,13 +885,13 @@ function ApprovalsPanel({
     return () => window.removeEventListener('keydown', onEsc);
   }, [onClose]);
   return (
-    <div className="approvals-panel glass" role="dialog" aria-label="Aprovações pendentes">
+    <div className="approvals-panel glass" role="dialog" aria-label={tr('Aprovações pendentes')}>
       <header>
-        <strong>Aprovações pendentes</strong>
-        <button className="top-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+        <strong>{tr('Aprovações pendentes')}</strong>
+        <button className="top-btn" onClick={onClose} aria-label={tr('Fechar')}><X size={18} /></button>
       </header>
       {items.length === 0 ? (
-        <p className="muted small">Nada esperando por você.</p>
+        <p className="muted small">{tr('Nada esperando por você.')}</p>
       ) : (
         <ul>
           {items.map(a => {
@@ -905,16 +906,16 @@ function ApprovalsPanel({
                 <div className="approval-tool mono">{a.tool}</div>
                 <p className="small">{hintText(a.hint, a.tool)}</p>
                 <div className="muted small">
-                  {a.routine ? <AlarmClock size={12} /> : <MessageSquare size={12} />} {a.session_title || 'Conversa sem título'}
-                  {a.ts ? ` · ${new Date(a.ts * 1000).toLocaleString('pt-BR', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}` : ''}
+                  {a.routine ? <AlarmClock size={12} /> : <MessageSquare size={12} />} {a.session_title || tr('Conversa sem título')}
+                  {a.ts ? ` · ${new Date(a.ts * 1000).toLocaleString(locale(), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}` : ''}
                 </div>
                 <pre className="mono">{args}</pre>
                 <div className="approval-actions">
                   <button className="btn ok" disabled={deciding !== null} onClick={() => onDecide(a, true)}>
-                    {deciding === a.call_id ? <span className="spin-dot" /> : <Check size={15} />} Aprovar
+                    {deciding === a.call_id ? <span className="spin-dot" /> : <Check size={15} />} {tr('Aprovar')}
                   </button>
-                  <button className="btn no" disabled={deciding !== null} onClick={() => onDecide(a, false)}><X size={15} /> Negar</button>
-                  <button className="btn" onClick={() => onOpen(a.session_id)}><ExternalLink size={15} /> Abrir conversa</button>
+                  <button className="btn no" disabled={deciding !== null} onClick={() => onDecide(a, false)}><X size={15} /> {tr('Negar')}</button>
+                  <button className="btn" onClick={() => onOpen(a.session_id)}><ExternalLink size={15} /> {tr('Abrir conversa')}</button>
                 </div>
               </li>
             );
@@ -933,7 +934,7 @@ function Trace({steps, done}: {steps: ToolStep[]; done: boolean}) {
     <div className="trace">
       <button className="trace-head" onClick={() => setOpen(o => !o)}>
         <ChevronRight size={14} className={open ? 'rot' : ''} />
-        <Wrench size={13} /> {steps.length} {steps.length === 1 ? 'chamada' : 'chamadas'} MCP
+        <Wrench size={13} /> {tr(steps.length === 1 ? '{n} chamada MCP' : '{n} chamadas MCP', {n: steps.length})}
         {done && ms >= 50 && <span className="muted"> · {(ms / 1000).toFixed(1)}s</span>}
       </button>
       {open && (
@@ -954,26 +955,26 @@ function Trace({steps, done}: {steps: ToolStep[]; done: boolean}) {
 }
 
 const AUDIT_LABEL: Record<string, string> = {
-  user_message: 'mensagem',
-  tool_call: 'ferramenta',
-  tool_result: 'resultado',
-  blocked: 'bloqueado',
-  mcp_config: 'configuração',
-  memory_write: 'memória',
-  memory_delete: 'esqueceu',
-  knowledge_index: 'conhecimento',
+  user_message: tr('mensagem'),
+  tool_call: tr('ferramenta'),
+  tool_result: tr('resultado'),
+  blocked: tr('bloqueado'),
+  mcp_config: tr('configuração'),
+  memory_write: tr('memória'),
+  memory_delete: tr('esqueceu'),
+  knowledge_index: tr('conhecimento'),
   skill_config: 'skill',
   plugin_config: 'plugin',
-  routine_run: 'rotina',
-  routine_config: 'rotina',
-  credential_config: 'credenciais',
-  attachment: 'anexo',
+  routine_run: tr('rotina'),
+  routine_config: tr('rotina'),
+  credential_config: tr('credenciais'),
+  attachment: tr('anexo'),
 };
 
-const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada', remember_tool: 'fato anotado pelo agente', ui: 'fato anotado por você', forget_tool: 'apagada pelo agente (aprovado)'};
+const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};
 
-const CONFIG_ACTION: Record<string, string> = {create: 'conectou', update: 'alterou', delete: 'removeu', test: 'testou'};
-const SKILL_ACTION: Record<string, string> = {create: 'criou', install: 'instalou', update: 'editou', delete: 'removeu', enable: 'ligou', disable: 'desligou'};
+const CONFIG_ACTION: Record<string, string> = {create: tr('conectou'), update: tr('alterou'), delete: tr('removeu'), test: tr('testou')};
+const SKILL_ACTION: Record<string, string> = {create: tr('criou'), install: tr('instalou'), update: tr('editou'), delete: tr('removeu'), enable: tr('ligou'), disable: tr('desligou')};
 
 function Activity({overview, onClose}: {overview: Overview | null; onClose: () => void}) {
   const events = useMemo(() => (overview?.audit ?? []).slice(0, 40), [overview]);
@@ -984,23 +985,23 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
     return () => window.removeEventListener('keydown', onEsc);
   }, [onClose]);
   return (
-    <aside className="activity" aria-label="Atividade auditada">
+    <aside className="activity" aria-label={tr('Atividade auditada')}>
       <header className="activity-head">
-        <h3>Atividade</h3>
-        <button className="top-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+        <h3>{tr('Atividade')}</h3>
+        <button className="top-btn" onClick={onClose} aria-label={tr('Fechar')}><X size={18} /></button>
       </header>
       <div className="usage">
         <div className="meter-row">
-          <span>Chamadas ao modelo hoje</span>
+          <span>{tr('Chamadas ao modelo hoje')}</span>
           <span className="mono">{overview?.budget.used ?? 0} / {overview?.budget.cap ?? '—'}</span>
         </div>
         <div className="meter"><div style={{width: `${pct}%`}} /></div>
         <div className={`kill ${overview?.killed ? 'on' : ''}`}>
           {overview?.killed ? <CircleStop size={14} /> : <Zap size={14} />}
-          {overview?.killed ? 'Kill switch ativo' : 'Operando normalmente'}
+          {overview?.killed ? tr('Kill switch ativo') : tr('Operando normalmente')}
         </div>
       </div>
-      <p className="muted small">Log com cadeia de hash (SHA-256). Mensagens ficam só como hash.</p>
+      <p className="muted small">{tr('Log com cadeia de hash (SHA-256). Mensagens ficam só como hash.')}</p>
       <ol className="feed">
         {events.map((e: AuditEvent, idx) => (
           <li key={`${e.ts}-${idx}`} className={e.kind}>
@@ -1013,12 +1014,12 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
               <div className="feed-detail mono">
                 {e.kind === 'tool_call' && `${String(e.data.agent ?? '')} → ${String(e.data.tool ?? '')}`}
                 {e.kind === 'tool_result' && `${String(e.data.tool ?? '')} ${e.data.ok ? '✓' : '✗'}`}
-                {e.kind === 'user_message' && `${String(e.data.chars ?? '?')} caracteres · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
+                {e.kind === 'user_message' && `${tr('{n} caracteres', {n: e.data.chars ?? '?'})} · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
                 {e.kind === 'attachment' && `${String(e.data.count ?? '?')} · ${Math.ceil(Number(e.data.bytes ?? 0) / 1024)} KB`}
                 {e.kind === 'blocked' && String(e.data.reason ?? '')}
                 {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
-                  `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? 'apagada' : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${String(e.data.chars)} caracteres` : ''}`}
-                {e.kind === 'knowledge_index' && `reindexado por ${String(e.data.by ?? '?')} · ${String(e.data.seconds ?? '?')}s`}
+                  `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? tr('apagada') : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${tr('{n} caracteres', {n: e.data.chars})}` : ''}`}
+                {e.kind === 'knowledge_index' && tr('reindexado por {by} · {seconds}s', {by: String(e.data.by ?? '?'), seconds: String(e.data.seconds ?? '?')})}
                 {e.kind === 'routine_run' && `${String(e.data.name ?? '')} · ${String(e.data.status ?? '')}`}
                 {e.kind === 'routine_config' &&
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}`}
@@ -1032,7 +1033,7 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
             </div>
           </li>
         ))}
-        {events.length === 0 && <li className="muted small">Nada ainda.</li>}
+        {events.length === 0 && <li className="muted small">{tr('Nada ainda.')}</li>}
       </ol>
     </aside>
   );

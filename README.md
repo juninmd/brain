@@ -40,7 +40,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 | ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o Brain roda sozinho e entrega no Telegram. |
 | ![Aprovações pendentes](docs/img/ui-aprovacoes-pendentes.png) **Aprovações pendentes**: o sino reúne as escritas paradas de todas as conversas; no menu, as conversas recentes. | ![Custo](docs/img/ui-custo.png) **Custo**: gasto em dólar lido do LiteLLM, por dia e tokens por especialista. |
 | ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | ![Agentes](docs/img/ui-agentes.png) **Agentes**: especialistas montados na tela, com instruções, integrações, skills e modelo. |
-| ![Anexos](docs/img/ui-anexos.png) **Anexos**: imagens, PDFs e arquivos de texto na pergunta; a resposta e a conversa podem ser copiadas. | |
+| ![Anexos](docs/img/ui-anexos.png) **Anexos**: imagens, PDFs e arquivos de texto na pergunta; a resposta e a conversa podem ser copiadas. | ![Idiomas](docs/img/ui-idiomas.png) **Idiomas**: a interface em português, inglês ou espanhol, à escolha de cada pessoa. |
 
 ## UI web com A2UI
 
@@ -66,6 +66,18 @@ cd web && npm run dev                  # dev com hot reload (proxy para :8080)
 ```
 
 ![Aprovação humana de uma ação de escrita](docs/img/ui-aprovacao.png)
+
+### Idiomas: português, inglês e espanhol
+
+- **Telas:** o Brain começa no idioma do navegador (português se não for um dos três). A escolha
+  em **Configurações > Idioma** fica no cookie `brain_lang`, por navegador. O servidor lê o mesmo
+  cookie e traduz mensagens de erro, bloqueios e as descrições que vêm dos nossos YAML e skills.
+- **Conversa:** o Brain responde no idioma da última mensagem. Se ela não deixar claro, usa o da
+  tela. O que as pessoas escrevem (memórias, agentes, rotinas, nomes) nunca é traduzido.
+- **Telegram:** as respostas seguem a mensagem; avisos e botões ficam em português até o dono
+  mandar `/lang en` ou `/lang es` (`/lang pt` volta). A escolha fica no banco.
+- **Limite:** a parte de texto da busca em memórias e documentos segue ajustada para português; em
+  outros idiomas, quem mais ajuda é a busca por significado.
 
 ### Tela de integrações: novos MCPs sem redeploy
 

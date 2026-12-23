@@ -1,6 +1,7 @@
 import {useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent} from 'react';
 import {ArrowUp, FileText, Paperclip, Square, X} from 'lucide-react';
 import {addWithinLimits, readAttachment, type Attachment} from './attachments';
+import {tr} from './i18n';
 
 export function Composer({
   draft,
@@ -79,7 +80,7 @@ export function Composer({
       }}
     >
       {(files.length > 0 || reading > 0) && (
-        <ul className="composer-files" aria-label="Anexos desta mensagem">
+        <ul className="composer-files" aria-label={tr('Anexos desta mensagem')}>
           {files.map(f => (
             <li key={f.id} className="file-chip">
               {f.preview ? <img src={f.preview} alt="" /> : <FileText size={15} aria-hidden />}
@@ -90,13 +91,13 @@ export function Composer({
                   onFiles(current => current.filter(x => x.id !== f.id));
                   input.current?.focus();
                 }}
-                aria-label={`Remover ${f.name}`}
+                aria-label={tr('Remover {name}', {name: f.name})}
               >
                 <X size={14} />
               </button>
             </li>
           ))}
-          {reading > 0 && <li className="file-chip muted" role="status">lendo…</li>}
+          {reading > 0 && <li className="file-chip muted" role="status">{tr('lendo…')}</li>}
         </ul>
       )}
       <input
@@ -109,7 +110,7 @@ export function Composer({
           e.target.value = ''; // permite escolher o mesmo arquivo de novo
         }}
       />
-      <button type="button" className="attach" onClick={() => picker.current?.click()} aria-label="Anexar arquivos" title="Anexar imagem, PDF ou texto">
+      <button type="button" className="attach" onClick={() => picker.current?.click()} aria-label={tr('Anexar arquivos')} title={tr('Anexar imagem, PDF ou texto')}>
         <Paperclip size={18} />
       </button>
       <textarea
@@ -118,16 +119,16 @@ export function Composer({
         onChange={e => onDraft(e.target.value)}
         onKeyDown={onKey}
         onPaste={onPaste}
-        placeholder={dragging ? 'Solte para anexar' : 'Pergunte ao Brain'}
+        placeholder={dragging ? tr('Solte para anexar') : tr('Pergunte ao Brain')}
         rows={1}
-        aria-label="Mensagem para o Brain"
+        aria-label={tr('Mensagem para o Brain')}
       />
       {busy ? (
-        <button type="button" className="send stop" onClick={onStop} aria-label="Parar">
+        <button type="button" className="send stop" onClick={onStop} aria-label={tr('Parar')}>
           <Square size={16} />
         </button>
       ) : (
-        <button type="submit" className="send" disabled={!canSend} aria-label="Enviar">
+        <button type="submit" className="send" disabled={!canSend} aria-label={tr('Enviar')}>
           <ArrowUp size={20} />
         </button>
       )}

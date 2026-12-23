@@ -23,6 +23,7 @@ from brain.config import Settings
 from brain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
 from brain.guardrails import DailyBudget, GuardrailsPlugin
 from brain.hooks import make_hooks_plugin
+from brain.i18n import language_note
 from brain.knowledge import KnowledgeStore
 from brain.knowledge_tools import KNOWLEDGE_INSTRUCTION, knowledge_tools
 from brain.limits import make_limits_plugin
@@ -47,7 +48,7 @@ log = logging.getLogger("brain.factory")
 ROOT_INSTRUCTION = """\
 Você é o Brain, o agente central de DevOps, GitOps e plataforma{of_owner}. Seu nome antigo era
 megabrain: conversas antigas e recursos do cluster (namespace, endereço) ainda o usam. Fale
-sempre em português do Brasil, de forma direta. Você coordena especialistas, cada um ligado a
+de forma direta. Você coordena especialistas, cada um ligado a
 um servidor MCP:
 {specialists}
 
@@ -194,7 +195,7 @@ def make_specialist(spec: ServerSpec, settings: Settings, model: BaseLlm | None 
     )
     if spec.mode is Mode.CONFIRM_WRITES:
         instruction += " Ações de escrita pausam e pedem confirmação humana antes de rodar."
-    instruction += " Responda sempre em português do Brasil, de forma direta."
+    instruction += " Responda no idioma do pedido, de forma direta."
     instruction += (
         " Se uma aprovação for negada, não repita a mesma ferramenta nesta execução:"
         " informe que a ação foi cancelada e pare."
@@ -357,7 +358,7 @@ def build_app(
     full = instruction + ROOT_A2UI_INSTRUCTION
 
     def root_instruction(ctx: ReadonlyContext) -> str:
-        return full + speaker_note(directory, str(ctx.user_id))
+        return full + speaker_note(directory, str(ctx.user_id)) + language_note()
 
     root = LlmAgent(
         name=APP_NAME,

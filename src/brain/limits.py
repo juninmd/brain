@@ -37,6 +37,7 @@ from sqlalchemy import func, insert, select, update
 from brain.audit import AuditLog
 from brain.config import Settings
 from brain.config_db import get_engine, platform_settings, usage_agents, usage_users
+from brain.i18n import tr
 from brain.users import UserDirectory
 
 log = logging.getLogger("brain.limits")
@@ -245,7 +246,7 @@ class LimitsPlugin(BasePlugin):
                         self.audit.append(
                             "blocked", reason="user_limit", user=login, period=period, cap=cap
                         )
-                        return USER_LIMIT_MESSAGE.format(period=period, used=used, cap=cap)
+                        return tr(USER_LIMIT_MESSAGE, period=tr(period), used=used, cap=cap)
                     if used >= cap * warn:
                         self._warn_once("user", login, used, cap)
         cap = self.config.agent_cap(agent)
@@ -253,7 +254,7 @@ class LimitsPlugin(BasePlugin):
             used = self._cached(("agent", agent), lambda: self.store.agent_tokens(agent, day))
             if used >= cap:
                 self.audit.append("blocked", reason="agent_limit", agent=agent, cap=cap)
-                return AGENT_LIMIT_MESSAGE.format(agent=agent, used=used, cap=cap)
+                return tr(AGENT_LIMIT_MESSAGE, agent=agent, used=used, cap=cap)
             if used >= cap * warn:
                 self._warn_once("agent", agent, used, cap)
         return None

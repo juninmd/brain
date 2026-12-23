@@ -43,6 +43,7 @@ from brain.audit import AuditLog
 from brain.config import Settings
 from brain.config_db import get_engine
 from brain.config_db import hooks as hooks_table
+from brain.i18n import tr
 from brain.memory import redact
 from brain.users import UserDirectory
 
@@ -305,7 +306,13 @@ class HooksPlugin(BasePlugin):
                 await self._notify(hook, user=user)
             elif hook.action == "block":
                 self.audit.append("hook", hook=hook.name, action="block", user=user)
-                return _content(f"Pedido bloqueado pelo hook {hook.name}: {hook.message}")
+                return _content(
+                    tr(
+                        "Pedido bloqueado pelo hook {name}: {message}",
+                        name=hook.name,
+                        message=hook.message,
+                    )
+                )
         return None
 
     async def before_tool_callback(

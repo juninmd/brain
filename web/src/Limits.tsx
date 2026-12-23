@@ -2,6 +2,8 @@ import {Check, CircleAlert, Gauge, Loader2, ShieldCheck} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import {formatAgentCaps, getLimits, meterText, overrideValue, parseAgentCaps, saveLimits, type LimitsView, type Meter} from './limitsApi';
 import {tokens} from './usageApi';
+import {tr} from './i18n';
+import {Rich} from './Rich';
 
 type Draft = {
   user_daily_tokens: number;
@@ -71,7 +73,7 @@ export function LimitsSection({onSaved}: {onSaved?: () => void}) {
         if (daily !== null || monthly !== null) per_user[login] = {daily_tokens: daily, monthly_tokens: monthly};
       }
       const r = await saveLimits({...d, per_user, per_agent: parseAgentCaps(d.per_agent)});
-      setNotice(r.changed.length ? 'Limites salvos. Valem na próxima chamada ao modelo.' : 'Nada mudou.');
+      setNotice(r.changed.length ? tr('Limites salvos. Valem na próxima chamada ao modelo.') : tr('Nada mudou.'));
       await load();
       onSaved?.();
     } catch (err) {
@@ -83,30 +85,29 @@ export function LimitsSection({onSaved}: {onSaved?: () => void}) {
 
   return (
     <section>
-      <h2 className="section-title"><Gauge size={16} /> Limites de uso</h2>
+      <h2 className="section-title"><Gauge size={16} /> {tr('Limites de uso')}</h2>
       <p className="muted small section-sub">
-        Teto de tokens por pessoa (dia e mês) e por agente (dia). Perto do teto a pessoa vê um aviso; no teto, o Brain para de
-        chamar o modelo para ela até virar o dia ou o mês. 0 = sem teto.
+        {tr('Teto de tokens por pessoa (dia e mês) e por agente (dia). Perto do teto a pessoa vê um aviso; no teto, o Brain para de chamar o modelo para ela até virar o dia ou o mês. 0 = sem teto.')}
       </p>
       {!d || !view ? (
-        error ? <div className="error"><CircleAlert size={15} /> {error}</div> : <p className="muted"><Loader2 size={15} className="spin" /> carregando…</p>
+        error ? <div className="error"><CircleAlert size={15} /> {error}</div> : <p className="muted"><Loader2 size={15} className="spin" /> {tr('carregando…')}</p>
       ) : (
-        <form className="platform-form glass" onSubmit={e => void submit(e)} aria-label="Limites de uso">
+        <form className="platform-form glass" onSubmit={e => void submit(e)} aria-label={tr('Limites de uso')}>
           <div className="field-row">
             <label className="field grow">
-              <span>Por pessoa, por dia</span>
+              <span>{tr('Por pessoa, por dia')}</span>
               <input type="number" min={0} step={1000} value={d.user_daily_tokens} onChange={e => set('user_daily_tokens', Number(e.target.value))} />
             </label>
             <label className="field grow">
-              <span>Por pessoa, por mês</span>
+              <span>{tr('Por pessoa, por mês')}</span>
               <input type="number" min={0} step={10000} value={d.user_monthly_tokens} onChange={e => set('user_monthly_tokens', Number(e.target.value))} />
             </label>
             <label className="field grow">
-              <span>Por agente, por dia</span>
+              <span>{tr('Por agente, por dia')}</span>
               <input type="number" min={0} step={1000} value={d.agent_daily_tokens} onChange={e => set('agent_daily_tokens', Number(e.target.value))} />
             </label>
             <label className="field">
-              <span>Avisar em</span>
+              <span>{tr('Avisar em')}</span>
               <select value={d.warn_percent} onChange={e => set('warn_percent', Number(e.target.value))}>
                 {[50, 70, 80, 90, 95].map(p => <option key={p} value={p}>{p}%</option>)}
               </select>
@@ -115,40 +116,40 @@ export function LimitsSection({onSaved}: {onSaved?: () => void}) {
 
           <label className="check-row">
             <input type="checkbox" checked={d.admins_exempt} onChange={e => set('admins_exempt', e.target.checked)} />
-            <ShieldCheck size={15} /> Admins ficam fora dos tetos
+            <ShieldCheck size={15} /> {tr('Admins ficam fora dos tetos')}
           </label>
 
-          <div className="limit-users" role="table" aria-label="Uso e teto por pessoa">
+          <div className="limit-users" role="table" aria-label={tr('Uso e teto por pessoa')}>
             <div className="limit-row head" role="row">
-              <span>Pessoa</span><span>Hoje</span><span>Mês</span><span>Teto próprio (dia / mês)</span>
+              <span>{tr('Pessoa')}</span><span>{tr('Hoje')}</span><span>{tr('Mês')}</span><span>{tr('Teto próprio (dia / mês)')}</span>
             </div>
             {view.users.map(u => (
               <div className="limit-row" role="row" key={u.login}>
                 <span className="limit-who">
                   <strong>{u.name || u.login}</strong>
-                  <span className="muted small">@{u.login} · {u.role === 'admin' ? 'admin' : 'usuário'}{u.exempt ? ' · isento' : ''}</span>
+                  <span className="muted small">@{u.login} · {u.role === 'admin' ? 'admin' : tr('usuário')}{u.exempt ? tr(' · isento') : ''}</span>
                 </span>
                 <Bar m={u.day} />
                 <Bar m={u.month} />
                 <span className="limit-override">
-                  <input aria-label={`Teto diário de ${u.login}`} inputMode="numeric" placeholder="padrão" value={d.per_user[u.login]?.daily ?? ''} onChange={e => setUser(u.login, 'daily', e.target.value)} />
-                  <input aria-label={`Teto mensal de ${u.login}`} inputMode="numeric" placeholder="padrão" value={d.per_user[u.login]?.monthly ?? ''} onChange={e => setUser(u.login, 'monthly', e.target.value)} />
+                  <input aria-label={tr('Teto diário de {login}', {login: u.login})} inputMode="numeric" placeholder={tr('padrão')} value={d.per_user[u.login]?.daily ?? ''} onChange={e => setUser(u.login, 'daily', e.target.value)} />
+                  <input aria-label={tr('Teto mensal de {login}', {login: u.login})} inputMode="numeric" placeholder={tr('padrão')} value={d.per_user[u.login]?.monthly ?? ''} onChange={e => setUser(u.login, 'monthly', e.target.value)} />
                 </span>
               </div>
             ))}
           </div>
 
           <label className="field">
-            <span>Teto por agente (tokens por dia)</span>
+            <span>{tr('Teto por agente (tokens por dia)')}</span>
             <textarea rows={3} value={d.per_agent} onChange={e => set('per_agent', e.target.value)} placeholder={'custom_revisor_de_prs: 200000\ngithub_agent: 500000'} />
-            <small>Um <code>agente: tokens</code> por linha. Vale só para o agente da linha; os outros usam o teto geral por agente.</small>
+            <small><Rich text="Um <code>agente: tokens</code> por linha. Vale só para o agente da linha; os outros usam o teto geral por agente." /></small>
           </label>
 
           {error && <div className="error"><CircleAlert size={15} /> {error}</div>}
           {notice && <div className="notice"><Check size={15} /> {notice}</div>}
           <div className="form-actions">
             <button type="submit" className="btn primary" disabled={saving}>
-              {saving ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Salvar limites
+              {saving ? <Loader2 size={15} className="spin" /> : <Check size={15} />} {tr('Salvar limites')}
             </button>
           </div>
         </form>

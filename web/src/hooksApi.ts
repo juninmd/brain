@@ -1,5 +1,6 @@
 // API de hooks declarativos (só admin). Mutação exige X-Brain-Request (CSRF).
 import {call} from './mcpApi';
+import {tr} from './i18n';
 
 export type HookEvent = 'before_tool' | 'after_tool' | 'user_message';
 export type HookAction = 'block' | 'approve' | 'notify';
@@ -24,14 +25,14 @@ export const setHookEnabled = (name: string, enabled: boolean) => call<HookInfo>
 export const deleteHook = (name: string) => call<{deleted: string}>('DELETE', at(name));
 
 export const EVENT_LABEL: Record<HookEvent, string> = {
-  before_tool: 'Antes de uma ferramenta',
-  after_tool: 'Depois de uma ferramenta',
-  user_message: 'Mensagem de quem usa',
+  before_tool: tr('Antes de uma ferramenta'),
+  after_tool: tr('Depois de uma ferramenta'),
+  user_message: tr('Mensagem de quem usa'),
 };
 export const ACTION_LABEL: Record<HookAction, string> = {
-  block: 'Bloquear',
-  approve: 'Pedir aprovação',
-  notify: 'Avisar',
+  block: tr('Bloquear'),
+  approve: tr('Pedir aprovação'),
+  notify: tr('Avisar'),
 };
 export const ALLOWED: Record<HookEvent, HookAction[]> = {
   before_tool: ['block', 'approve', 'notify'],
@@ -53,20 +54,20 @@ export const EMPTY_HOOK: HookInput = {
 /** Modelos prontos para começar (o admin revisa antes de salvar). */
 export const TEMPLATES: {label: string; hook: HookInput}[] = [
   {
-    label: 'Aprovar qualquer ação que apague algo',
-    hook: {...EMPTY_HOOK, name: 'aprovar-delete', tools: ['*delete*', '*remove*'], message: 'apagar precisa do seu ok'},
+    label: tr('Aprovar qualquer ação que apague algo'),
+    hook: {...EMPTY_HOOK, name: 'aprovar-delete', tools: ['*delete*', '*remove*'], message: tr('apagar precisa do seu ok')},
   },
   {
-    label: 'Bloquear o que mexe em produção',
-    hook: {...EMPTY_HOOK, name: 'nada-em-prod', action: 'block', contains: 'prod', tools: ['*'], message: 'ações em produção só pelo GitOps'},
+    label: tr('Bloquear o que mexe em produção'),
+    hook: {...EMPTY_HOOK, name: 'nada-em-prod', action: 'block', contains: 'prod', tools: ['*'], message: tr('ações em produção só pelo GitOps')},
   },
   {
-    label: 'Avisar quando um agente da tela usar o cluster',
-    hook: {...EMPTY_HOOK, name: 'aviso-cluster', action: 'notify', agents: ['custom_*'], tools: ['*'], message: 'um agente da tela usou uma ferramenta'},
+    label: tr('Avisar quando um agente da tela usar o cluster'),
+    hook: {...EMPTY_HOOK, name: 'aviso-cluster', action: 'notify', agents: ['custom_*'], tools: ['*'], message: tr('um agente da tela usou uma ferramenta')},
   },
   {
-    label: 'Recusar pedidos de senha na conversa',
-    hook: {...EMPTY_HOOK, name: 'sem-senhas', event: 'user_message', action: 'block', contains: 'senha', message: 'não peça senhas por aqui'},
+    label: tr('Recusar pedidos de senha na conversa'),
+    hook: {...EMPTY_HOOK, name: 'sem-senhas', event: 'user_message', action: 'block', contains: 'senha', message: tr('não peça senhas por aqui')},
   },
 ];
 
@@ -80,12 +81,12 @@ export const splitList = (text: string) =>
 /** O que falta antes de salvar (o servidor confere de novo). */
 export function hookProblems(h: HookInput): string[] {
   const out: string[] = [];
-  if (!/^[a-z][a-z0-9_-]{1,40}$/.test(h.name)) out.push('nome: a-z, 0-9, _ e - (2 a 41)');
-  if (!ALLOWED[h.event].includes(h.action)) out.push('essa ação não existe para esse momento');
-  if (h.action === 'block' && !h.message.trim()) out.push('diga o motivo do bloqueio');
+  if (!/^[a-z][a-z0-9_-]{1,40}$/.test(h.name)) out.push(tr('nome: a-z, 0-9, _ e - (2 a 41)'));
+  if (!ALLOWED[h.event].includes(h.action)) out.push(tr('essa ação não existe para esse momento'));
+  if (h.action === 'block' && !h.message.trim()) out.push(tr('diga o motivo do bloqueio'));
   if (h.event !== 'user_message' && !h.agents.length && !h.tools.length && !h.contains.trim())
-    out.push('escolha agente, ferramenta ou trecho');
-  if (h.event === 'user_message' && !h.contains.trim()) out.push('diga o trecho da mensagem');
+    out.push(tr('escolha agente, ferramenta ou trecho'));
+  if (h.event === 'user_message' && !h.contains.trim()) out.push(tr('diga o trecho da mensagem'));
   return out;
 }
 
@@ -94,7 +95,7 @@ export function describe(h: HookInput): string {
   const where = [
     h.tools.length ? h.tools.join(', ') : '',
     h.agents.length ? `em ${h.agents.join(', ')}` : '',
-    h.contains ? `com “${h.contains}”` : '',
+    h.contains ? tr('com “{contains}”', {contains: h.contains}) : '',
   ]
     .filter(Boolean)
     .join(' ');

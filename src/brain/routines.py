@@ -305,7 +305,7 @@ def routine_message(item: StoredRoutine, tz: ZoneInfo) -> str:
     now = datetime.now(UTC).astimezone(tz).strftime("%d/%m/%Y %H:%M")
     lines = [
         f'[Rotina agendada "{item.routine.name}", {now}. Ninguém está olhando a conversa agora:'
-        " responda direto, curto, pronto para ler no celular.]",
+        " responda direto, curto, pronto para ler no celular, no idioma do pedido abaixo.]",
         item.routine.prompt,
     ]
     if item.routine.only_on_change:

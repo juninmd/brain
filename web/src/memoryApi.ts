@@ -1,3 +1,5 @@
+import {locale, tr} from './i18n';
+
 // API da tela de memória. Mutação exige X-Brain-Request (CSRF), como as configurações.
 
 export type MemoryKind = 'fact' | 'episode';
@@ -65,8 +67,8 @@ export function relativeDay(iso: string | null, now = new Date()): string {
   if (Number.isNaN(d.getTime())) return '';
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86_400_000);
-  if (diff <= 0) return `hoje, ${d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}`;
-  if (diff === 1) return 'ontem';
-  if (diff < 7) return `há ${diff} dias`;
-  return d.toLocaleDateString('pt-BR', {day: '2-digit', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'});
+  if (diff <= 0) return tr('hoje, {time}', {time: d.toLocaleTimeString(locale(), {hour: '2-digit', minute: '2-digit'})});
+  if (diff === 1) return tr('ontem');
+  if (diff < 7) return tr('há {diff} dias', {diff});
+  return d.toLocaleDateString(locale(), {day: '2-digit', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'});
 }

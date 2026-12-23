@@ -29,6 +29,7 @@ from brain.evals import make_evals_router
 from brain.github_auth import GitHubTokenVerifier
 from brain.hooks import set_notifier
 from brain.hooks_api import make_hooks_router
+from brain.i18n import LanguageMiddleware
 from brain.knowledge_api import make_knowledge_router
 from brain.limits import LimitsStore, make_limits_router, status_for
 from brain.mcp_registry import enabled_specs
@@ -394,4 +395,6 @@ def create_server(
         directory=directory,
         public_paths=PUBLIC_PATHS,
     )
+    # Por último = por fora: traduz também o que o AccessMiddleware recusa.
+    api.add_middleware(LanguageMiddleware)
     return api

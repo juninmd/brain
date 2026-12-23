@@ -8,6 +8,7 @@ import {
   type AdkEvent,
   type Part,
 } from './adk';
+import {tr} from './i18n';
 
 export type ToolStep = {
   type: 'tool';
@@ -46,7 +47,7 @@ const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(3
 export function sentFiles(parts: Part[]): SentFile[] {
   return parts.flatMap(({inlineData: d}) => {
     if (!d) return [];
-    const name = d.displayName || 'arquivo';
+    const name = d.displayName || tr('arquivo');
     if (!d.mimeType?.startsWith('image/') || !d.data) return [{name}];
     return [{name, image: `data:${d.mimeType};base64,${d.data.replace(/-/g, '+').replace(/_/g, '/')}`}];
   });
@@ -228,7 +229,7 @@ export function conversationText(turns: Turn[]): string {
       }
       if (t.action) return [];
       const body = [t.text, ...(t.files ?? []).map(f => `📎 ${f.name}`)].filter(Boolean).join('\n');
-      return [`**Você:**\n\n${body}`];
+      return [tr('**Você:**\n\n{body}', {body})];
     })
     .join('\n\n');
 }

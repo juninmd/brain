@@ -1,5 +1,6 @@
 // API de agentes da tela (só admin). Mutação exige X-Brain-Request (CSRF).
 import {ApiError} from './mcpApi';
+import {tr} from './i18n';
 
 export type AgentInfo = {
   name: string;
@@ -89,9 +90,9 @@ export function typingName(text: string): string {
 /** O que falta para o formulário poder ser enviado (o servidor confere de novo). */
 export function problems(a: AgentInput): string[] {
   const out: string[] = [];
-  if (!NAME_RE.test(a.name)) out.push('nome: comece com letra, use a-z, 0-9 e _ (2 a 31)');
-  if (a.description.trim().length < 10) out.push('descrição: diga quando usar o agente');
-  if (a.instruction.trim().length < 20) out.push('instruções: escreva o que o agente faz');
+  if (!NAME_RE.test(a.name)) out.push(tr('nome: comece com letra, use a-z, 0-9 e _ (2 a 31)'));
+  if (a.description.trim().length < 10) out.push(tr('descrição: diga quando usar o agente'));
+  if (a.instruction.trim().length < 20) out.push(tr('instruções: escreva o que o agente faz'));
   return out;
 }
 
