@@ -38,6 +38,7 @@ from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 from sqlalchemy import delete, insert, select, update
 
+from megabrain.attachments import text_with_files
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.config_db import get_engine
@@ -292,8 +293,8 @@ class HooksPlugin(BasePlugin):
         self, *, invocation_context: InvocationContext
     ) -> types.Content | None:
         """Mensagem de quem usa: avisa e/ou bloqueia antes de o modelo rodar."""
-        content = invocation_context.user_content
-        text = "".join(p.text or "" for p in (content.parts or [])) if content else ""
+        # Inclui o texto dos anexos: um bloqueio não pode ser contornado mandando um arquivo.
+        text = text_with_files(invocation_context.user_content)
         if not text:
             return None
         user = str(invocation_context.user_id)

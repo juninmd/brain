@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException, Request
 from google.adk.events import Event
 from google.adk.sessions import BaseSessionService
 
+from megabrain.attachments import file_names
 from megabrain.audit import AuditLog
 from megabrain.memory import redact
 from megabrain.usage import UsageStore
@@ -70,7 +71,8 @@ def build_trace(events: list[Event]) -> dict[str, Any]:
         content = event.content
         usage = event.usage_metadata
         if content and content.role == "user" and author == "user":
-            text = " ".join(p.text for p in content.parts or [] if p.text)
+            written = [p.text for p in content.parts or [] if p.text]
+            text = " ".join(written + [f"📎 {n}" for n in file_names(content)])
             if text:
                 steps.append({"kind": "user", "ts": ts, "text": _clip(text)})
             prev_ts = ts

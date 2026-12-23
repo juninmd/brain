@@ -17,6 +17,7 @@ from google.adk.tools.function_tool import FunctionTool
 
 from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a2ui_toolset
 from megabrain.agent_tools import AGENT_TOOLS_INSTRUCTION, make_agent_tools
+from megabrain.attachments import ATTACHMENTS_INSTRUCTION, AttachmentsPlugin
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
@@ -352,6 +353,7 @@ def build_app(
     if skill_toolset is not None:
         tools.append(skill_toolset)
         instruction += SKILLS_INSTRUCTION
+    instruction += ATTACHMENTS_INSTRUCTION
     full = instruction + ROOT_A2UI_INSTRUCTION
 
     def root_instruction(ctx: ReadonlyContext) -> str:
@@ -374,6 +376,7 @@ def build_app(
     limits = make_limits_plugin(settings, guard.audit, directory)
     if limits is not None:
         plugins.append(limits)
+    plugins.append(AttachmentsPlugin(guard.audit, vision_model=settings.megabrain_model_vision))
     # Hooks depois dos guardrails: kill switch, orçamento e bloqueios valem antes deles.
     hooks = make_hooks_plugin(settings, guard.audit, directory)
     if hooks is not None:

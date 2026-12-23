@@ -6,6 +6,7 @@ import {
   APP,
   CONFIRM_TOOL,
   type AdkEvent,
+  type Part,
 } from './adk';
 
 export type ToolStep = {
@@ -32,14 +33,26 @@ export type Item =
     }
   | {type: 'error'; key: string; text: string};
 
+export type SentFile = {name: string; image?: string};
+
 export type Turn =
-  | {id: string; role: 'user'; text: string; action?: {name: string; context: unknown}}
+  | {id: string; role: 'user'; text: string; files?: SentFile[]; action?: {name: string; context: unknown}}
   | {id: string; role: 'agent'; items: Item[]; done: boolean};
 
 let seq = 0;
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 
-export function userTurn(text: string): Turn {
+/** Anexo de uma mensagem. O ADK devolve base64 "urlsafe", que `data:` não aceita. */
+export function sentFiles(parts: Part[]): SentFile[] {
+  return parts.flatMap(({inlineData: d}) => {
+    if (!d) return [];
+    const name = d.displayName || 'arquivo';
+    if (!d.mimeType?.startsWith('image/') || !d.data) return [{name}];
+    return [{name, image: `data:${d.mimeType};base64,${d.data.replace(/-/g, '+').replace(/_/g, '/')}`}];
+  });
+}
+
+export function userTurn(text: string, files: SentFile[] = []): Turn {
   if (text.startsWith(ACTION_PREFIX)) {
     try {
       const action = JSON.parse(text.slice(ACTION_PREFIX.length)) as {
@@ -51,7 +64,7 @@ export function userTurn(text: string): Turn {
       /* texto comum */
     }
   }
-  return {id: uid('u'), role: 'user', text};
+  return {id: uid('u'), role: 'user', text, ...(files.length > 0 && {files})};
 }
 
 function currentAgentTurn(turns: Turn[]): [Turn[], Extract<Turn, {role: 'agent'}>] {
@@ -73,7 +86,8 @@ export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   if (author === 'user') {
     // Replay de histórico: mensagem do usuário (ignora respostas de confirmação).
     const text = parts.map(p => p.text ?? '').join('');
-    if (!text) {
+    const files = sentFiles(parts);
+    if (!text && files.length === 0) {
       for (const p of parts) {
         if (p.functionResponse?.name === CONFIRM_TOOL) {
           turns = resolveApproval(turns, p.functionResponse.id ?? '', Boolean(p.functionResponse.response?.confirmed));
@@ -81,7 +95,7 @@ export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
       }
       return turns;
     }
-    return [...closeTurns(turns), userTurn(text)];
+    return [...closeTurns(turns), userTurn(text, files)];
   }
 
   if (ev.errorMessage && !parts.length) {
@@ -196,6 +210,28 @@ export function resolveApproval(turns: Turn[], callId: string, approved: boolean
 
 export const replay = (events: AdkEvent[]): Turn[] =>
   closeTurns(events.reduce<Turn[]>((acc, e) => applyEvent(acc, {...e, partial: false}), []));
+
+/** Texto (markdown) de uma resposta, sem painéis nem passos de ferramenta. */
+export const answerText = (items: Item[]): string =>
+  items
+    .flatMap(i => (i.type === 'text' ? [hideLeakedCall(i.text).trim()] : []))
+    .filter(Boolean)
+    .join('\n\n');
+
+/** A conversa inteira em markdown, para colar em outro lugar. */
+export function conversationText(turns: Turn[]): string {
+  return turns
+    .flatMap(t => {
+      if (t.role === 'agent') {
+        const text = answerText(t.items);
+        return text ? [`**Brain:**\n\n${text}`] : [];
+      }
+      if (t.action) return [];
+      const body = [t.text, ...(t.files ?? []).map(f => `📎 ${f.name}`)].filter(Boolean).join('\n');
+      return [`**Você:**\n\n${body}`];
+    })
+    .join('\n\n');
+}
 
 /** Esconde uma chamada de ferramenta que o modelo "escreveu" como texto (o servidor a executa). */
 export function hideLeakedCall(text: string): string {

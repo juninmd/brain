@@ -39,6 +39,7 @@ from megabrain.plugins_api import make_plugins_router
 from megabrain.policies import make_guardrails_router
 from megabrain.routines import RoutineScheduler, RoutineStore, make_routines_router
 from megabrain.runtime import AppRuntime
+from megabrain.sessions_api import make_sessions_router
 from megabrain.settings_api import make_settings_router, require_same_origin
 from megabrain.skills import library_from_settings
 from megabrain.skills_api import make_skills_router
@@ -287,6 +288,7 @@ def create_server(
         )
     )
     api.include_router(make_approvals_router(sessions, runtime.app.name))
+    api.include_router(make_sessions_router(sessions, runtime.app.name, require_same_origin))
     api.include_router(
         make_evals_router(lambda: runtime.settings, lambda: runtime.app, guard.audit, directory)
     )

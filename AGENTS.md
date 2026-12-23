@@ -35,6 +35,8 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | Routines and approvals | `routines.py` (`mb_routines`, scheduler loop, `/api/routines` admin), `approvals.py` (`GET /api/approvals`: unanswered `adk_request_confirmation` in the caller's own sessions, read-only) |
 | Auth and users | `github_auth.py` (token -> login), `users.py` (`MEGABRAIN_USERS`, `MEGABRAIN_GROUPS` by verified GitHub e-mail, shared in-memory admitted set), `access.py` (pure-ASGI authn/authz, HTTP and WebSocket) |
 | HTTP server | `server.py` (`get_fast_api_app` + our routers, `/api/overview`) |
+| Chat attachments | `attachments.py` (`AttachmentsPlugin`: validates `inline_data` on arrival, PDF -> text, labels and budgets files before each model call, routes to `MEGABRAIN_MODEL_VISION` when there is an image), `pdf_text.py` (pypdf in a child process), `web/src/attachments.ts`, `web/src/Composer.tsx` |
+| Conversation rename | `sessions_api.py` (`PATCH /api/sessions/{id}`, own sessions), `web/src/Recent.tsx` |
 | Memory | `memory.py` (`BaseMemoryService`), `memory_tools.py` (recall, `remember`, `forget`, plugin), `memory_api.py` |
 | RAG | `knowledge.py` (GitHub docs indexer, chunking, hybrid pgvector + FTS search), `knowledge_tools.py`, `knowledge_api.py` |
 | Skills | `skills.py` (ADK `SkillToolset`, GitOps `skills/` + UI-created in the `mb_skills` table), `skills_api.py` (`/api/skills`, admin only), `skills/` |
@@ -58,6 +60,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 - **Per-user MCP credentials** (`user_credentials:` in the YAML, http only): each login's token/OAuth tokens are Fernet-encrypted in the `mb_user_credentials` table and never returned by the API. The `/api/credentials` routes act only on the caller's own login (no user parameter). OAuth state is bound to the login and burned on mismatch; PKCE S256 + `resource` always; OAuth endpoints https only. The server credential is used only when `fallback: true`. The audit gets metadata only. Stdio servers can't do per-user credentials.
   - **Offered from the marketplace** (`offered.py`): an admin can turn on a GitOps server that has `user_credentials` and no server credential (`PUT /api/mcp/offered/{name}`). It runs with `fallback` forced to `false` (personal credentials only, never a shared one). Only the list of names lives in `mb_settings`; the server config still comes from the YAML. Members may `GET /api/mcp/marketplace` for the curated catalog only (registry search stays admin-only).
 - **Tool output is data, not instructions.** That covers MCP results, retrieved docs and memories.
+- **Attachments are data and untrusted:** they stay in `inline_data` (never merged into the user's text), so memory and RAG don't read them; the model gets them inside `<ANEXO>`. PDFs are parsed only in the `pdf_text` child process (time and memory caps). `user_message` hooks also match attachment text. The audit gets type, size and hash, never name or content.
 - **Users only from config** (`MEGABRAIN_USERS`, no default in code: unset = nobody gets in), never from the UI or the DB.
 - **No personal data in the repo.** Project MCPs, knowledge repos, owner name/context live in the config DB, not in `config/*.yaml` or code defaults. Platform `agent_context` is admin-only, rejects secret-looking text, and the audit gets only size + hash.
   - Each login reaches only its own sessions, memory and audit events. The path and the `/run` body `user_id` must equal the login, admins included.
@@ -95,6 +98,8 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 - Web sessions carry `state.title` (first message) for the Recent list; routine sessions also carry `state.routine`.
 - `llm_request` transient memory/RAG blocks are inserted after the last function response. Scripted test models must skip them.
 - ADK's A2A client only accepts https or loopback card URLs. Tests use `http://127.0.0.1` with `httpx.ASGITransport`.
+- Don't use ADK's session `PATCH` for metadata: it bumps `update_time`, which reorders the Recent list and makes a running answer fail with `StaleSessionError`. See `sessions_api.rename`.
+- ADK returns `inlineData.data` in urlsafe base64; `data:` URLs need the standard alphabet (`conversation.sentFiles`).
 - Test fixtures must not write into `./data`. Override paths in `conftest.settings`.
 - CSS: use `overflow: clip`, not `hidden`, on the app shell, because focus can scroll hidden containers.
 - CI runs gitleaks over the PR's whole commit history. Real false positives go in `.gitleaksignore` by fingerprint.

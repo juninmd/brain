@@ -13,6 +13,7 @@ export type FunctionResponse = {id?: string; name: string; response?: Record<str
 export type Part = {
   text?: string;
   thought?: boolean;
+  inlineData?: {mimeType?: string; data?: string; displayName?: string};
   functionCall?: FunctionCall;
   functionResponse?: FunctionResponse;
 };
@@ -122,6 +123,17 @@ export async function listSessions(user: string): Promise<SessionMeta[]> {
   return toSessionMeta(await json<RawSession[]>(res));
 }
 
+/** Rota própria: o PATCH do ADK mudaria a ordem da lista e derrubaria uma resposta em andamento. */
+export async function renameSession(session: string, title: string): Promise<string> {
+  const res = await fetch(`/api/sessions/${encodeURIComponent(session)}`, {
+    ...opts,
+    method: 'PATCH',
+    headers: {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'},
+    body: JSON.stringify({title}),
+  });
+  return (await json<{title: string}>(res)).title;
+}
+
 export async function deleteSession(user: string, session: string): Promise<void> {
   const res = await fetch(`/apps/${APP}/users/${encodeURIComponent(user)}/sessions/${encodeURIComponent(session)}`, {
     ...opts,
@@ -211,7 +223,10 @@ export function parseSseChunk(chunk: string): AdkEvent[] {
   }
 }
 
-export const userText = (text: string): Content => ({role: 'user', parts: [{text}]});
+export const userText = (text: string, files: NonNullable<Part['inlineData']>[] = []): Content => ({
+  role: 'user',
+  parts: [...(text ? [{text}] : []), ...files.map(inlineData => ({inlineData}))],
+});
 
 export const confirmation = (callId: string, confirmed: boolean): Content => ({
   role: 'user',

@@ -1,13 +1,11 @@
-import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent} from 'react';
+import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ActionPayload} from '@a2ui/web_core';
 import {
   AlarmClock,
-  ArrowUp,
   Bell,
   BookmarkPlus,
   ExternalLink,
-  Search,
-  Trash2,
+  FileText,
   Boxes,
   Check,
   ChevronRight,
@@ -35,7 +33,6 @@ import {
   BookMarked,
   Bot,
   ShieldAlert,
-  Square,
   Sun,
   TriangleAlert,
   Webhook,
@@ -50,9 +47,9 @@ import {
   createSession,
   deleteSession,
   getOverview,
-  groupSessions,
   listSessions,
   getSessionEvents,
+  renameSession,
   runSse,
   userText,
   type AuditEvent,
@@ -63,11 +60,15 @@ import {
 } from './adk';
 import {getApprovals, type PendingApproval} from './approvalsApi';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
-import {applyEvent, closeTurns, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type Item, type ToolStep, type Turn} from './conversation';
+import {answerText, applyEvent, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, type Theme} from './theme';
 import {TracePanel} from './Trace';
+import {toInlineData, type Attachment} from './attachments';
+import {Composer} from './Composer';
+import {CopyButton} from './CopyButton';
+import {Recent} from './Recent';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
 const IntegrationsPage = lazy(() => import('./Integrations').then(m => ({default: m.IntegrationsPage})));
@@ -199,6 +200,7 @@ export default function App() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
+  const [files, setFiles] = useState<Attachment[]>([]);
   const abortRef = useRef<AbortController | null>(null);
   const sendRef = useRef<(c: Content, label?: string) => void>(() => {});
   const listRef = useRef<HTMLDivElement>(null);
@@ -348,11 +350,12 @@ export default function App() {
     async (content: Content, label?: string) => {
       if (busy || !user) return;
       setBusy(true);
-      if (label !== undefined) setTurns(t => [...closeTurns(t), userTurn(label)]);
+      const sent = sentFiles(content.parts ?? []);
+      if (label !== undefined) setTurns(t => [...closeTurns(t), userTurn(label, sent)]);
       const ctrl = new AbortController();
       abortRef.current = ctrl;
       try {
-        const sid = await ensureSession(label && !label.startsWith(ACTION_PREFIX) ? label : undefined);
+        const sid = await ensureSession(label?.startsWith(ACTION_PREFIX) ? undefined : label || sent.map(f => f.name).join(', '));
         await runSse(
           user,
           sid,
@@ -380,19 +383,12 @@ export default function App() {
   );
   sendRef.current = send;
 
-  const submit = (e?: FormEvent) => {
-    e?.preventDefault();
+  const submit = () => {
     const text = draft.trim();
-    if (!text || !user) return;
+    if ((!text && files.length === 0) || !user || busy) return;
     setDraft('');
-    void send(userText(text), text);
-  };
-
-  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      submit();
-    }
+    setFiles([]);
+    void send(userText(text, files.map(toInlineData)), text);
   };
 
   const answer = (callId: string, ok: boolean) => {
@@ -425,6 +421,15 @@ export default function App() {
       setSessions(list => list.filter(s => s.id !== id));
     } catch (e) {
       setToast(`Não consegui apagar: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const renameConversation = async (id: string, title: string) => {
+    try {
+      const saved = await renameSession(id, title);
+      setSessions(list => list.map(s => (s.id === id ? {...s, title: saved} : s)));
+    } catch (e) {
+      setToast(`Não consegui renomear: ${e instanceof Error ? e.message : String(e)}`);
     }
   };
 
@@ -467,25 +472,17 @@ export default function App() {
   const changed = () => setOverviewTick(t => t + 1);
   const empty = shown === 'chat' && turns.length === 0;
   const composer = (
-    <form className="composer" onSubmit={submit}>
-      <textarea
-        value={draft}
-        onChange={e => setDraft(e.target.value)}
-        onKeyDown={onKey}
-        placeholder="Pergunte ao Brain"
-        rows={1}
-        aria-label="Mensagem para o Brain"
-      />
-      {busy ? (
-        <button type="button" className="send stop" onClick={() => abortRef.current?.abort()} aria-label="Parar">
-          <Square size={16} />
-        </button>
-      ) : (
-        <button type="submit" className="send" disabled={!draft.trim() || !user} aria-label="Enviar">
-          <ArrowUp size={20} />
-        </button>
-      )}
-    </form>
+    <Composer
+      draft={draft}
+      onDraft={setDraft}
+      files={files}
+      onFiles={setFiles}
+      busy={busy}
+      ready={Boolean(user)}
+      onSubmit={submit}
+      onStop={() => abortRef.current?.abort()}
+      onError={setToast}
+    />
   );
 
   return (
@@ -505,6 +502,7 @@ export default function App() {
         current={shown === 'chat' ? session : null}
         onOpen={id => (setNavOpen(false), openConversation(id))}
         onDelete={id => void removeConversation(id)}
+        onRename={(id, title) => void renameConversation(id, title)}
       />
       <main className={`main ${empty ? 'empty' : ''}`}>
         <header className="topbar">
@@ -542,6 +540,7 @@ export default function App() {
               )}
             </div>
           )}
+          {shown === 'chat' && turns.length > 0 && <CopyButton className="top-btn" size={18} label="Copiar conversa" text={() => conversationText(turns)} />}
           {shown === 'chat' && session && (
             <button
               className={`top-btn ${traceOpen ? 'on' : ''}`}
@@ -667,11 +666,13 @@ function Sidebar({
   current,
   onOpen,
   onDelete,
+  onRename,
 }: {
   sessions: SessionMeta[];
   current: string | null;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
+  onRename: (id: string, title: string) => void;
   mobileOpen: boolean;
   onClose: () => void;
   overview: Overview | null;
@@ -722,7 +723,7 @@ function Sidebar({
         {isAdmin && item('routines', AlarmClock, 'Rotinas')}
         {isAdmin && item('evals', FlaskConical, 'Avaliações')}
       </nav>
-      {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} />}
+      {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} onRename={onRename} />}
       <div className="rail-spacer" />
       <nav className="nav" aria-label="Sistema">
         {item('settings', Settings2, 'Configurações', overview?.login ?? undefined)}
@@ -773,7 +774,21 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
   }
   return (
     <div className="row user">
-      <div className="bubble">{turn.text}</div>
+      <div className="user-turn">
+        {turn.files && (
+          <ul className="sent-files" aria-label="Anexos">
+            {turn.files.map((f, i) => (
+              <li key={i}>{f.image ? <img src={f.image} alt={f.name} /> : <span className="file-chip"><FileText size={15} aria-hidden /> <span>{f.name}</span></span>}</li>
+            ))}
+          </ul>
+        )}
+        {turn.text && <div className="bubble">{turn.text}</div>}
+        {turn.text && (
+          <div className="turn-tools">
+            <CopyButton label="Copiar mensagem" text={() => turn.text} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }
@@ -795,6 +810,7 @@ function AgentTurn({
 }) {
   const tools = items.filter((i): i is ToolStep => i.type === 'tool');
   const rest = items.filter(i => i.type !== 'tool');
+  const copyable = done && answerText(items) !== '';
   const thinking = !done && rest.length === 0;
   return (
     <div className="row agent">
@@ -834,70 +850,18 @@ function AgentTurn({
               return null;
           }
         })}
-        {done && onSaveSkill && tools.length > 0 && (
-          <button className="turn-action" onClick={onSaveSkill} title="Transforma os passos desta resposta num rascunho de skill para você revisar">
-            <BookmarkPlus size={14} /> Salvar como skill
-          </button>
+        {done && (copyable || (onSaveSkill && tools.length > 0)) && (
+          <div className="turn-tools">
+            {copyable && <CopyButton label="Copiar resposta" text={() => answerText(items)} />}
+            {onSaveSkill && tools.length > 0 && (
+              <button className="turn-action" onClick={onSaveSkill} title="Transforma os passos desta resposta num rascunho de skill para você revisar">
+                <BookmarkPlus size={14} /> Salvar como skill
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>
-  );
-}
-
-function Recent({
-  sessions,
-  current,
-  onOpen,
-  onDelete,
-}: {
-  sessions: SessionMeta[];
-  current: string | null;
-  onOpen: (id: string) => void;
-  onDelete: (id: string) => void;
-}) {
-  const [q, setQ] = useState('');
-  const [confirm, setConfirm] = useState<string | null>(null);
-  const filtered = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return term ? sessions.filter(s => (s.title || 'conversa sem título').toLowerCase().includes(term)) : sessions;
-  }, [q, sessions]);
-  const groups = useMemo(() => groupSessions(filtered.slice(0, 80)), [filtered]);
-  if (sessions.length === 0) return null;
-  return (
-    <section className="recent" aria-label="Conversas recentes">
-      <div className="recent-head">Recentes</div>
-      {sessions.length > 6 && (
-        <label className="recent-search">
-          <Search size={14} aria-hidden />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder="Buscar conversas" aria-label="Buscar conversas" />
-        </label>
-      )}
-      <div className="recent-list">
-        {groups.map(([label, items]) => (
-          <div key={label}>
-            <div className="recent-group">{label}</div>
-            {items.map(s => (
-              <div key={s.id} className={`recent-item ${s.id === current ? 'on' : ''}`}>
-                <button className="recent-open" onClick={() => onOpen(s.id)} aria-current={s.id === current ? 'page' : undefined} title={s.title || undefined}>
-                  {s.routine && <AlarmClock size={13} aria-label="rotina" />}
-                  <span>{s.title || 'Conversa sem título'}</span>
-                </button>
-                {confirm === s.id ? (
-                  <button className="recent-del sure" onClick={() => (setConfirm(null), onDelete(s.id))} aria-label="Confirmar exclusão">
-                    <Check size={14} />
-                  </button>
-                ) : (
-                  <button className="recent-del" onClick={() => setConfirm(s.id)} aria-label={`Apagar ${s.title || 'conversa'}`}>
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        ))}
-        {groups.length === 0 && <p className="muted small recent-group">Nada encontrado.</p>}
-      </div>
-    </section>
   );
 }
 
@@ -1003,6 +967,7 @@ const AUDIT_LABEL: Record<string, string> = {
   routine_run: 'rotina',
   routine_config: 'rotina',
   credential_config: 'credenciais',
+  attachment: 'anexo',
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: 'conversa guardada', remember_tool: 'fato anotado pelo agente', ui: 'fato anotado por você', forget_tool: 'apagada pelo agente (aprovado)'};
@@ -1049,6 +1014,7 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
                 {e.kind === 'tool_call' && `${String(e.data.agent ?? '')} → ${String(e.data.tool ?? '')}`}
                 {e.kind === 'tool_result' && `${String(e.data.tool ?? '')} ${e.data.ok ? '✓' : '✗'}`}
                 {e.kind === 'user_message' && `${String(e.data.chars ?? '?')} caracteres · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
+                {e.kind === 'attachment' && `${String(e.data.count ?? '?')} · ${Math.ceil(Number(e.data.bytes ?? 0) / 1024)} KB`}
                 {e.kind === 'blocked' && String(e.data.reason ?? '')}
                 {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
                   `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? 'apagada' : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${String(e.data.chars)} caracteres` : ''}`}
