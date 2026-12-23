@@ -84,6 +84,25 @@ class AgentError(ValueError):
     pass
 
 
+_reloader: Callable[[], None] | None = None
+
+
+def set_reloader(reloader: Callable[[], None] | None) -> None:
+    """O servidor registra aqui como remontar o App (as ferramentas do chat também mudam
+    agentes, e a próxima mensagem precisa enxergar a mudança)."""
+    global _reloader
+    _reloader = reloader
+
+
+def reload_app() -> None:
+    if _reloader is None:
+        return
+    try:
+        _reloader()
+    except Exception:
+        log.exception("não consegui remontar o agente depois da mudança")
+
+
 def _now() -> str:
     return datetime.now(UTC).isoformat(timespec="seconds")
 
@@ -292,11 +311,13 @@ def make_custom_agents(
             log.warning("agente %s colide com outro agente; ignorado", agent.agent_name)
             continue
         taken.add(agent.agent_name)
-        out.append(_make(agent, by_name, by_skill, settings, model, make_model, extra, speaker))
+        out.append(
+            build_agent(agent, by_name, by_skill, settings, model, make_model, extra, speaker)
+        )
     return out
 
 
-def _make(
+def build_agent(
     agent: CustomAgent,
     specs: dict[str, ServerSpec],
     skills: dict[str, Skill],
@@ -305,7 +326,10 @@ def _make(
     make_model: Callable[[str], BaseLlm],
     extra: str,
     speaker: Callable[[str], str],
+    *,
+    agent_mode: str = "single_turn",
 ) -> LlmAgent:
+    """`agent_mode` single_turn: sub-agente do coordenador. chat: rodado à parte (ask_agent)."""
     tools: list[Any] = []
     writes = False
     for name in agent.servers:
@@ -344,7 +368,7 @@ def _make(
         model=model or make_model(agent.model),
         instruction=instruction,
         tools=tools,
-        mode="single_turn",
+        mode=agent_mode,  # type: ignore[arg-type]
         disallow_transfer_to_parent=True,
         disallow_transfer_to_peers=True,
     )

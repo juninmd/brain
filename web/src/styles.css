@@ -951,3 +951,5 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 .tstep pre { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding: 0 8px; border: 6px solid transparent; border-left: 0; border-right: 0; }
 .tstep--answer p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 @media (max-width: 760px) { .trace { width: 100%; } }
+.approval { min-width: 0; max-width: 100%; }
+.approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }

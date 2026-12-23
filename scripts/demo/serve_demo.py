@@ -319,6 +319,27 @@ class DemoLlm(BaseLlm):
             if "remember" in tools and ("lembr" in low or "prefiro" in low):
                 fact = re.sub(r"^(lembra|lembre|anota)( que)?( eu)?\s*", "", text, flags=re.I)
                 return _call("remember", fact=f"Antonio {fact.rstrip('.')}")
+            if fr and fr.name == "create_agent":
+                data = _json_in(fr.response)
+                if data.get("created"):
+                    return _text(
+                        f"Pronto: criei o agente **{data['created']}**. Ele já responde pelo "
+                        "`ask_agent` e vira especialista na próxima mensagem."
+                    )
+                return _text(f"Não criei: {data.get('error') or 'aprovação negada'}.")
+            if "create_agent" in tools and "agente" in low and ("crie" in low or "cria" in low):
+                return _call(
+                    "create_agent",
+                    "Vou criar este agente; ele só lê o GitHub e usa a skill de resumo de PRs:",
+                    name="vigia_de_ci",
+                    description="Use para dizer quais PRs estão com o CI vermelho e por quê.",
+                    instruction=(
+                        "Você acompanha o CI dos PRs abertos.\n1. Liste os PRs com checks "
+                        "falhando.\n2. Diga o job e a primeira linha do erro de cada um."
+                    ),
+                    servers=["github"],
+                    skills=["resumo-de-prs"],
+                )
             if "pr" in low.split() or "prs" in low:
                 return _call("github_agent", request="PRs abertos esperando o juninmd")
             if "cluster" in low or "pod" in low:
