@@ -209,6 +209,25 @@ Regras de segurança (skills são instruções para o modelo, então são tratad
 - só admin acessa `/api/skills` (membro recebe 403), com o cabeçalho anti-CSRF; cada mudança
   vai para a auditoria (`skill_config`) só com nome, tamanho e hash.
 
+### Hooks: regras sem código em momentos da conversa
+
+A tela **Hooks** (só admin) cria regras que rodam antes ou depois de uma ferramenta e quando
+chega uma mensagem. Filtra por agente e ferramenta (com `*`) e por um trecho nos argumentos,
+no resultado ou na mensagem, e faz uma ação: **bloquear** (devolve o motivo), **pedir
+aprovação** (o mesmo card Aprovar/Negar das escritas, mesmo numa ferramenta de leitura) ou
+**avisar** (Telegram do admin e auditoria). Ficam em `mb_hooks` e valem na próxima mensagem.
+
+![Hooks](docs/img/ui-hooks.png)
+
+Regras de segurança:
+- **só restringem ou avisam**: nenhum hook libera ferramenta, sobe o modo de um servidor ou
+  pula uma aprovação. Rodam depois dos guardrails (kill switch e orçamento valem antes);
+- **nada executa**: os hooks dos agent plugins (comandos, scripts) continuam ignorados;
+- "pedir aprovação" bloqueia membros, identidades desconhecidas e A2A, que não aprovam;
+- o aviso leva só o nome do hook, a ferramenta e o agente, nunca argumentos nem resultado;
+- texto com cara de segredo é recusado; só admin acessa `/api/hooks` (anti-CSRF) e cada
+  mudança vai para a auditoria (`hook_config`) sem o texto.
+
 ### Agentes: especialistas montados na tela
 
 A tela **Agentes** (só admin) cria um especialista sem redeploy: nome, quando usar (a frase
@@ -229,6 +248,31 @@ Regras de segurança (instruções são tratadas como código, igual às skills 
   tela avisa;
 - só admin acessa `/api/agents`, com o cabeçalho anti-CSRF; cada mudança vai para a auditoria
   (`agent_config`) só com nome, tamanho, hash, integrações e skills.
+
+### Agente principal: cria, edita e conversa com os outros agentes
+
+O coordenador (`megabrain`) é o agente principal: existe sempre, não fica no banco e não pode
+ser removido. Pela conversa ele tem quatro ferramentas para os agentes da tela:
+
+| Ferramenta | O que faz | Aprovação |
+|---|---|---|
+| `list_agents` | lista os agentes e as integrações e skills disponíveis | não |
+| `create_agent` | cria um agente (nome, quando usar, instruções, integrações, skills, modelo) | sim, sempre |
+| `update_agent` | muda só os campos informados | sim, sempre |
+| `ask_agent` | manda um pedido a um agente e devolve a resposta (até um recém-criado) | não; roda só em leitura |
+
+![Agente principal criando um agente](docs/img/ui-agente-principal-criar.png)
+
+Regras de segurança:
+- instruções de agente são tratadas como código: criar e editar pelo chat pausam no mesmo card
+  Aprovar/Negar das escritas. Pedido inválido (integração ou skill que não existe) volta como
+  erro, sem card;
+- membros, identidades desconhecidas e A2A não criam nem editam (bloqueio dos guardrails);
+- remover um agente e ligar "escrita com aprovação" ficam só na tela Agentes;
+- `ask_agent` roda com os plugins do Brain (orçamento, auditoria, hooks), sempre em somente
+  leitura, porque uma aprovação dentro da conversa aninhada não teria onde aparecer;
+- cada mudança vai para a auditoria (`agent_config`, `via: chat`) só com nome, tamanho e hash;
+  cada conversa, como `agent_ask`. `CUSTOM_AGENTS_TOOLS_ENABLED=false` tira as ferramentas.
 
 ### Plugins: skills, subagentes e servidores MCP num pacote só
 
@@ -399,6 +443,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 | `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `megabrain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
+| `mb_hooks` | hooks declarativos (momento, filtro, ação) | Hooks |
 | `mb_agents` | agentes criados na tela (instruções, integrações, skills, modelo) | Agentes |
 | `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
 | `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
