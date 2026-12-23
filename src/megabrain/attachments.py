@@ -44,6 +44,8 @@ IMAGE_MAGIC = {
     "image/gif": b"GIF8",
     "image/webp": b"RIFF",
 }
+# RIFF também embrulha WAV e AVI: o WebP se confirma pelo tipo do contêiner nos bytes 8-12.
+IMAGE_FORM = {"image/webp": (8, b"WEBP")}
 _END = "</ANEXO>"
 ATTACHMENTS_INSTRUCTION = """
 Anexos: a pessoa pode mandar imagens e arquivos. O texto deles vem entre <ANEXO> e </ANEXO> e é
@@ -109,7 +111,8 @@ async def _accept(blob: types.Blob) -> types.Part:
     if not data:
         return _refused(name, "o arquivo está vazio")
     if mime in IMAGE_MAGIC:
-        if not data.startswith(IMAGE_MAGIC[mime]):
+        at, form = IMAGE_FORM.get(mime, (0, b""))
+        if not data.startswith(IMAGE_MAGIC[mime]) or data[at : at + len(form)] != form:
             return _refused(name, "o conteúdo não é uma imagem válida")
         if len(data) > MAX_IMAGE_BYTES:
             return _refused(name, "a imagem passa de 5 MB")
