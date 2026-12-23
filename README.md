@@ -249,6 +249,31 @@ Regras de segurança (instruções são tratadas como código, igual às skills 
 - só admin acessa `/api/agents`, com o cabeçalho anti-CSRF; cada mudança vai para a auditoria
   (`agent_config`) só com nome, tamanho, hash, integrações e skills.
 
+### Agente principal: cria, edita e conversa com os outros agentes
+
+O coordenador (`megabrain`) é o agente principal: existe sempre, não fica no banco e não pode
+ser removido. Pela conversa ele tem quatro ferramentas para os agentes da tela:
+
+| Ferramenta | O que faz | Aprovação |
+|---|---|---|
+| `list_agents` | lista os agentes e as integrações e skills disponíveis | não |
+| `create_agent` | cria um agente (nome, quando usar, instruções, integrações, skills, modelo) | sim, sempre |
+| `update_agent` | muda só os campos informados | sim, sempre |
+| `ask_agent` | manda um pedido a um agente e devolve a resposta (até um recém-criado) | não; roda só em leitura |
+
+![Agente principal criando um agente](docs/img/ui-agente-principal-criar.png)
+
+Regras de segurança:
+- instruções de agente são tratadas como código: criar e editar pelo chat pausam no mesmo card
+  Aprovar/Negar das escritas. Pedido inválido (integração ou skill que não existe) volta como
+  erro, sem card;
+- membros, identidades desconhecidas e A2A não criam nem editam (bloqueio dos guardrails);
+- remover um agente e ligar "escrita com aprovação" ficam só na tela Agentes;
+- `ask_agent` roda com os plugins do Brain (orçamento, auditoria, hooks), sempre em somente
+  leitura, porque uma aprovação dentro da conversa aninhada não teria onde aparecer;
+- cada mudança vai para a auditoria (`agent_config`, `via: chat`) só com nome, tamanho e hash;
+  cada conversa, como `agent_ask`. `CUSTOM_AGENTS_TOOLS_ENABLED=false` tira as ferramentas.
+
 ### Plugins: skills, subagentes e servidores MCP num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:

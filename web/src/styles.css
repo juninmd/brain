@@ -928,3 +928,5 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 }
 .pick-list button { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12.5px; }
 .agent-instruction { min-height: 180px; resize: vertical; font-size: 13.5px; line-height: 1.55; }
+.approval { min-width: 0; max-width: 100%; }
+.approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }
