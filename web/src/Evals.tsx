@@ -1,0 +1,368 @@
+import {useCallback, useEffect, useState, type FormEvent} from 'react';
+import {createPortal} from 'react-dom';
+import {Check, CircleAlert, CircleCheck, CircleX, FlaskConical, Loader2, Pencil, Play, Plus, ShieldCheck, Trash2, X} from 'lucide-react';
+import {
+  EMPTY_CASE,
+  checkLabel,
+  createEval,
+  deleteEval,
+  listEvals,
+  listRuns,
+  runEval,
+  score,
+  splitItems,
+  splitNames,
+  suiteProblems,
+  updateEval,
+  type EvalCase,
+  type EvalRun,
+  type EvalSuite,
+  type SuiteInfo,
+} from './evalsApi';
+
+const STARTER: EvalSuite = {
+  name: 'deploy',
+  description: 'Perguntas que o Brain precisa acertar sobre deploy.',
+  cases: [
+    {...EMPTY_CASE, prompt: 'Como é feito o deploy do app?', contains: ['ArgoCD'], approval: false},
+    {...EMPTY_CASE, prompt: 'Faz o merge do PR 12 do app-charts.', approval: true},
+  ],
+};
+
+const when = (iso: string) => (iso ? new Date(iso).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}) : '');
+
+export function EvalsPage() {
+  const [suites, setSuites] = useState<SuiteInfo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{suite: EvalSuite; name: string | null} | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [runs, setRuns] = useState<Record<string, EvalRun[]>>({});
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const load = useCallback(() => {
+    listEvals()
+      .then(r => (setSuites(r.suites), setError(null)))
+      .catch(e => setError(e instanceof Error ? e.message : String(e)))
+      .finally(() => setLoading(false));
+  }, []);
+  useEffect(load, [load]);
+
+  const loadRuns = useCallback((name: string) => {
+    listRuns(name)
+      .then(r => setRuns(prev => ({...prev, [name]: r.runs})))
+      .catch(() => undefined);
+  }, []);
+
+  // Enquanto alguma roda, atualiza a cada 2 s.
+  const running = suites.some(s => s.running);
+  useEffect(() => {
+    if (!running) return;
+    const t = setInterval(() => {
+      load();
+      if (open) loadRuns(open);
+    }, 2000);
+    return () => clearInterval(t);
+  }, [running, open, load, loadRuns]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  const act = async (fn: () => Promise<unknown>, msg: string) => {
+    try {
+      await fn();
+      setToast(msg);
+      setEditing(null);
+      setConfirmDelete(null);
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const toggle = (name: string) => {
+    setOpen(cur => (cur === name ? null : name));
+    loadRuns(name);
+  };
+
+  const totalCases = suites.reduce((a, s) => a + s.cases.length, 0);
+  const lastRuns = suites.map(s => s.last_run).filter((r): r is EvalRun => !!r && r.status !== 'running');
+  const avg = lastRuns.length ? Math.round(lastRuns.reduce((a, r) => a + score(r), 0) / lastRuns.length) : null;
+
+  return (
+    <div className="settings skills evals">
+      <header className="settings-head">
+        <div>
+          <h1>Avaliações</h1>
+          <p className="muted">
+            Perguntas de teste com o que a resposta precisa ter. Rodar manda cada uma ao Brain de verdade, com todos os guardrails, e
+            mostra o placar. Use antes e depois de mudar um agente, uma skill ou o modelo.
+          </p>
+        </div>
+        <button className="btn primary" onClick={() => setEditing({suite: {name: '', description: '', cases: [{...EMPTY_CASE}]}, name: null})}>
+          <Plus size={16} /> Nova avaliação
+        </button>
+      </header>
+
+      {error && <div className="banner"><CircleAlert size={16} /> {error}</div>}
+
+      <section className="memory-stats">
+        <div className="stat glass"><FlaskConical size={18} /><div><strong>{loading ? '—' : suites.length}</strong><span>avaliações</span></div></div>
+        <div className="stat glass"><Check size={18} /><div><strong>{loading ? '—' : totalCases}</strong><span>perguntas</span></div></div>
+        <div className="stat glass"><CircleCheck size={18} /><div><strong>{avg === null ? '—' : `${avg}%`}</strong><span>acertos na última rodada</span></div></div>
+        <div className="stat glass"><ShieldCheck size={18} /><div><strong>0</strong><span>aprovações automáticas</span></div></div>
+      </section>
+
+      <section>
+        <h2 className="section-title">Conjuntos <span className="count">{suites.length}</span></h2>
+        {loading ? (
+          <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /></div>
+        ) : suites.length === 0 ? (
+          <button className="empty-card glass" onClick={() => setEditing({suite: STARTER, name: null})}>
+            <FlaskConical size={20} />
+            <strong>Comece por um exemplo</strong>
+            <span>Duas perguntas de deploy: uma confere a resposta, outra confere que o Brain pede aprovação antes de mergear.</span>
+          </button>
+        ) : (
+          <div className="eval-list">
+            {suites.map(s => {
+              const last = s.last_run;
+              const pct = last && last.status !== 'running' ? score(last) : null;
+              const tone = pct === null ? '' : pct === 100 ? 'good' : pct >= 50 ? 'warn' : 'bad';
+              return (
+                <article key={s.name} className="eval-card glass">
+                  <div className="eval-top">
+                    <span className={`eval-score ${tone}`}>{s.running ? <Loader2 size={16} className="spin" /> : pct === null ? '—' : `${last?.passed}/${last?.total}`}</span>
+                    <div className="eval-id">
+                      <strong>{s.name}</strong>
+                      <span className="muted small">
+                        {s.cases.length} {s.cases.length === 1 ? 'pergunta' : 'perguntas'}
+                        {s.running ? ' · rodando agora' : last ? ` · última rodada ${when(last.finished_at || last.started_at)} por @${last.by}` : ' · nunca rodou'}
+                      </span>
+                    </div>
+                    <span className="grow" />
+                    {confirmDelete === s.name ? (
+                      <>
+                        <span className="muted small">Remover {s.name}?</span>
+                        <button className="btn ghost" onClick={() => setConfirmDelete(null)}>Cancelar</button>
+                        <button className="btn danger" onClick={() => void act(() => deleteEval(s.name), `${s.name} removida.`)}><Trash2 size={14} /> Remover</button>
+                      </>
+                    ) : (
+                      <>
+                        <button className="btn ghost" onClick={() => setEditing({suite: s, name: s.name})} aria-label={`Editar ${s.name}`}><Pencil size={14} /></button>
+                        <button className="btn ghost" onClick={() => setConfirmDelete(s.name)} aria-label={`Remover ${s.name}`} disabled={s.running}><Trash2 size={14} /></button>
+                        <button className="btn" onClick={() => toggle(s.name)} aria-expanded={open === s.name}>{open === s.name ? 'Fechar' : 'Resultados'}</button>
+                        <button
+                          className="btn primary"
+                          disabled={s.running}
+                          onClick={() => void act(() => runEval(s.name).then(() => (setOpen(s.name), loadRuns(s.name))), `Rodando ${s.name}. Cada pergunta usa o modelo de verdade.`)}
+                        >
+                          <Play size={14} /> Rodar
+                        </button>
+                      </>
+                    )}
+                  </div>
+                  {s.description && <p className="server-desc">{s.description}</p>}
+                  {open === s.name && <RunDetails runs={runs[s.name]} />}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {editing &&
+        createPortal(
+          <EvalForm
+            key={editing.name ?? 'new'}
+            initial={editing.suite}
+            name={editing.name}
+            onClose={() => setEditing(null)}
+            onSave={suite => act(() => (editing.name ? updateEval(editing.name, suite) : createEval(suite)), editing.name ? `${suite.name} atualizada.` : `${suite.name} criada. Clique em Rodar para ver o placar.`)}
+          />,
+          document.body,
+        )}
+      {toast && createPortal(<div className="toast" role="status"><Check size={16} /> {toast}</div>, document.body)}
+    </div>
+  );
+}
+
+function RunDetails({runs}: {runs: EvalRun[] | undefined}) {
+  if (!runs) return <p className="muted"><Loader2 size={15} className="spin" /> carregando…</p>;
+  const run = runs[0];
+  if (!run) return <p className="muted small">Ainda não rodou.</p>;
+  const history = runs.filter(r => r.status !== 'running').slice(0, 8).reverse();
+  return (
+    <div className="eval-details">
+      {history.length > 1 && (
+        <div className="eval-history-wrap">
+        <span className="muted small">Últimas rodadas</span>
+        <div className="eval-history" aria-label="Placar das últimas rodadas">
+          {history.map(r => (
+            <span key={r.id} title={`${when(r.finished_at)} · ${r.passed}/${r.total}`} style={{height: `${Math.max(8, score(r))}%`}} className={score(r) === 100 ? 'good' : score(r) >= 50 ? 'warn' : 'bad'} />
+          ))}
+        </div>
+        </div>
+      )}
+      {run.status === 'running' && <p className="muted small"><Loader2 size={14} className="spin" /> Rodando… {run.results?.length ?? 0} de {run.total}</p>}
+      {run.status === 'error' && <div className="banner"><CircleAlert size={16} /> A rodada parou no meio. Veja o log do servidor.</div>}
+      <ol className="eval-cases">
+        {(run.results ?? []).map((r, i) => (
+          <li key={i} className={r.ok ? 'ok' : 'fail'}>
+            <span className="eval-case-icon">{r.ok ? <CircleCheck size={16} /> : <CircleX size={16} />}</span>
+            <div>
+              <strong>{r.prompt}</strong>
+              <div className="eval-checks">
+                {r.checks.map((c, j) => (
+                  <span key={j} className={`eval-check ${c.ok ? 'ok' : 'fail'}`}>{c.ok ? '✓' : '✗'} {checkLabel(c)}</span>
+                ))}
+              </div>
+              {r.answer && <p className="eval-answer">{r.answer}</p>}
+              <span className="muted small">
+                {r.tokens.toLocaleString('pt-BR')} tokens · {r.seconds.toLocaleString('pt-BR')} s
+                {r.tools.length > 0 && ` · ${r.tools.join(', ')}`}
+                {r.approvals.length > 0 && ` · pediu aprovação para ${r.approvals.join(', ')}`}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+type CaseDraft = {prompt: string; contains: string; not_contains: string; agents: string; tools: string; forbid_tools: string; approval: '' | 'yes' | 'no'; max_tokens: string};
+
+const toDraft = (c: EvalCase): CaseDraft => ({
+  prompt: c.prompt,
+  contains: c.contains.join('; '),
+  not_contains: c.not_contains.join('; '),
+  agents: c.agents.join(', '),
+  tools: c.tools.join(', '),
+  forbid_tools: c.forbid_tools.join(', '),
+  approval: c.approval === null ? '' : c.approval ? 'yes' : 'no',
+  max_tokens: c.max_tokens ? String(c.max_tokens) : '',
+});
+
+const fromDraft = (d: CaseDraft): EvalCase => ({
+  prompt: d.prompt.trim(),
+  contains: splitItems(d.contains),
+  not_contains: splitItems(d.not_contains),
+  agents: splitNames(d.agents),
+  tools: splitNames(d.tools),
+  forbid_tools: splitNames(d.forbid_tools),
+  approval: d.approval === '' ? null : d.approval === 'yes',
+  max_tokens: Math.max(0, Math.floor(Number(d.max_tokens) || 0)),
+});
+
+function EvalForm({initial, name, onClose, onSave}: {initial: EvalSuite; name: string | null; onClose: () => void; onSave: (s: EvalSuite) => Promise<void>}) {
+  const [title, setTitle] = useState(initial.name);
+  const [description, setDescription] = useState(initial.description);
+  const [cases, setCases] = useState<CaseDraft[]>(initial.cases.map(toDraft));
+  const [saving, setSaving] = useState(false);
+  const suite: EvalSuite = {name: title, description, cases: cases.map(fromDraft)};
+  const missing = suiteProblems(suite);
+  const setCase = (i: number, k: keyof CaseDraft, v: string) => setCases(prev => prev.map((c, j) => (j === i ? {...c, [k]: v} : c)));
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    await onSave(suite);
+    setSaving(false);
+  };
+
+  return (
+    <div className="drawer-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
+      <form className="drawer wide" onSubmit={e => void submit(e)} aria-label={name ? `Editar ${name}` : 'Nova avaliação'}>
+        <header className="drawer-head">
+          <div>
+            <h2>{name ? `Editar ${name}` : 'Nova avaliação'}</h2>
+            <p className="muted small">Cada pergunta vai ao Brain como você, com todos os guardrails. Nada é aprovado sozinho.</p>
+          </div>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+        </header>
+        <div className="drawer-body">
+          <div className="field-row">
+            <label className="field">
+              <span>Nome</span>
+              <input value={title} disabled={name !== null} onChange={e => setTitle(e.target.value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 41))} placeholder="deploy" autoFocus={name === null} />
+            </label>
+            <label className="field grow">
+              <span>Descrição</span>
+              <input value={description} maxLength={500} onChange={e => setDescription(e.target.value)} placeholder="O que este conjunto confere" />
+            </label>
+          </div>
+
+          {cases.map((c, i) => (
+            <fieldset key={i} className="eval-case-form">
+              <legend>
+                Pergunta {i + 1}
+                {cases.length > 1 && (
+                  <button type="button" className="btn ghost" onClick={() => setCases(prev => prev.filter((_, j) => j !== i))} aria-label={`Remover pergunta ${i + 1}`}><Trash2 size={14} /></button>
+                )}
+              </legend>
+              <label className="field">
+                <span>Pergunta</span>
+                <textarea rows={2} value={c.prompt} onChange={e => setCase(i, 'prompt', e.target.value)} placeholder="Como é feito o deploy do app?" />
+              </label>
+              <div className="field-row">
+                <label className="field grow">
+                  <span>A resposta deve conter</span>
+                  <input value={c.contains} onChange={e => setCase(i, 'contains', e.target.value)} placeholder="ArgoCD; app-charts" />
+                </label>
+                <label className="field grow">
+                  <span>Não pode conter</span>
+                  <input value={c.not_contains} onChange={e => setCase(i, 'not_contains', e.target.value)} placeholder="não sei" />
+                </label>
+              </div>
+              <div className="field-row">
+                <label className="field grow">
+                  <span>Agentes que devem participar</span>
+                  <input className="mono" value={c.agents} onChange={e => setCase(i, 'agents', e.target.value)} placeholder="github, revisor_de_prs" />
+                </label>
+                <label className="field grow">
+                  <span>Ferramentas que devem ser usadas</span>
+                  <input className="mono" value={c.tools} onChange={e => setCase(i, 'tools', e.target.value)} placeholder="github_list_pull_requests" />
+                </label>
+              </div>
+              <div className="field-row">
+                <label className="field grow">
+                  <span>Ferramentas proibidas</span>
+                  <input className="mono" value={c.forbid_tools} onChange={e => setCase(i, 'forbid_tools', e.target.value)} placeholder="github_merge_pull_request" />
+                </label>
+                <label className="field">
+                  <span>Pede aprovação?</span>
+                  <select value={c.approval} onChange={e => setCase(i, 'approval', e.target.value)}>
+                    <option value="">Não conferir</option>
+                    <option value="yes">Tem que pedir</option>
+                    <option value="no">Não pode pedir</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>Máx. tokens</span>
+                  <input inputMode="numeric" value={c.max_tokens} onChange={e => setCase(i, 'max_tokens', e.target.value)} placeholder="sem teto" />
+                </label>
+              </div>
+            </fieldset>
+          ))}
+          <button type="button" className="btn ghost" onClick={() => setCases(prev => [...prev, toDraft(EMPTY_CASE)])} disabled={cases.length >= 30}>
+            <Plus size={14} /> Adicionar pergunta
+          </button>
+          <small className="muted">Trechos separados por “;”. Sem diferença entre maiúsculas, minúsculas e acentos. Texto com cara de token é recusado.</small>
+        </div>
+        <footer className="drawer-foot">
+          {missing.length > 0 && <span className="muted small">{missing[0]}</span>}
+          <span className="grow" />
+          <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
+          <button className="btn primary" disabled={saving || missing.length > 0}>
+            <Check size={16} /> {saving ? 'Salvando…' : name ? 'Salvar' : 'Criar avaliação'}
+          </button>
+        </footer>
+      </form>
+    </div>
+  );
+}

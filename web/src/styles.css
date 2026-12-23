@@ -928,3 +928,35 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 }
 .pick-list button { display: inline-flex; align-items: center; gap: 6px; font-family: var(--mono); font-size: 12.5px; }
 .agent-instruction { min-height: 180px; resize: vertical; font-size: 13.5px; line-height: 1.55; }
+
+/* Avaliações de agentes */
+.eval-list { display: grid; gap: 12px; }
+.eval-card { padding: 16px 18px; border-radius: var(--radius); border: 1px solid var(--line); }
+.eval-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.eval-id { display: grid; gap: 2px; min-width: 0; }
+.eval-score { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 36px; padding: 0 10px; border-radius: 10px; font-weight: 600; font-variant-numeric: tabular-nums; background: rgb(var(--ink-rgb) / 0.06); color: var(--text-2); }
+.eval-score.good { color: var(--green); background: rgb(var(--green-rgb) / 0.14); }
+.eval-score.warn { color: var(--amber); background: rgb(var(--amber-rgb) / 0.14); }
+.eval-score.bad { color: var(--red); background: rgb(var(--red-rgb) / 0.12); }
+.eval-card .server-desc { margin: 10px 0 0; }
+.eval-details { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; display: grid; gap: 10px; }
+.eval-history { display: flex; align-items: flex-end; gap: 4px; height: 36px; }
+.eval-history span { width: 14px; border-radius: 3px; background: var(--muted); }
+.eval-history .good { background: var(--green); }
+.eval-history .warn { background: var(--amber); }
+.eval-history .bad { background: var(--red); }
+.eval-cases { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.eval-cases li { display: grid; grid-template-columns: 22px 1fr; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.eval-cases li:last-child { border-bottom: 0; }
+.eval-cases li > div { display: grid; gap: 6px; min-width: 0; }
+.eval-case-icon { display: flex; margin-top: 1px; }
+.eval-cases li.ok .eval-case-icon { color: var(--green); }
+.eval-cases li.fail .eval-case-icon { color: var(--red); }
+.eval-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+.eval-check { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: rgb(var(--ink-rgb) / 0.05); color: var(--text-2); }
+.eval-check.fail { color: var(--red); background: rgb(var(--red-rgb) / 0.1); }
+.eval-answer { margin: 0; font-size: 13px; color: var(--text-2); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.eval-case-form { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px 4px; margin: 0 0 12px; display: grid; gap: 8px; }
+.eval-case-form legend { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 13px; color: var(--text-2); }
+@media (max-width: 760px) { .eval-top .grow { display: none; } }
+.eval-history-wrap { display: flex; align-items: flex-end; gap: 12px; }

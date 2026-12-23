@@ -23,6 +23,7 @@ import {
   MessageSquare,
   Blocks,
   History,
+  FlaskConical,
   Menu,
   Moon,
   PanelLeft,
@@ -74,6 +75,7 @@ const KnowledgePage = lazy(() => import('./Knowledge').then(m => ({default: m.Kn
 const PluginsPage = lazy(() => import('./Plugins').then(m => ({default: m.PluginsPage})));
 const HooksPage = lazy(() => import('./Hooks').then(m => ({default: m.HooksPage})));
 const AgentsPage = lazy(() => import('./Agents').then(m => ({default: m.AgentsPage})));
+const EvalsPage = lazy(() => import('./Evals').then(m => ({default: m.EvalsPage})));
 const SkillsPage = lazy(() => import('./Skills').then(m => ({default: m.SkillsPage})));
 const RoutinesPage = lazy(() => import('./Routines').then(m => ({default: m.RoutinesPage})));
 
@@ -141,7 +143,7 @@ const hintText = (hint: string, tool: string) =>
 
 const timeOf = (ts: string) => new Date(ts).toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit', second: '2-digit'});
 
-type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'agents' | 'skills' | 'plugins' | 'hooks' | 'routines' | 'settings';
+type View = 'chat' | 'memory' | 'knowledge' | 'integrations' | 'agents' | 'skills' | 'plugins' | 'hooks' | 'routines' | 'evals' | 'settings';
 export type IntegrationsTab = 'servers' | 'accounts' | 'market';
 const ROUTES: Record<string, [View, IntegrationsTab?]> = {
   '#configuracoes': ['settings'],
@@ -152,6 +154,7 @@ const ROUTES: Record<string, [View, IntegrationsTab?]> = {
   '#plugins': ['plugins'],
   '#hooks': ['hooks'],
   '#rotinas': ['routines'],
+  '#avaliacoes': ['evals'],
   '#integracoes': ['integrations', 'servers'],
   '#integracoes/contas': ['integrations', 'accounts'],
   '#integracoes/marketplace': ['integrations', 'market'],
@@ -168,6 +171,7 @@ const HASH_OF_VIEW: Record<View, string> = {
   plugins: '#plugins',
   hooks: '#hooks',
   routines: '#rotinas',
+  evals: '#avaliacoes',
   settings: '#configuracoes',
 };
 const HASH_OF_TAB: Record<IntegrationsTab, string> = {
@@ -197,8 +201,8 @@ export default function App() {
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
-  // Membro que abrir #agentes, #skills, #plugins, #hooks ou #rotinas cai na conversa (o servidor também recusa a API).
-  const shown: View = (view === 'agents' || view === 'skills' || view === 'plugins' || view === 'hooks' || view === 'routines') && overview && !isAdmin ? 'chat' : view;
+  // Membro que abrir #agentes, #skills, #plugins, #hooks, #rotinas ou #avaliacoes cai na conversa (o servidor também recusa a API).
+  const shown: View = (view === 'agents' || view === 'skills' || view === 'plugins' || view === 'hooks' || view === 'routines' || view === 'evals') && overview && !isAdmin ? 'chat' : view;
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
@@ -574,6 +578,10 @@ export default function App() {
             <div className="page">
               <HooksPage onChanged={changed} />
             </div>
+          ) : shown === 'evals' ? (
+            <div className="page">
+              <EvalsPage />
+            </div>
           ) : shown === 'agents' ? (
             <div className="page">
               <AgentsPage onChanged={changed} />
@@ -695,6 +703,7 @@ function Sidebar({
         {isAdmin && item('plugins', Puzzle, 'Plugins')}
         {isAdmin && item('hooks', Webhook, 'Hooks')}
         {isAdmin && item('routines', AlarmClock, 'Rotinas')}
+        {isAdmin && item('evals', FlaskConical, 'Avaliações')}
       </nav>
       {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} />}
       <div className="rail-spacer" />

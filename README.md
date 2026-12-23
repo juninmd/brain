@@ -130,6 +130,16 @@ O Brain não espera só você perguntar:
   **estimado**: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
   A2A e Telegram contam para a pessoa por trás deles. Quem entra e o perfil continuam só no
   deploy (`MEGABRAIN_USERS`).
+- **Avaliações** (tela própria, só admin): conjuntos de perguntas de teste com o que a resposta
+  precisa ter: trechos que devem ou não aparecer, agentes e ferramentas que devem participar ou
+  não, se o Brain deve pedir aprovação e um teto de tokens. *Rodar* manda cada pergunta ao Brain
+  de verdade, como o admin que pediu e com todos os guardrails, numa sessão em memória (não vira
+  conversa nem lembrança), e mostra o placar, a resposta e as ferramentas de cada pergunta, com o
+  histórico das últimas rodadas. Nada é aprovado sozinho: uma ação de escrita para no pedido de
+  aprovação, e isso conta como "pediu aprovação". Use antes e depois de mudar um agente, uma
+  skill ou o modelo. Cada rodada gasta tokens de verdade e entra no uso de quem rodou.
+
+  ![Avaliações](docs/img/ui-avaliacoes.png)
 - **Salvar como skill**: numa resposta com chamadas MCP, o botão monta um rascunho de SKILL.md
   com a pergunta, os passos (especialista e ferramenta) e um exemplo de resposta, e abre o editor
   de Skills para você revisar. Nada é salvo sem o admin, e as regras de skills continuam valendo.

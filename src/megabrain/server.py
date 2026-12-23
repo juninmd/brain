@@ -24,6 +24,7 @@ from megabrain.approvals import make_approvals_router
 from megabrain.audit import tail
 from megabrain.config import Settings
 from megabrain.credentials_api import make_credentials_router
+from megabrain.evals import make_evals_router
 from megabrain.github_auth import GitHubTokenVerifier
 from megabrain.hooks import set_notifier
 from megabrain.hooks_api import make_hooks_router
@@ -267,6 +268,9 @@ def create_server(
         )
     )
     api.include_router(make_approvals_router(sessions, runtime.app.name))
+    api.include_router(
+        make_evals_router(lambda: runtime.settings, lambda: runtime.app, guard.audit, directory)
+    )
     api.include_router(
         make_routines_router(
             routine_store,

@@ -98,6 +98,31 @@ custom_agents = Table(
     Column("updated_at", String(32), nullable=False, default=""),
 )
 
+# Avaliações de agentes: conjuntos de perguntas com o que a resposta deve ter (tela Avaliações).
+eval_suites = Table(
+    "mb_evals",
+    metadata,
+    Column("name", String(64), primary_key=True),
+    Column("data", Text, nullable=False),  # JSON do EvalSuite (sem segredos)
+    Column("updated_by", String(64), nullable=False, default=""),
+    Column("updated_at", String(32), nullable=False, default=""),
+)
+
+# Cada execução de uma avaliação: placar e o resultado de cada pergunta (trechos curtos).
+eval_runs = Table(
+    "mb_eval_runs",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("suite", String(64), nullable=False, index=True),
+    Column("status", String(16), nullable=False),  # running | done | error
+    Column("by", String(64), nullable=False, default=""),
+    Column("started_at", String(32), nullable=False, default=""),
+    Column("finished_at", String(32), nullable=False, default=""),
+    Column("passed", Integer, nullable=False, default=0),
+    Column("total", Integer, nullable=False, default=0),
+    Column("results", Text, nullable=False, default="[]"),
+)
+
 # Ajustes da plataforma editáveis pela tela (modelo, orçamento, repositórios...).
 platform_settings = Table(
     "mb_settings",
