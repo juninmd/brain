@@ -1,5 +1,6 @@
 // API de skills (só admin). Mutação exige X-Megabrain-Request (CSRF).
 import {ApiError} from './mcpApi';
+import {errorText} from './httpError';
 
 export type SkillSource = 'gitops' | 'custom' | 'plugin';
 export type SkillInfo = {
@@ -24,14 +25,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = (await res.json()) as {detail?: unknown};
-      if (typeof data.detail === 'string') detail = data.detail;
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new ApiError(detail);
+    throw new ApiError(await errorText(res));
   }
   return (await res.json()) as T;
 }
