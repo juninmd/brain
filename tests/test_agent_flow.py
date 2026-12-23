@@ -12,9 +12,9 @@ from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.guardrails import BUDGET_MESSAGE, KILL_MESSAGE
+from brain.config import Settings
+from brain.factory import build_app
+from brain.guardrails import BUDGET_MESSAGE, KILL_MESSAGE
 from tests.conftest import ScriptedLlm, fake_server_yaml
 
 
@@ -47,7 +47,7 @@ def final_texts(events: list[Event]) -> list[str]:
     return [
         p.text
         for e in events
-        if e.author == "megabrain" and e.content
+        if e.author == "brain" and e.content
         for p in e.content.parts or []
         if p.text
     ]
@@ -63,7 +63,7 @@ async def _setup(tmp_path: Path, settings: Settings, script: list[Any], mode: st
     model = ScriptedLlm(script=script, requests=[])
     app = build_app(s, {}, model=model)
     runner = InMemoryRunner(app=app)
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     return s, model, runner, session.id
 
 

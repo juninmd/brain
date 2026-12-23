@@ -17,7 +17,7 @@ describe('catálogo DevOps', () => {
     expect(clampPct(-3)).toBe(0);
     expect(clampPct('x')).toBe(0);
   });
-  it('básico + DevOps sob o ID do megabrain', () => {
+  it('básico + DevOps sob o ID do Brain', () => {
     expect(devopsCatalog.id).toBe(CATALOG_ID);
     for (const n of ['Text', 'Button', 'List', 'Header', 'Metric', 'StatusBadge', 'Progress', 'ListItem']) {
       expect(devopsCatalog.components.has(n)).toBe(true);

@@ -8,7 +8,7 @@ import tarfile
 import urllib.parse
 from typing import IO, Any
 
-from megabrain.plugin_source import PluginFetcher
+from brain.plugin_source import PluginFetcher
 
 REPO = "exemplo/agent-plugins"
 SHA = "3f9c1d7e5a2b4c6d8e0f1a2b3c4d5e6f7a8b9c0d"

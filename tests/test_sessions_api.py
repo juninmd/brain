@@ -11,15 +11,15 @@ from google.adk.events import Event
 from google.adk.sessions import DatabaseSessionService
 from google.genai import types
 
-from megabrain.config import Settings
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.sessions_api import rename
-from megabrain.users import UserDirectory
+from brain.config import Settings
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.sessions_api import rename
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_users import ADMIN, MARIA, MapVerifier
 
-APP = "megabrain"
+APP = "brain"
 
 
 async def test_rename_keeps_order_and_does_not_break_a_running_answer(settings: Settings) -> None:
@@ -45,7 +45,7 @@ def test_rename_api_only_own_and_valid(settings: Settings, tmp_path: Path) -> No
     s = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")
@@ -54,7 +54,7 @@ def test_rename_api_only_own_and_valid(settings: Settings, tmp_path: Path) -> No
         s, runtime, web=False, verifier=MapVerifier(UserDirectory.from_settings(s).logins)
     )
     with TestClient(api) as client:
-        base = "/apps/megabrain/users/maria/sessions"
+        base = "/apps/brain/users/maria/sessions"
         sid = client.post(base, headers=MARIA, json={"state": {"title": "a"}}).json()["id"]
         url = f"/api/sessions/{sid}"
         r = client.patch(url, headers=MARIA, json={"title": "  Deploy\n da  loja "})

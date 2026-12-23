@@ -21,19 +21,19 @@ from fastapi import FastAPI, Request
 from google.adk.runners import InMemoryRunner
 from pydantic import SecretStr
 
-from megabrain.access import member_allowed
-from megabrain.audit import AuditLog
-from megabrain.config import Settings
-from megabrain.credentials_api import make_credentials_router
-from megabrain.factory import build_app
-from megabrain.mcp_registry import RegistryError, load_registry
-from megabrain.user_credentials import CredentialError, CredentialResolver
+from brain.access import member_allowed
+from brain.audit import AuditLog
+from brain.config import Settings
+from brain.credentials_api import make_credentials_router
+from brain.factory import build_app
+from brain.mcp_registry import RegistryError, load_registry
+from brain.user_credentials import CredentialError, CredentialResolver
 from tests.conftest import ScriptedLlm, dump_config_db
 from tests.fixtures.oauth_mcp_server import RunningServer
 from tests.test_agent_flow import call, text, user
 
 USERS = "juninmd:admin:Antonio,bob:member:Bob,carol:member:Carol"
-CSRF = {"X-Megabrain-Request": "1"}
+CSRF = {"X-Brain-Request": "1"}
 
 
 @pytest.fixture
@@ -68,10 +68,10 @@ def _settings(tmp_path: Path, settings: Settings, srv: RunningServer, fallback: 
     return settings.model_copy(
         update={
             "mcp_servers_file": yaml_path,
-            "megabrain_users": USERS,
+            "brain_users": USERS,
             "mcp_secrets_key": SecretStr(Fernet.generate_key().decode()),
             "user_credentials_file": tmp_path / "user_credentials.json",
-            "megabrain_public_url": "http://megabrain.test",
+            "brain_public_url": "http://brain.test",
             "mcp_oauth_allow_loopback": True,
         }
     )
@@ -90,7 +90,7 @@ async def api(tmp_path: Path, settings: Settings, oauth_server: RunningServer):
 
     app.include_router(make_credentials_router(s, AuditLog(s.audit_dir)))
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://megabrain.test") as client:
+    async with httpx.AsyncClient(transport=transport, base_url="http://brain.test") as client:
         yield s, client
 
 
@@ -107,7 +107,7 @@ async def connect_oauth(
     authorize_url = start.json()["authorize_url"]
     q = parse_qs(urlsplit(authorize_url).query)
     assert q["code_challenge_method"] == ["S256"] and q["resource"][0].endswith("/mcp")
-    assert q["redirect_uri"] == ["http://megabrain.test/api/credentials/oauth/callback"]
+    assert q["redirect_uri"] == ["http://brain.test/api/credentials/oauth/callback"]
     async with httpx.AsyncClient(follow_redirects=False) as browser:
         to_login = await browser.get(authorize_url)
         assert to_login.status_code == 302, to_login.text
@@ -133,7 +133,7 @@ async def ask(s: Settings, login: str, tool: str) -> list[dict[str, Any]]:
         requests=[],
     )
     runner = InMemoryRunner(app=build_app(s, None, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id=login)
+    session = await runner.session_service.create_session(app_name="brain", user_id=login)
     events = [
         e
         async for e in runner.run_async(
@@ -256,7 +256,7 @@ async def test_refresh_do_oauth_renova_sozinho(tmp_path: Path, settings: Setting
 
         app.include_router(make_credentials_router(s, AuditLog(s.audit_dir)))
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://megabrain.test") as c:
+        async with httpx.AsyncClient(transport=transport, base_url="http://brain.test") as c:
             done = await connect_oauth(c, "juninmd", "antonio")
             assert "credencial=conectada&servidor=homolog" in done.headers["location"]
         out = await ask(s, "juninmd", "homolog_whoami")

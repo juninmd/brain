@@ -95,7 +95,7 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
             <span className="int-icon skill"><Crown size={16} /></span>
             <div className="server-id">
               <strong>Brain</strong>
-              <span className="mono muted">{data.principal?.name ?? 'megabrain'} · {data.principal?.model || data.default_model}</span>
+              <span className="mono muted">{data.principal?.name ?? 'brain'} · {data.principal?.model || data.default_model}</span>
             </div>
             <span className="tag" title="Existe sempre e não pode ser removido"><Lock size={12} /> Sempre ativo</span>
           </div>

@@ -1,5 +1,5 @@
 // API "Minhas credenciais": cada usuário conecta a própria conta nos servidores MCP.
-// Tudo é sempre do login autenticado; mutação exige X-Megabrain-Request (CSRF).
+// Tudo é sempre do login autenticado; mutação exige X-Brain-Request (CSRF).
 
 export type CredentialMode = 'token' | 'oauth';
 
@@ -27,7 +27,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'},
+    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Brain-Request': '1'},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {

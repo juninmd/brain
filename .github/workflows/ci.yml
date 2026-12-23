@@ -21,13 +21,13 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg18
         env:
-          POSTGRES_USER: megabrain
-          POSTGRES_DB: megabrain
+          POSTGRES_USER: brain
+          POSTGRES_DB: brain
           # banco efêmero do job, só em localhost: sem senha
           POSTGRES_HOST_AUTH_METHOD: trust
         ports: ["5432:5432"]
         options: >-
-          --health-cmd "pg_isready -U megabrain" --health-interval 5s
+          --health-cmd "pg_isready -U brain" --health-interval 5s
           --health-timeout 5s --health-retries 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -45,13 +45,13 @@ jobs:
         run: uv run mypy
       - name: pgvector
         run: >-
-          psql -h localhost -U megabrain -d megabrain
+          psql -h localhost -U brain -d brain
           -c "CREATE EXTENSION IF NOT EXISTS vector"
       - name: Tests
         env:
-          MEGABRAIN_TEST_PG_URL: postgresql+asyncpg://megabrain@localhost:5432/megabrain
+          BRAIN_TEST_PG_URL: postgresql+asyncpg://brain@localhost:5432/brain
         # Gate de cobertura (#5): baseline local de 89% — 85 é ratchet, não alvo.
-        run: uv run pytest -q -rs --cov=src/megabrain --cov-fail-under=85
+        run: uv run pytest -q -rs --cov=src/brain --cov-fail-under=85
       - name: Dependency audit
         run: uv run pip-audit --skip-editable
 
@@ -95,23 +95,23 @@ jobs:
           context: .
           push: false
           load: true
-          tags: megabrain:ci
+          tags: brain:ci
           # Le o cache que o docker.yml grava a cada push no main (mesmo scope do
           # base-actions/docker-build-push). So leitura: o PR nao suja o cache do main.
           cache-from: type=gha,scope=Build and Push Docker Image-${{ github.repository }}
       - name: Smoke test
         run: |
-          docker run --rm --entrypoint kubernetes-mcp-server megabrain:ci --version
-          docker run --rm --entrypoint azmcp megabrain:ci --version
-          docker run --rm --entrypoint test megabrain:ci -x /usr/local/bin/aws-api-mcp-server
-          docker run --rm --entrypoint /opt/aws-mcp/bin/python megabrain:ci -c "import awslabs.aws_api_mcp_server"
-          docker run --rm --entrypoint mcp-grafana megabrain:ci --version
-          docker run --rm --entrypoint /opt/pagerduty-mcp/bin/python megabrain:ci -c "import pagerduty_mcp"
-          docker run --rm --entrypoint node megabrain:ci -e "require.resolve('/opt/node-mcp/node_modules/argocd-mcp/package.json'); require.resolve('/opt/node-mcp/node_modules/@sentry/mcp-server/package.json')"
-          docker run --rm --entrypoint test megabrain:ci -x /usr/local/bin/argocd-mcp -a -x /usr/local/bin/sentry-mcp
-          docker run -d --name mb -e LITELLM_API_KEY=sk-ci -p 8080:8080 megabrain:ci
+          docker run --rm --entrypoint kubernetes-mcp-server brain:ci --version
+          docker run --rm --entrypoint azmcp brain:ci --version
+          docker run --rm --entrypoint test brain:ci -x /usr/local/bin/aws-api-mcp-server
+          docker run --rm --entrypoint /opt/aws-mcp/bin/python brain:ci -c "import awslabs.aws_api_mcp_server"
+          docker run --rm --entrypoint mcp-grafana brain:ci --version
+          docker run --rm --entrypoint /opt/pagerduty-mcp/bin/python brain:ci -c "import pagerduty_mcp"
+          docker run --rm --entrypoint node brain:ci -e "require.resolve('/opt/node-mcp/node_modules/argocd-mcp/package.json'); require.resolve('/opt/node-mcp/node_modules/@sentry/mcp-server/package.json')"
+          docker run --rm --entrypoint test brain:ci -x /usr/local/bin/argocd-mcp -a -x /usr/local/bin/sentry-mcp
+          docker run -d --name mb -e LITELLM_API_KEY=sk-ci -p 8080:8080 brain:ci
           for i in $(seq 1 30); do curl -fsS localhost:8080/healthz && break; sleep 1; done
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/list-apps)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8080/)" = "401"
-          docker run --rm --entrypoint test megabrain:ci -f /app/web/dist/index.html
+          docker run --rm --entrypoint test brain:ci -f /app/web/dist/index.html
           docker logs mb

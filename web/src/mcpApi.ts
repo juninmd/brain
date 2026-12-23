@@ -1,4 +1,4 @@
-// API da tela de configurações (servidores MCP). Mutação exige X-Megabrain-Request (CSRF).
+// API da tela de configurações (servidores MCP). Mutação exige X-Brain-Request (CSRF).
 
 export type Mode = 'read_only' | 'confirm_writes';
 export type AuthKind = 'none' | 'github_identity' | 'secret' | 'github_token';
@@ -52,7 +52,7 @@ export type ProbeResult = {ok: true; elapsed_ms: number; tools: ProbeTool[]} | {
 
 export class ApiError extends Error {}
 
-const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
+const headers = {'Content-Type': 'application/json', 'X-Brain-Request': '1'};
 
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {

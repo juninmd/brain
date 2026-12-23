@@ -15,8 +15,7 @@ jobs:
       packages: write
     uses: juninmd/base-actions/.github/workflows/reusable-docker-build.yml@main
     with:
-      # Fixo: o repositório virou juninmd/brain, mas o app-charts (deployment, kustomization e
-      # image updater) segue a imagem ghcr.io/juninmd/megabrain.
-      image-name: juninmd/megabrain
+      # O app-charts (deployment, kustomization e image updater) segue esta imagem.
+      image-name: juninmd/brain
     secrets:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

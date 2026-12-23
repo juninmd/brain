@@ -1,4 +1,4 @@
-// Guardrails da tela (`/api/guardrails`, só admin). Mutação exige X-Megabrain-Request (CSRF).
+// Guardrails da tela (`/api/guardrails`, só admin). Mutação exige X-Brain-Request (CSRF).
 import {call} from './mcpApi';
 
 export type PiiKind = 'cpf' | 'cnpj' | 'email' | 'phone' | 'card';

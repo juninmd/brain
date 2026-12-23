@@ -16,7 +16,7 @@ function StepRow({s}: {s: TraceStep}) {
       return (
         <li className="tstep tstep--answer">
           <span className="tstep-icon"><Sparkles size={14} /></span>
-          <div><span className="tstep-top">{s.agent === 'megabrain' ? 'Resposta' : `${who(s.agent)} respondeu`}</span><p>{s.text}</p></div>
+          <div><span className="tstep-top">{s.agent === 'brain' ? 'Resposta' : `${who(s.agent)} respondeu`}</span><p>{s.text}</p></div>
         </li>
       );
     case 'model':

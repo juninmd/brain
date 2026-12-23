@@ -17,25 +17,25 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools.function_tool import FunctionTool
 from google.genai import types
 
-from megabrain import plugin_agents, plugin_source, plugins_api
-from megabrain.config import Settings
-from megabrain.factory import build_app, current_time
-from megabrain.mcp_registry import ServerSpec, enabled_specs, uses_session_identity
-from megabrain.mcp_store import McpStore, ServerInput
-from megabrain.plugin_source import PluginFetcher, load_suggestions, parse_source, read_tarball
-from megabrain.plugin_store import PluginStore
-from megabrain.plugins import (
+from brain import plugin_agents, plugin_source, plugins_api
+from brain.config import Settings
+from brain.factory import build_app, current_time
+from brain.mcp_registry import ServerSpec, enabled_specs, uses_session_identity
+from brain.mcp_store import McpStore, ServerInput
+from brain.plugin_source import PluginFetcher, load_suggestions, parse_source, read_tarball
+from brain.plugin_store import PluginStore
+from brain.plugins import (
     PluginData,
     PluginError,
     PluginSource,
     allowed_servers,
     read_plugin,
 )
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.skills import library_from_settings
-from megabrain.user_credentials import UserCredentialStore
-from megabrain.users import UserDirectory
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.skills import library_from_settings
+from brain.user_credentials import UserCredentialStore
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm, dump_config_db
 from tests.test_users import ADMIN, MARIA, MapVerifier
 
@@ -498,7 +498,7 @@ def installed(settings: Settings, tmp_path: Path) -> Settings:
             "mcp_servers_file": empty,
             "skills_dir": skills,
             "mcp_secrets_key": SecretStr(Fernet.generate_key().decode()),
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
 
@@ -566,7 +566,7 @@ async def test_subagent_runs_read_only_with_its_own_plugin(
         requests=[],
     )
     runner = InMemoryRunner(app=build_app(installed, {}, model=llm))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     message = types.Content(role="user", parts=[types.Part(text="revise")])
     async for _ in runner.run_async(user_id="juninmd", session_id=session.id, new_message=message):
         pass

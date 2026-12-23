@@ -21,7 +21,7 @@ export const tokens = (n: number) =>
   n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} mi` : n >= 1000 ? `${(n / 1000).toFixed(1)} mil` : String(n);
 
 /** Nome amigável do agente ("cluster_agent" -> "cluster"). */
-export const agentLabel = (a: string) => (a === 'megabrain' ? 'coordenador' : a.replace(/_agent$/, ''));
+export const agentLabel = (a: string) => (a === 'brain' || a === 'megabrain' ? 'coordenador' : a.replace(/_agent$/, ''));
 
 export type UsageBucket = {calls: number; tokens_in: number; tokens_out: number; spend: number | null};
 export type ModelUsage = UsageBucket & {model: string};

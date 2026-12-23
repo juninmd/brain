@@ -3,7 +3,7 @@
 Sobe, só em 127.0.0.1:
 * um servidor MCP com OAuth de verdade (SDK oficial: registro dinâmico, PKCE, refresh),
   o mesmo dos testes (tests/fixtures/oauth_mcp_server.py);
-* o megabrain com três usuários (juninmd admin, bob e carol membros) e um verificador
+* o Brain com três usuários (juninmd admin, bob e carol membros) e um verificador
   que aceita `tok-<login>` no lugar do token GitHub.
 
 Depois dirige a UI com Playwright: juninmd conecta por OAuth (passando pela tela de login
@@ -32,10 +32,10 @@ sys.path.insert(0, str(ROOT))
 
 from tests.fixtures.oauth_mcp_server import RunningServer  # noqa: E402
 
-from megabrain.config import Settings  # noqa: E402
-from megabrain.github_auth import GitHubTokenVerifier  # noqa: E402
-from megabrain.runtime import AppRuntime  # noqa: E402
-from megabrain.server import create_server  # noqa: E402
+from brain.config import Settings  # noqa: E402
+from brain.github_auth import GitHubTokenVerifier  # noqa: E402
+from brain.runtime import AppRuntime  # noqa: E402
+from brain.server import create_server  # noqa: E402
 
 USERS = "juninmd:admin:Antonio,bob:member:Bob,carol:member:Carol"
 IMG = ROOT / "docs" / "img"
@@ -56,10 +56,10 @@ def free_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def start_megabrain(mcp_url: str) -> str:
+def start_brain(mcp_url: str) -> str:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
-    data = Path(tempfile.mkdtemp(prefix="megabrain-homolog-"))
+    data = Path(tempfile.mkdtemp(prefix="brain-homolog-"))
     registry = data / "mcp.yaml"
     registry.write_text(
         "servers:\n"
@@ -76,7 +76,7 @@ def start_megabrain(mcp_url: str) -> str:
         _env_file=None,
         litellm_api_key=SecretStr("homolog"),
         mcp_servers_file=registry,
-        megabrain_users=USERS,
+        brain_users=USERS,
         audit_dir=data / "audit",
         kill_file=data / "KILL",
         session_db_url=f"sqlite+aiosqlite:///{data / 'sessions.db'}",
@@ -87,7 +87,7 @@ def start_megabrain(mcp_url: str) -> str:
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{data / 'memory.db'}"),
         memory_embedding_model="",
         knowledge_refresh_hours=0,
-        megabrain_public_url=base,
+        brain_public_url=base,
         mcp_oauth_allow_loopback=True,
     )
     api = create_server(settings, AppRuntime(settings, {}), web=False, verifier=TokenPerUser())
@@ -97,7 +97,7 @@ def start_megabrain(mcp_url: str) -> str:
     while not server.started and time.time() < deadline:
         time.sleep(0.1)
     if not server.started:
-        raise SystemExit("megabrain não subiu")
+        raise SystemExit("brain não subiu")
     return base
 
 
@@ -117,7 +117,7 @@ def drive(base: str, srv: RunningServer) -> None:
 
 def main() -> None:
     with RunningServer() as srv:
-        base = start_megabrain(f"{srv.base_url}/mcp")
+        base = start_brain(f"{srv.base_url}/mcp")
         drive(base, srv)
     print("homologação OK")
 

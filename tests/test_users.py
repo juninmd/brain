@@ -11,22 +11,22 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from starlette.websockets import WebSocketDisconnect
 
-from megabrain.access import member_allowed, path_user_ok
-from megabrain.audit import tail
-from megabrain.config import Settings
-from megabrain.factory import make_guardrails, speaker_note
-from megabrain.github_auth import GitHubTokenVerifier
-from megabrain.guardrails import A2A_WRITE_MESSAGE, MEMBER_WRITE_MESSAGE
-from megabrain.memory import make_owner_resolver
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.users import Role, UserConfigError, UserDirectory, parse_users
+from brain.access import member_allowed, path_user_ok
+from brain.audit import tail
+from brain.config import Settings
+from brain.factory import make_guardrails, speaker_note
+from brain.github_auth import GitHubTokenVerifier
+from brain.guardrails import A2A_WRITE_MESSAGE, MEMBER_WRITE_MESSAGE
+from brain.memory import make_owner_resolver
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.users import Role, UserConfigError, UserDirectory, parse_users
 from tests.conftest import ScriptedLlm
 
 USERS = "juninmd:admin:Antonio,maria:member:Maria Silva"
 TOKENS = {"tok-admin": "juninmd", "tok-maria": "maria", "tok-outsider": "outsider"}
-ADMIN = {"Authorization": "Bearer tok-admin", "X-Megabrain-Request": "1"}
-MARIA = {"Authorization": "Bearer tok-maria", "X-Megabrain-Request": "1"}
+ADMIN = {"Authorization": "Bearer tok-admin", "X-Brain-Request": "1"}
+MARIA = {"Authorization": "Bearer tok-maria", "X-Brain-Request": "1"}
 
 
 class MapVerifier(GitHubTokenVerifier):
@@ -41,7 +41,7 @@ class MapVerifier(GitHubTokenVerifier):
 
 
 def test_no_user_by_default_and_config_declares_admin(settings: Settings) -> None:
-    # O código não traz ninguém: sem MEGABRAIN_USERS, ninguém entra (fail-closed).
+    # O código não traz ninguém: sem BRAIN_USERS, ninguém entra (fail-closed).
     assert UserDirectory.from_settings(Settings(_env_file=None)).logins == []
     d = UserDirectory.from_settings(settings)
     assert d.logins == ["juninmd"]
@@ -63,7 +63,7 @@ def test_parse_users_validates() -> None:
 
 
 def test_fallback_to_allowed_logins(settings: Settings) -> None:
-    s = settings.model_copy(update={"megabrain_users": "", "allowed_github_logins": ["a", "b"]})
+    s = settings.model_copy(update={"brain_users": "", "allowed_github_logins": ["a", "b"]})
     d = UserDirectory.from_settings(s)
     assert [(u.login, u.role) for u in d.users] == [("a", Role.ADMIN), ("b", Role.MEMBER)]
 
@@ -80,7 +80,7 @@ def test_identities_and_approval() -> None:
 
 
 def test_memory_owner_follows_directory(settings: Settings) -> None:
-    s = settings.model_copy(update={"megabrain_users": USERS, "telegram_chat_id": 42})
+    s = settings.model_copy(update={"brain_users": USERS, "telegram_chat_id": 42})
     owner = make_owner_resolver(s)
     assert owner("telegram-42") == "juninmd"
     assert owner("a2a:maria") == "maria"
@@ -106,18 +106,18 @@ def test_member_route_rules() -> None:
     assert member_allowed("DELETE", "/api/memory/abc")
     assert member_allowed("GET", "/api/knowledge/search")
     assert member_allowed("POST", "/run_sse")
-    assert member_allowed("GET", "/apps/megabrain/users/maria/sessions")
+    assert member_allowed("GET", "/apps/brain/users/maria/sessions")
     assert not member_allowed("GET", "/api/mcp/servers")
     assert not member_allowed("POST", "/api/knowledge/reindex")
     assert not member_allowed("POST", "/api/overview")
     assert not member_allowed("GET", "/docs")
     assert not member_allowed("GET", "/openapi.json")
     assert not member_allowed("GET", "/debug/trace/x")
-    assert not member_allowed("POST", "/apps/megabrain/eval-sets/x")
+    assert not member_allowed("POST", "/apps/brain/eval-sets/x")
     assert not member_allowed("POST", "/")
-    assert path_user_ok("/apps/megabrain/users/maria/sessions", "maria")
-    assert not path_user_ok("/apps/megabrain/users/Maria/sessions/s1", "maria")
-    assert not path_user_ok("/apps/megabrain/users/juninmd/sessions", "maria")
+    assert path_user_ok("/apps/brain/users/maria/sessions", "maria")
+    assert not path_user_ok("/apps/brain/users/Maria/sessions/s1", "maria")
+    assert not path_user_ok("/apps/brain/users/juninmd/sessions", "maria")
     assert path_user_ok("/list-apps", "maria")
 
 
@@ -131,7 +131,7 @@ def _text(msg: str) -> LlmResponse:
 @pytest.fixture
 def multi(settings: Settings, tmp_path: Any) -> Settings:
     s = settings.model_copy(
-        update={"megabrain_users": USERS, "mcp_servers_file": tmp_path / "none.yaml"}
+        update={"brain_users": USERS, "mcp_servers_file": tmp_path / "none.yaml"}
     )
     s.mcp_servers_file.write_text("servers: []\n")
     return s
@@ -153,7 +153,7 @@ def test_unknown_login_is_rejected(multi: Settings) -> None:
 
 def test_websocket_is_closed_before_auth(multi: Settings) -> None:
     with TestClient(_server(multi)) as client:
-        url = "/run_live?app_name=megabrain&user_id=juninmd&session_id=s1"
+        url = "/run_live?app_name=brain&user_id=juninmd&session_id=s1"
         for headers in ({}, {"Authorization": "Bearer tok-admin"}):
             with (
                 pytest.raises(WebSocketDisconnect) as exc,
@@ -182,12 +182,12 @@ def test_member_vs_admin_access(multi: Settings) -> None:
         assert client.post("/api/knowledge/reindex", headers=MARIA).status_code == 403
         assert client.get("/api/knowledge", headers=MARIA).status_code == 200
         assert client.get("/docs", headers=MARIA).status_code == 403
-        assert client.get("/list-apps", headers=MARIA).json() == ["megabrain"]
+        assert client.get("/list-apps", headers=MARIA).json() == ["brain"]
 
 
 def test_sessions_are_private_even_for_admin(multi: Settings) -> None:
     with TestClient(_server(multi)) as client:
-        mine = "/apps/megabrain/users/maria/sessions"
+        mine = "/apps/brain/users/maria/sessions"
         created = client.post(mine, headers=MARIA, json={})
         assert created.status_code == 200
         sid = created.json()["id"]
@@ -195,7 +195,7 @@ def test_sessions_are_private_even_for_admin(multi: Settings) -> None:
         # o admin não lê nem apaga a sessão da Maria
         assert client.get(f"{mine}/{sid}", headers=ADMIN).status_code == 403
         assert client.delete(f"{mine}/{sid}", headers=ADMIN).status_code == 403
-        other = client.get("/apps/megabrain/users/juninmd/sessions", headers=MARIA)
+        other = client.get("/apps/brain/users/juninmd/sessions", headers=MARIA)
         assert other.status_code == 403
 
 
@@ -203,7 +203,7 @@ def test_run_body_must_carry_own_user_id(multi: Settings) -> None:
     script = [_text("Oi, Maria!")]
     with TestClient(_server(multi, script)) as client:
         body = {
-            "app_name": "megabrain",
+            "app_name": "brain",
             "user_id": "juninmd",
             "session_id": "s-maria",
             "new_message": {"role": "user", "parts": [{"text": "olá"}]},

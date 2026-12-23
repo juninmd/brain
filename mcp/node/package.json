@@ -1,7 +1,7 @@
 {
-  "name": "megabrain-node-mcps",
+  "name": "brain-node-mcps",
   "private": true,
-  "description": "Servidores MCP oficiais em Node empacotados na imagem do megabrain (versões fixas).",
+  "description": "Servidores MCP oficiais em Node empacotados na imagem do Brain (versões fixas).",
   "dependencies": {
     "@sentry/mcp-server": "4.9.0",
     "argocd-mcp": "0.9.0"

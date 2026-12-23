@@ -1,4 +1,4 @@
-// API de skills (só admin). Mutação exige X-Megabrain-Request (CSRF).
+// API de skills (só admin). Mutação exige X-Brain-Request (CSRF).
 import {ApiError} from './mcpApi';
 
 export type SkillSource = 'gitops' | 'custom' | 'plugin';
@@ -14,7 +14,7 @@ export type SkillInfo = {
   plugin: string | null;
 };
 
-const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
+const headers = {'Content-Type': 'application/json', 'X-Brain-Request': '1'};
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
