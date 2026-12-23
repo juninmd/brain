@@ -1,4 +1,6 @@
-// API da tela de memória. Mutação exige X-Megabrain-Request (CSRF), como as configurações.
+import {locale, tr} from './i18n';
+
+// API da tela de memória. Mutação exige X-Brain-Request (CSRF), como as configurações.
 
 import {errorText} from './httpError';
 
@@ -27,7 +29,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'},
+    headers: method === 'GET' ? undefined : {'Content-Type': 'application/json', 'X-Brain-Request': '1'},
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
@@ -60,8 +62,8 @@ export function relativeDay(iso: string | null, now = new Date()): string {
   if (Number.isNaN(d.getTime())) return '';
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(now) - day(d)) / 86_400_000);
-  if (diff <= 0) return `hoje, ${d.toLocaleTimeString('pt-BR', {hour: '2-digit', minute: '2-digit'})}`;
-  if (diff === 1) return 'ontem';
-  if (diff < 7) return `há ${diff} dias`;
-  return d.toLocaleDateString('pt-BR', {day: '2-digit', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'});
+  if (diff <= 0) return tr('hoje, {time}', {time: d.toLocaleTimeString(locale(), {hour: '2-digit', minute: '2-digit'})});
+  if (diff === 1) return tr('ontem');
+  if (diff < 7) return tr('há {diff} dias', {diff});
+  return d.toLocaleDateString(locale(), {day: '2-digit', month: 'short', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric'});
 }

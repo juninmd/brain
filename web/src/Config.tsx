@@ -1,4 +1,4 @@
-import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Loader2, SlidersHorizontal, Zap} from 'lucide-react';
+import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Languages, Loader2, SlidersHorizontal, Zap} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import type {Overview} from './adk';
 import {getPlatform, parseRepos, savePlatform, type PlatformValues, type PlatformView} from './platformApi';
@@ -6,6 +6,8 @@ import {GuardrailsSection} from './Guardrails';
 import {UsageSection} from './Usage';
 import {UsersUsage} from './UsersUsage';
 import {LimitsSection} from './Limits';
+import {LANGS, lang, saveLang, tr, type Lang} from './i18n';
+import {Rich} from './Rich';
 
 /** Configurações gerais: uso, ajustes da plataforma (banco) e usuários. Integrações têm a tela própria. */
 export function ConfigPage({
@@ -24,48 +26,50 @@ export function ConfigPage({
     <div className="settings">
       <header className="settings-head">
         <div>
-          <h1>Configurações</h1>
-          <p className="muted">Uso de hoje, ajustes da plataforma e quem pode entrar. Os ajustes ficam no banco e valem na hora.</p>
+          <h1>{tr('Configurações')}</h1>
+          <p className="muted">{tr('Uso de hoje, ajustes da plataforma e quem pode entrar. Os ajustes ficam no banco e valem na hora.')}</p>
         </div>
       </header>
+
+      <LanguageSection />
 
       <button className="callout" onClick={onIntegrations}>
         <span className="int-icon"><Blocks size={18} /></span>
         <span className="int-text">
-          <strong>Servidores MCP, contas e marketplace</strong>
-          <span className="muted small">Agora ficam todos na tela de Integrações.</span>
+          <strong>{tr('Servidores MCP, contas e marketplace')}</strong>
+          <span className="muted small">{tr('Agora ficam todos na tela de Integrações.')}</span>
         </span>
         <ChevronRight size={18} />
       </button>
 
       <section>
-        <h2 className="section-title"><Gauge size={16} /> Hoje</h2>
+        <h2 className="section-title"><Gauge size={16} /> {tr('Hoje')}</h2>
         <div className="config-grid">
           <div className="stat glass">
             <Cpu size={18} />
-            <div><strong>{overview?.model ?? '—'}</strong><span>modelo via LiteLLM</span></div>
+            <div><strong>{overview?.model ?? '—'}</strong><span>{tr('modelo via LiteLLM')}</span></div>
           </div>
           <div className="stat glass usage-stat">
             <Zap size={18} />
             <div>
               <strong>{overview?.budget.used ?? 0} / {overview?.budget.cap ?? '—'}</strong>
-              <span>chamadas ao modelo</span>
+              <span>{tr('chamadas ao modelo')}</span>
               <div className="meter"><div style={{width: `${pct}%`}} /></div>
             </div>
           </div>
           <div className={`stat glass ${overview?.killed ? 'killed' : ''}`}>
             {overview?.killed ? <CircleStop size={18} /> : <Zap size={18} />}
-            <div><strong>{overview?.killed ? 'Kill switch ativo' : 'Operando'}</strong><span>estado do agente</span></div>
+            <div><strong>{overview?.killed ? tr('Kill switch ativo') : tr('Operando')}</strong><span>{tr('estado do agente')}</span></div>
           </div>
           <div className="stat glass">
             <Database size={18} />
-            <div><strong>{overview?.memory?.backend ?? 'desligada'}</strong><span>memória · v{overview?.version ?? '?'}</span></div>
+            <div><strong>{overview?.memory?.backend ?? tr('desligada')}</strong><span>{tr('memória · v{version}', {version: overview?.version ?? '?'})}</span></div>
           </div>
         </div>
       </section>
 
       <section>
-        <h2 className="section-title"><DollarSign size={16} /> Custo</h2>
+        <h2 className="section-title"><DollarSign size={16} /> {tr('Custo')}</h2>
         <UsageSection tick={overview?.budget.used ?? 0} />
       </section>
 
@@ -78,6 +82,27 @@ export function ConfigPage({
 
       {isAdmin && <GuardrailsSection onSaved={onSaved} />}
     </div>
+  );
+}
+
+/** Trocar recarrega a página: os rótulos são lidos quando o App é importado. */
+function LanguageSection() {
+  const change = (next: Lang) => {
+    saveLang(next);
+    location.reload();
+  };
+  return (
+    <section>
+      <h2 className="section-title" id="language-title"><Languages size={16} /> {tr('Idioma')}</h2>
+      <p className="muted small section-sub">{tr('Vale para as telas, neste navegador. Nas conversas, o Brain responde no idioma em que você escrever.')}</p>
+      <div className="segmented" role="group" aria-labelledby="language-title">
+        {(Object.keys(LANGS) as Lang[]).map(l => (
+          <button key={l} type="button" lang={l} className={l === lang() ? 'on' : ''} aria-pressed={l === lang()} onClick={() => l !== lang() && change(l)}>
+            {LANGS[l]}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -117,7 +142,7 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
       const v = await savePlatform({...d, knowledge_repos: parseRepos(d.knowledge_repos)});
       setView(v);
       setD(toDraft(v.values));
-      setNotice(v.changed?.length ? `Salvo no banco: ${v.changed.join(', ')}. O agente já usa os novos valores.` : 'Nada mudou.');
+      setNotice(v.changed?.length ? tr('Salvo no banco: {changed}. O agente já usa os novos valores.', {changed: v.changed.join(', ')}) : tr('Nada mudou.'));
       onSaved?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -127,63 +152,62 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
   }
 
   const fromDb = (k: keyof PlatformValues) =>
-    view?.from_db.includes(k) ? <span className="badge">banco</span> : <span className="badge muted">padrão do deploy</span>;
+    view?.from_db.includes(k) ? <span className="badge">{tr('banco')}</span> : <span className="badge muted">{tr('padrão do deploy')}</span>;
 
   return (
     <section>
       <h2 className="section-title">
-        <SlidersHorizontal size={16} /> Plataforma
+        <SlidersHorizontal size={16} /> {tr('Plataforma')}
       </h2>
       <p className="muted small section-sub">
-        Identidade, modelo, orçamento e base de conhecimento. Ficam no banco de configuração (nada disso vai para o repositório) e o
-        agente é remontado ao salvar. Segredos não entram aqui.
+        {tr('Identidade, modelo, orçamento e base de conhecimento. Ficam no banco de configuração (nada disso vai para o repositório) e o agente é remontado ao salvar. Segredos não entram aqui.')}
       </p>
       {!d ? (
         error ? (
           <div className="error"><CircleAlert size={15} /> {error}</div>
         ) : (
-          <p className="muted"><Loader2 size={15} className="spin" /> carregando…</p>
+          <p className="muted"><Loader2 size={15} className="spin" /> {tr('carregando…')}</p>
         )
       ) : (
-        <form className="platform-form glass" onSubmit={e => void submit(e)} aria-label="Ajustes da plataforma">
+        <form className="platform-form glass" onSubmit={e => void submit(e)} aria-label={tr('Ajustes da plataforma')}>
           <div className="field-row">
             <label className="field grow">
-              <span>Nome da instalação {fromDb('owner_name')}</span>
-              <input value={d.owner_name} maxLength={80} onChange={e => set('owner_name', e.target.value)} placeholder="Time de Plataforma" />
-              <small>Quem usa o Brain (pessoa, time ou empresa). Aparece nos prompts.</small>
+              <span>{tr('Nome da instalação')} {fromDb('owner_name')}</span>
+              <input value={d.owner_name} maxLength={80} onChange={e => set('owner_name', e.target.value)} placeholder={tr('Time de Plataforma')} />
+              <small>{tr('Quem usa o Brain (pessoa, time ou empresa). Aparece nos prompts.')}</small>
             </label>
             <label className="field">
-              <span>Fuso horário {fromDb('timezone')}</span>
+              <span>{tr('Fuso horário')} {fromDb('timezone')}</span>
               <input value={d.timezone} onChange={e => set('timezone', e.target.value)} placeholder="America/Sao_Paulo" />
             </label>
           </div>
 
           <label className="field">
-            <span>Contexto para o agente {fromDb('agent_context')}</span>
+            <span>{tr('Contexto para o agente')} {fromDb('agent_context')}</span>
             <textarea
               rows={4}
               maxLength={4000}
               value={d.agent_context}
               onChange={e => set('agent_context', e.target.value)}
-              placeholder={'Owner padrão no GitHub: minha-org.\nGitOps em minha-org/app-charts (Argo CD).\nDeploys só depois das 22h.'}
+              placeholder={tr('Owner padrão no GitHub: minha-org.\nGitOps em minha-org/app-charts (Argo CD).\nDeploys só depois das 22h.')}
             />
-            <small>Orientações que valem em toda conversa. Não ponha segredos: texto com cara de token é recusado.</small>
+            <small>{tr('Orientações que valem em toda conversa. Não ponha segredos: texto com cara de token é recusado.')}</small>
           </label>
 
           <div className="field-row">
             <label className="field grow">
-              <span>Modelo (LiteLLM) {fromDb('model')}</span>
+              <span>{tr('Modelo (LiteLLM)')} {fromDb('model')}</span>
               <input value={d.model} onChange={e => set('model', e.target.value.trim())} placeholder="cloud/auto" required />
             </label>
             <label className="field grow">
-              <span>Modelo de contexto longo {fromDb('model_long')}</span>
+              <span>{tr('Modelo de contexto longo')} {fromDb('model_long')}</span>
               <input value={d.model_long} onChange={e => set('model_long', e.target.value.trim())} placeholder="cloud/auto-long" required />
             </label>
           </div>
 
           <div className="field-row">
             <label className="field grow">
-              <span>Chamadas ao modelo por dia {fromDb('daily_llm_call_cap')}</span>
+              <span>{tr('Chamadas ao modelo por dia')} {fromDb('daily_llm_call_cap')}</span>
               <input
                 type="number"
                 min={1}
@@ -193,7 +217,7 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
               />
             </label>
             <label className="field grow">
-              <span>Teto em US$ por dia {fromDb('daily_spend_cap_usd')}</span>
+              <span>{tr('Teto em US$ por dia')} {fromDb('daily_spend_cap_usd')}</span>
               <input
                 type="number"
                 min={0}
@@ -201,10 +225,10 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
                 value={d.daily_spend_cap_usd}
                 onChange={e => set('daily_spend_cap_usd', Number(e.target.value))}
               />
-              <small>0 = sem teto. Lido do LiteLLM; se ele estiver fora do ar, não bloqueia.</small>
+              <small>{tr('0 = sem teto. Lido do LiteLLM; se ele estiver fora do ar, não bloqueia.')}</small>
             </label>
             <label className="field grow">
-              <span>Por pedido {fromDb('max_llm_calls_per_run')}</span>
+              <span>{tr('Por pedido')} {fromDb('max_llm_calls_per_run')}</span>
               <input
                 type="number"
                 min={1}
@@ -216,21 +240,21 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
           </div>
 
           <label className="field">
-            <span>Repositórios da base de conhecimento {fromDb('knowledge_repos')}</span>
+            <span>{tr('Repositórios da base de conhecimento')} {fromDb('knowledge_repos')}</span>
             <textarea
               rows={4}
               value={d.knowledge_repos}
               onChange={e => set('knowledge_repos', e.target.value)}
               placeholder={'minha-org/app-charts\nminha-org/api'}
             />
-            <small>Um <code>dono/nome</code> por linha. README, AGENTS.md e docs/ são indexados (reindexe na tela Conhecimento).</small>
+            <small><Rich text="Um <code>dono/nome</code> por linha. README, AGENTS.md e docs/ são indexados (reindexe na tela Conhecimento)." /></small>
           </label>
 
           {error && <div className="error"><CircleAlert size={15} /> {error}</div>}
           {notice && <div className="notice"><Check size={15} /> {notice}</div>}
           <div className="form-actions">
             <button type="submit" className="btn primary" disabled={saving}>
-              {saving ? <Loader2 size={15} className="spin" /> : <Check size={15} />} Salvar no banco
+              {saving ? <Loader2 size={15} className="spin" /> : <Check size={15} />} {tr('Salvar no banco')}
             </button>
           </div>
         </form>

@@ -73,7 +73,7 @@ instalar e disponibilizar continuam só de admin.
 3. Metadados do servidor de autorização (`oauth-authorization-server` / `openid-configuration`).
 4. Registro dinâmico de cliente (DCR) quando não há `client_id_env`.
 5. Authorize com PKCE S256 + `resource` + `state` amarrado ao login (10 min, uso único).
-6. Callback em `<MEGABRAIN_PUBLIC_URL>/api/credentials/oauth/callback` troca o código.
+6. Callback em `<BRAIN_PUBLIC_URL>/api/credentials/oauth/callback` troca o código.
 7. Refresh automático 60 s antes de expirar.
 
 Descoberta conferida em dezembro de 2026: **GitLab** (gitlab.com, DCR, escopo `mcp`) e

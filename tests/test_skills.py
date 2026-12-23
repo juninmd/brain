@@ -12,12 +12,12 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.skills import SkillError, SkillLibrary, make_skill_toolset, parse_custom
-from megabrain.users import UserDirectory
+from brain.config import Settings
+from brain.factory import build_app
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.skills import SkillError, SkillLibrary, make_skill_toolset, parse_custom
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm, dump_config_db
 from tests.test_agent_flow import call, declared, final_texts, run, text, user
 from tests.test_users import ADMIN, MARIA, MapVerifier
@@ -61,7 +61,7 @@ def lib_settings(settings: Settings, tmp_path: Path) -> Settings:
         update={
             "skills_dir": gitops,
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")
@@ -165,7 +165,7 @@ async def test_agent_loads_skill_on_demand(lib_settings: Settings) -> None:
 
     model = ScriptedLlm(script=[first, second], requests=[])
     runner = InMemoryRunner(app=build_app(lib_settings, {}, model=model))
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     events = await run(runner, session.id, user("faça a triagem"))
 
     assert {"load_skill", "load_skill_resource"} <= seen["tools"]

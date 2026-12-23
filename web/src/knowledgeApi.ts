@@ -1,4 +1,4 @@
-// API da tela "Conhecimento" (RAG). Reindexar exige X-Megabrain-Request (CSRF).
+// API da tela "Conhecimento" (RAG). Reindexar exige X-Brain-Request (CSRF).
 
 import {errorText} from './httpError';
 
@@ -23,7 +23,7 @@ async function call<T>(method: string, path: string): Promise<T> {
   const res = await fetch(path, {
     method,
     credentials: 'same-origin',
-    headers: method === 'GET' ? undefined : {'X-Megabrain-Request': '1'},
+    headers: method === 'GET' ? undefined : {'X-Brain-Request': '1'},
   });
   if (!res.ok) {
     throw new Error(await errorText(res));

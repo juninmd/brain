@@ -28,7 +28,7 @@ describe('platformApi', () => {
     const [getCall, putCall] = fetchMock.mock.calls as unknown as [string, RequestInit][];
     expect(getCall[1].headers).toBeUndefined();
     expect(putCall[1].method).toBe('PUT');
-    expect((putCall[1].headers as Record<string, string>)['X-Megabrain-Request']).toBe('1');
+    expect((putCall[1].headers as Record<string, string>)['X-Brain-Request']).toBe('1');
   });
 
   it('mostra o detalhe do erro da API', async () => {

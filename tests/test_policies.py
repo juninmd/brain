@@ -13,18 +13,18 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import ValidationError
 
-from megabrain.audit import AuditLog
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.policies import (
+from brain.audit import AuditLog
+from brain.config import Settings
+from brain.factory import build_app
+from brain.policies import (
     INJECTION_BLOCK,
     GuardrailConfig,
     GuardrailStore,
     PolicyPlugin,
 )
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.users import UserDirectory
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_agent_flow import audit_kinds
 from tests.test_users import ADMIN, MARIA, MapVerifier
@@ -115,7 +115,7 @@ def test_api_is_admin_only_saves_and_reloads(settings: Settings, tmp_path: Path)
     s = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")
@@ -144,9 +144,9 @@ def test_api_is_admin_only_saves_and_reloads(settings: Settings, tmp_path: Path)
         same = client.put("/api/guardrails", json={"redact_pii": ["email"]}, headers=ADMIN)
         assert same.json()["changed"] == [] and runtime.version == version + 1
     assert GuardrailStore(s).load().blocked_terms == ["Projeto Fênix"]
-    policy = next(p for p in runtime.app.plugins if p.name == "megabrain_policies")
+    policy = next(p for p in runtime.app.plugins if p.name == "brain_policies")
     assert isinstance(policy, PolicyPlugin) and policy.config.redact_pii == ["email"]
     config_events = [d for k, d in audit_kinds(s) if k == "guardrail_config"]
     assert len(config_events) == 1 and "Fênix" not in json.dumps(config_events)
     plugins = [p.name for p in build_app(s, {}, model=ScriptedLlm(script=[], requests=[])).plugins]
-    assert plugins[:2] == ["megabrain_guardrails", "megabrain_policies"]
+    assert plugins[:2] == ["brain_guardrails", "brain_policies"]

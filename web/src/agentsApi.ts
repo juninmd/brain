@@ -1,6 +1,7 @@
-// API de agentes da tela (só admin). Mutação exige X-Megabrain-Request (CSRF).
+// API de agentes da tela (só admin). Mutação exige X-Brain-Request (CSRF).
 import {ApiError} from './mcpApi';
 import {errorText} from './httpError';
+import {tr} from './i18n';
 
 export type AgentInfo = {
   name: string;
@@ -23,7 +24,7 @@ export type SkillOption = {name: string; description: string; source: string};
 export type Principal = {name: string; model: string; tools: string[]};
 export type AgentsList = {agents: AgentInfo[]; servers: ServerOption[]; skills: SkillOption[]; default_model: string; principal?: Principal};
 
-const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
+const headers = {'Content-Type': 'application/json', 'X-Brain-Request': '1'};
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -83,9 +84,9 @@ export function typingName(text: string): string {
 /** O que falta para o formulário poder ser enviado (o servidor confere de novo). */
 export function problems(a: AgentInput): string[] {
   const out: string[] = [];
-  if (!NAME_RE.test(a.name)) out.push('nome: comece com letra, use a-z, 0-9 e _ (2 a 31)');
-  if (a.description.trim().length < 10) out.push('descrição: diga quando usar o agente');
-  if (a.instruction.trim().length < 20) out.push('instruções: escreva o que o agente faz');
+  if (!NAME_RE.test(a.name)) out.push(tr('nome: comece com letra, use a-z, 0-9 e _ (2 a 31)'));
+  if (a.description.trim().length < 10) out.push(tr('descrição: diga quando usar o agente'));
+  if (a.instruction.trim().length < 20) out.push(tr('instruções: escreva o que o agente faz'));
   return out;
 }
 

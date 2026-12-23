@@ -1,4 +1,6 @@
-// API da tela de configurações (servidores MCP). Mutação exige X-Megabrain-Request (CSRF).
+import {tr} from './i18n';
+
+// API da tela de configurações (servidores MCP). Mutação exige X-Brain-Request (CSRF).
 
 import {errorText} from './httpError';
 
@@ -54,7 +56,7 @@ export type ProbeResult = {ok: true; elapsed_ms: number; tools: ProbeTool[]} | {
 
 export class ApiError extends Error {}
 
-const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
+const headers = {'Content-Type': 'application/json', 'X-Brain-Request': '1'};
 
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -113,11 +115,11 @@ export function urlProblem(url: string): string | null {
   try {
     u = new URL(url);
   } catch {
-    return 'URL inválida';
+    return tr('URL inválida');
   }
-  if (u.username || u.password) return 'não coloque credenciais na URL';
-  if (u.protocol === 'http:' && !u.hostname.endsWith('.svc.cluster.local')) return 'http:// só para *.svc.cluster.local';
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'use https://';
+  if (u.username || u.password) return tr('não coloque credenciais na URL');
+  if (u.protocol === 'http:' && !u.hostname.endsWith('.svc.cluster.local')) return tr('http:// só para *.svc.cluster.local');
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return tr('use https://');
   return null;
 }
 

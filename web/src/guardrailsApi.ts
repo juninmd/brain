@@ -1,5 +1,6 @@
-// Guardrails da tela (`/api/guardrails`, só admin). Mutação exige X-Megabrain-Request (CSRF).
+// Guardrails da tela (`/api/guardrails`, só admin). Mutação exige X-Brain-Request (CSRF).
 import {call} from './mcpApi';
+import {tr} from './i18n';
 
 export type PiiKind = 'cpf' | 'cnpj' | 'email' | 'phone' | 'card';
 export type GuardrailValues = {
@@ -14,7 +15,7 @@ export const getGuardrails = () => call<{values: GuardrailValues; defaults: Guar
 export const saveGuardrails = (v: GuardrailValues) =>
   call<{values: GuardrailValues; changed: string[]}>('PUT', '/api/guardrails', v);
 
-export const PII_LABEL: Record<PiiKind, string> = {cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', phone: 'Telefone', card: 'Cartão'};
+export const PII_LABEL: Record<PiiKind, string> = {cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', phone: tr('Telefone'), card: tr('Cartão')};
 
 /** Uma linha por termo, sem vazios nem repetidos (sem diferença de maiúsculas). */
 export function parseTerms(text: string): string[] {

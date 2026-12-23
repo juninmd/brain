@@ -20,6 +20,7 @@ import {
   type HookInfo,
   type HookInput,
 } from './hooksApi';
+import {tr} from './i18n';
 
 const ACTION_ICON = {block: ShieldBan, approve: Hand, notify: Bell} as const;
 
@@ -76,31 +77,30 @@ export function HooksPage({onChanged}: {onChanged: () => void}) {
         <div>
           <h1>Hooks</h1>
           <p className="muted">
-            Regras que rodam em momentos da conversa: antes ou depois de uma ferramenta e quando chega uma mensagem. Só restringem
-            ou avisam, nunca liberam nada, e não executam código.
+            {tr('Regras que rodam em momentos da conversa: antes ou depois de uma ferramenta e quando chega uma mensagem. Só restringem ou avisam, nunca liberam nada, e não executam código.')}
           </p>
         </div>
         <button className="btn primary" onClick={() => newHook()}>
-          <Plus size={16} /> Novo hook
+          <Plus size={16} /> {tr('Novo hook')}
         </button>
       </header>
 
       {error && <div className="banner"><CircleAlert size={16} /> {error}</div>}
 
       <section className="memory-stats">
-        <div className="stat glass"><ShieldBan size={18} /><div><strong>{loading ? '—' : count('block')}</strong><span>bloqueiam</span></div></div>
-        <div className="stat glass"><Hand size={18} /><div><strong>{loading ? '—' : count('approve')}</strong><span>pedem aprovação</span></div></div>
-        <div className="stat glass"><Bell size={18} /><div><strong>{loading ? '—' : count('notify')}</strong><span>avisam {telegram ? 'no Telegram' : 'na auditoria'}</span></div></div>
-        <div className="stat glass"><ShieldCheck size={18} /><div><strong>0</strong><span>comandos executados, por design</span></div></div>
+        <div className="stat glass"><ShieldBan size={18} /><div><strong>{loading ? '—' : count('block')}</strong><span>{tr('bloqueiam')}</span></div></div>
+        <div className="stat glass"><Hand size={18} /><div><strong>{loading ? '—' : count('approve')}</strong><span>{tr('pedem aprovação')}</span></div></div>
+        <div className="stat glass"><Bell size={18} /><div><strong>{loading ? '—' : count('notify')}</strong><span>{tr(telegram ? 'avisam no Telegram' : 'avisam na auditoria')}</span></div></div>
+        <div className="stat glass"><ShieldCheck size={18} /><div><strong>0</strong><span>{tr('comandos executados, por design')}</span></div></div>
       </section>
 
       <section>
-        <h2 className="section-title">Ativos e desligados <span className="count">{hooks.length}</span></h2>
+        <h2 className="section-title">{tr('Ativos e desligados')} <span className="count">{hooks.length}</span></h2>
         {loading ? (
           <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /></div>
         ) : hooks.length === 0 ? (
           <div className="hook-templates">
-            <p className="muted small">Comece por um modelo pronto:</p>
+            <p className="muted small">{tr('Comece por um modelo pronto:')}</p>
             {TEMPLATES.map(t => (
               <button key={t.hook.name} className="empty-card glass" onClick={() => newHook(t.hook)}>
                 <Webhook size={20} />
@@ -119,7 +119,7 @@ export function HooksPage({onChanged}: {onChanged: () => void}) {
                     <span className="int-icon skill"><Icon size={16} /></span>
                     <div className="server-id">
                       <strong>{h.name}</strong>
-                      <span className="mono muted">por @{h.updated_by || '?'}</span>
+                      <span className="mono muted">{tr('por @{updated_by}', {updated_by: h.updated_by || '?'})}</span>
                     </div>
                     <span className={`badge ${h.action === 'notify' ? 'read_only' : 'confirm_writes'}`}>{ACTION_LABEL[h.action]}</span>
                   </div>
@@ -128,21 +128,21 @@ export function HooksPage({onChanged}: {onChanged: () => void}) {
                   <div className="server-actions">
                     {confirmDelete === h.name ? (
                       <>
-                        <span className="muted small">Remover {h.name}?</span>
+                        <span className="muted small">{tr('Remover {name}?', {name: h.name})}</span>
                         <span className="grow" />
-                        <button className="btn ghost" onClick={() => setConfirmDelete(null)}>Cancelar</button>
-                        <button className="btn danger" onClick={() => void act(() => deleteHook(h.name), `${h.name} removido.`)}><Trash2 size={14} /> Remover</button>
+                        <button className="btn ghost" onClick={() => setConfirmDelete(null)}>{tr('Cancelar')}</button>
+                        <button className="btn danger" onClick={() => void act(() => deleteHook(h.name), tr('{name} removido.', {name: h.name}))}><Trash2 size={14} /> {tr('Remover')}</button>
                       </>
                     ) : (
                       <>
-                        <label className="switch" title={h.enabled ? 'Desligar' : 'Ligar'}>
-                          <input type="checkbox" checked={h.enabled} onChange={() => void act(() => setHookEnabled(h.name, !h.enabled), `${h.name} ${h.enabled ? 'desligado' : 'ligado'}.`)} />
+                        <label className="switch" title={h.enabled ? tr('Desligar') : tr('Ligar')}>
+                          <input type="checkbox" checked={h.enabled} onChange={() => void act(() => setHookEnabled(h.name, !h.enabled), tr(h.enabled ? '{name} desligado.' : '{name} ligado.', {name: h.name}))} />
                           <span className="track" />
-                          <span className="small">{h.enabled ? 'Ligado' : 'Desligado'}</span>
+                          <span className="small">{h.enabled ? tr('Ligado') : tr('Desligado')}</span>
                         </label>
                         <span className="grow" />
-                        <button className="btn ghost" onClick={() => setEditing({input: h, name: h.name})} aria-label={`Editar ${h.name}`}><Pencil size={14} /> Editar</button>
-                        <button className="btn ghost" onClick={() => setConfirmDelete(h.name)} aria-label={`Remover ${h.name}`}><Trash2 size={14} /></button>
+                        <button className="btn ghost" onClick={() => setEditing({input: h, name: h.name})} aria-label={tr('Editar {name}', {name: h.name})}><Pencil size={14} /> {tr('Editar')}</button>
+                        <button className="btn ghost" onClick={() => setConfirmDelete(h.name)} aria-label={tr('Remover {name}', {name: h.name})}><Trash2 size={14} /></button>
                       </>
                     )}
                   </div>
@@ -161,7 +161,7 @@ export function HooksPage({onChanged}: {onChanged: () => void}) {
             name={editing.name}
             telegram={telegram}
             onClose={() => setEditing(null)}
-            onSaved={n => done(editing.name ? `${n} atualizado.` : `${n} criado. Vale na próxima mensagem.`)}
+            onSaved={n => done(editing.name ? tr('{name} atualizado.', {name: n}) : tr('{n} criado. Vale na próxima mensagem.', {n}))}
           />,
           document.body,
         )}
@@ -211,23 +211,23 @@ function HookForm({
 
   return (
     <div className="drawer-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <form className="drawer wide" onSubmit={submit} aria-label={name ? `Editar ${name}` : 'Novo hook'}>
+      <form className="drawer wide" onSubmit={submit} aria-label={name ? tr('Editar {name}', {name}) : tr('Novo hook')}>
         <header className="drawer-head">
           <div>
-            <h2>{name ? `Editar ${name}` : 'Novo hook'}</h2>
+            <h2>{name ? tr('Editar {name}', {name}) : tr('Novo hook')}</h2>
             <p className="muted small">{describe(body)}</p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Fechar')}><X size={18} /></button>
         </header>
 
         <div className="drawer-body">
           <label className="field">
-            <span>Nome</span>
+            <span>{tr('Nome')}</span>
             <input value={v.name} onChange={e => set('name', e.target.value.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').slice(0, 41))} disabled={name !== null} placeholder="aprovar-delete" autoFocus={name === null} />
           </label>
 
           <fieldset className="field">
-            <span>Quando</span>
+            <span>{tr('Quando')}</span>
             <div className="segmented three">
               {(Object.keys(EVENT_LABEL) as HookEvent[]).map(e => (
                 <button type="button" key={e} className={v.event === e ? 'on' : ''} onClick={() => pickEvent(e)}>{EVENT_LABEL[e]}</button>
@@ -236,7 +236,7 @@ function HookForm({
           </fieldset>
 
           <fieldset className="field">
-            <span>O que fazer</span>
+            <span>{tr('O que fazer')}</span>
             <div className="segmented three">
               {(['block', 'approve', 'notify'] as HookAction[]).map(a => {
                 const Icon = ACTION_ICON[a];
@@ -248,41 +248,40 @@ function HookForm({
               })}
             </div>
             <small>
-              {v.action === 'block' && 'Não roda e devolve o motivo abaixo.'}
-              {v.action === 'approve' && 'Pausa até um admin aprovar, como as ações de escrita. Membros e A2A ficam bloqueados.'}
-              {v.action === 'notify' && (telegram ? 'Manda um aviso no Telegram e grava na auditoria (sem argumentos nem resultado).' : 'Grava na auditoria. Com o Telegram ligado, avisa lá também.')}
+              {v.action === 'block' && tr('Não roda e devolve o motivo abaixo.')}
+              {v.action === 'approve' && tr('Pausa até um admin aprovar, como as ações de escrita. Membros e A2A ficam bloqueados.')}
+              {v.action === 'notify' && (telegram ? tr('Manda um aviso no Telegram e grava na auditoria (sem argumentos nem resultado).') : tr('Grava na auditoria. Com o Telegram ligado, avisa lá também.'))}
             </small>
           </fieldset>
 
           {v.event !== 'user_message' && (
             <div className="field-row">
               <label className="field grow">
-                <span>Ferramentas</span>
+                <span>{tr('Ferramentas')}</span>
                 <input className="mono" value={tools} onChange={e => setTools(e.target.value)} placeholder="*delete*, github_merge_*" />
-                <small>Separe por vírgula; * vale qualquer coisa. Vazio = todas.</small>
+                <small>{tr('Separe por vírgula; * vale qualquer coisa. Vazio = todas.')}</small>
               </label>
               <label className="field grow">
-                <span>Agentes</span>
+                <span>{tr('Agentes')}</span>
                 <input className="mono" value={agents} onChange={e => setAgents(e.target.value)} placeholder="cluster_agent, custom_*" />
-                <small>Vazio = todos.</small>
+                <small>{tr('Vazio = todos.')}</small>
               </label>
             </div>
           )}
 
           <label className="field">
-            <span>{v.event === 'user_message' ? 'Trecho da mensagem' : `Trecho ${v.event === 'after_tool' ? 'no resultado' : 'nos argumentos'} (opcional)`}</span>
+            <span>{v.event === 'user_message' ? tr('Trecho da mensagem') : tr(v.event === 'after_tool' ? 'Trecho no resultado (opcional)' : 'Trecho nos argumentos (opcional)')}</span>
             <input value={v.contains} onChange={e => set('contains', e.target.value)} placeholder={v.event === 'user_message' ? 'senha' : 'prod'} />
-            <small>Sem diferença entre maiúsculas e minúsculas.</small>
+            <small>{tr('Sem diferença entre maiúsculas e minúsculas.')}</small>
           </label>
 
           <label className="field">
-            <span>Mensagem{v.action === 'block' ? '' : ' (opcional)'}</span>
-            <input value={v.message} onChange={e => set('message', e.target.value)} placeholder={v.action === 'block' ? 'ações em produção só pelo GitOps' : 'aparece no aviso ou na aprovação'} />
+            <span>{tr(v.action === 'block' ? 'Mensagem' : 'Mensagem (opcional)')}</span>
+            <input value={v.message} onChange={e => set('message', e.target.value)} placeholder={v.action === 'block' ? tr('ações em produção só pelo GitOps') : tr('aparece no aviso ou na aprovação')} />
           </label>
 
           <div className="banner info">
-            <ShieldCheck size={16} /> Hooks dos agent plugins (comandos e scripts) continuam desligados: aqui as regras são só filtro e
-            ação, então nada roda dentro do Brain. Texto com cara de token ou senha é recusado.
+            <ShieldCheck size={16} /> {tr('Hooks dos agent plugins (comandos e scripts) continuam desligados: aqui as regras são só filtro e ação, então nada roda dentro do Brain. Texto com cara de token ou senha é recusado.')}
           </div>
           {error && <div className="banner"><CircleAlert size={16} /> {error}</div>}
         </div>
@@ -290,9 +289,9 @@ function HookForm({
         <footer className="drawer-foot">
           {missing.length > 0 && <span className="muted small">{missing[0]}</span>}
           <span className="grow" />
-          <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn ghost" onClick={onClose}>{tr('Cancelar')}</button>
           <button className="btn primary" disabled={saving || missing.length > 0}>
-            <Check size={16} /> {saving ? 'Salvando…' : name ? 'Salvar' : 'Criar hook'}
+            <Check size={16} /> {saving ? tr('Salvando…') : name ? tr('Salvar') : tr('Criar hook')}
           </button>
         </footer>
       </form>

@@ -23,7 +23,7 @@ describe('rascunho de skill a partir da conversa', () => {
     const md = draftSkill(
       'Por que o api-exemplo está em CrashLoop?',
       [
-        step('megabrain', 'cluster_agent', {request: 'pods'}),
+        step('brain', 'cluster_agent', {request: 'pods'}),
         step('cluster_agent', 'events_list', {namespace: 'x'}),
         step('cluster_agent', 'pods_log'),
         step('cluster_agent', 'events_list'),
@@ -44,10 +44,10 @@ describe('rascunho de skill a partir da conversa', () => {
   it('acha a pergunta e os passos do turno do agente', () => {
     let turns: Turn[] = [userTurn('como está o cluster?')];
     turns = applyEvent(turns, {
-      author: 'megabrain',
+      author: 'brain',
       content: {role: 'model', parts: [{functionCall: {id: 'c1', name: 'cluster_agent', args: {request: 'pods'}}}]},
     });
-    turns = applyEvent(turns, {author: 'megabrain', content: {role: 'model', parts: [{text: 'Tudo saudável.'}]}});
+    turns = applyEvent(turns, {author: 'brain', content: {role: 'model', parts: [{text: 'Tudo saudável.'}]}});
     turns = closeTurns(turns);
     const agent = turns.find(t => t.role === 'agent')!;
     const ctx = turnContext(turns, agent.id);
