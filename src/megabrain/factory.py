@@ -33,6 +33,7 @@ from megabrain.mcp_registry import (
 from megabrain.memory import Embedder, MegabrainMemoryService
 from megabrain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
 from megabrain.plugin_agents import PLUGIN_AGENTS_INSTRUCTION, make_plugin_agents
+from megabrain.policies import make_policy_plugin
 from megabrain.skills import SKILLS_INSTRUCTION, library_from_settings, make_skill_toolset
 from megabrain.users import UserDirectory
 
@@ -350,7 +351,9 @@ def build_app(
         tools=tools,
         sub_agents=[*specialists, *from_plugins, *custom],
     )
-    plugins: list[Any] = [guardrails or make_guardrails(settings)]
+    guard = guardrails or make_guardrails(settings)
+    # Guardrails da tela logo depois dos fixos: só acrescentam proteção.
+    plugins: list[Any] = [guard, make_policy_plugin(settings, guard.audit)]
     if memory is not None:
         plugins.append(memory)
     plugins.append(A2uiRetryGuard())

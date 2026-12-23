@@ -2,6 +2,7 @@ import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, D
 import {useEffect, useState, type FormEvent} from 'react';
 import type {Overview} from './adk';
 import {getPlatform, parseRepos, savePlatform, type PlatformValues, type PlatformView} from './platformApi';
+import {GuardrailsSection} from './Guardrails';
 import {UsageSection} from './Usage';
 import {UsersUsage} from './UsersUsage';
 
@@ -71,6 +72,8 @@ export function ConfigPage({
       {isAdmin && <UsersUsage />}
 
       {isAdmin && <PlatformForm onSaved={onSaved} />}
+
+      {isAdmin && <GuardrailsSection onSaved={onSaved} />}
     </div>
   );
 }
