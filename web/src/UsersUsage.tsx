@@ -35,7 +35,7 @@ export function UsersUsage() {
         )}
       </h2>
       <p className="muted small section-sub">
-        Quem entra e o perfil vêm de <code>MEGABRAIN_USERS</code> no deploy (e do <code>--github-user</code> do oauth2-proxy); não dá para editar aqui. O gasto de cada pessoa é
+        Quem entra e o perfil vêm de <code>MEGABRAIN_USERS</code> e dos grupos por e-mail de <code>MEGABRAIN_GROUPS</code> no deploy (e do <code>--github-user</code> do oauth2-proxy); não dá para editar aqui. O gasto de cada pessoa é
         estimado: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
       </p>
       {error && <div className="error"><CircleAlert size={15} /> {error}</div>}
@@ -55,7 +55,7 @@ export function UsersUsage() {
                       <strong>{u.name}</strong>
                       <span className="muted small">@{u.login}</span>
                     </span>
-                    {u.role && <span className={`role ${u.role}`}>{u.role === 'admin' ? 'admin' : 'usuário'}</span>}
+                    {u.role && <span className={`role ${u.role}`}>{u.role === 'admin' ? 'admin' : 'usuário'}{u.group ? ` · ${u.group}` : ''}</span>}
                     <span className="rank-bar" aria-hidden><u style={{width: `${shareOf(u, users)}%`}} /></span>
                     <span className="rank-num">
                       <strong className="mono">{u.spend === null ? '—' : `≈ ${usd(u.spend)}`}</strong>

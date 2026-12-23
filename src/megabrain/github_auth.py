@@ -14,6 +14,7 @@ from collections.abc import Callable, Iterable
 import httpx
 
 GITHUB_USER_URL = "https://api.github.com/user"
+GITHUB_EMAILS_URL = "https://api.github.com/user/emails"
 _OK_TTL = 300.0
 _DENY_TTL = 60.0
 # Escopos que só provam identidade (perfil, e-mail, orgs): nenhum lê ou escreve repositório.
@@ -63,6 +64,15 @@ class SessionIdentity:
 SESSION_IDENTITY = SessionIdentity()
 
 
+def _headers(token: str) -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {token}",
+        "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "megabrain",
+    }
+
+
 class GitHubTokenVerifier:
     def __init__(
         self,
@@ -70,8 +80,11 @@ class GitHubTokenVerifier:
         *,
         client: httpx.AsyncClient | None = None,
         clock: Callable[[], float] = time.monotonic,
+        admit: Callable[[str, list[str]], bool] | None = None,
     ) -> None:
         self.allowed = {s.lower() for s in allowed_logins}
+        # Grupos por e-mail (MEGABRAIN_GROUPS): recebe o login e os e-mails verificados.
+        self._admit = admit
         self._client = client
         self._clock = clock
         # hash do token -> (expira, login autorizado, só identidade, recusado pelo GitHub)
@@ -79,7 +92,7 @@ class GitHubTokenVerifier:
 
     async def login_for(self, token: str) -> str | None:
         """Retorna o login autorizado ou None. Cacheia pelo hash do token (nunca o token)."""
-        if not token or not self.allowed:
+        if not token or not (self.allowed or self._admit):
             return None
         key = hashlib.sha256(token.encode()).hexdigest()
         now = self._clock()
@@ -88,6 +101,9 @@ class GitHubTokenVerifier:
             return hit[1]
         status, login, scopes = await self._fetch(token)
         allowed = login if login and login.lower() in self.allowed else None
+        if allowed is None and login and status == 200 and self._admit is not None:
+            emails = await self._verified_emails(token)
+            allowed = login if self._admit(login, emails) else None
         ttl = _OK_TTL if allowed else _DENY_TTL
         identity = bool(allowed) and identity_only(scopes)
         self._cache[key] = (now + ttl, allowed, identity, status == 401)
@@ -109,19 +125,37 @@ class GitHubTokenVerifier:
         hit = self._cache.get(hashlib.sha256(token.encode()).hexdigest()) if token else None
         return bool(hit and hit[0] > self._clock() and hit[3])
 
+    async def _verified_emails(self, token: str) -> list[str]:
+        """E-mails verificados da conta (escopo user:email). Falha de rede ou sem escopo: []."""
+        client = self._client or httpx.AsyncClient(timeout=10)
+        try:
+            resp = await client.get(GITHUB_EMAILS_URL, headers=_headers(token))
+        except httpx.HTTPError:
+            return []
+        finally:
+            if self._client is None:
+                await client.aclose()
+        if resp.status_code != 200:
+            return []
+        try:
+            payload = resp.json()
+        except ValueError:
+            return []
+        if not isinstance(payload, list):
+            return []
+        return [
+            str(item["email"]).lower()
+            for item in payload
+            if isinstance(item, dict) and item.get("verified") is True and item.get("email")
+        ]
+
     async def _fetch_login(self, token: str) -> str | None:
         return (await self._fetch(token))[1]
 
     async def _fetch(self, token: str) -> tuple[int | None, str | None, str | None]:
-        headers = {
-            "Authorization": f"Bearer {token}",
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "megabrain",
-        }
         client = self._client or httpx.AsyncClient(timeout=10)
         try:
-            resp = await client.get(GITHUB_USER_URL, headers=headers)
+            resp = await client.get(GITHUB_USER_URL, headers=_headers(token))
         except httpx.HTTPError:
             return None, None, None
         finally:
