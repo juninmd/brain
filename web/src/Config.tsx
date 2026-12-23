@@ -1,8 +1,9 @@
-import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Loader2, SlidersHorizontal, Users, Zap} from 'lucide-react';
+import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Loader2, SlidersHorizontal, Zap} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import type {Overview} from './adk';
 import {getPlatform, parseRepos, savePlatform, type PlatformValues, type PlatformView} from './platformApi';
 import {UsageSection} from './Usage';
+import {UsersUsage} from './UsersUsage';
 
 /** Configurações gerais: uso, ajustes da plataforma (banco) e usuários. Integrações têm a tela própria. */
 export function ConfigPage({
@@ -17,7 +18,6 @@ export function ConfigPage({
   onSaved?: () => void;
 }) {
   const pct = overview ? Math.min(100, (overview.budget.used / Math.max(1, overview.budget.cap)) * 100) : 0;
-  const users = overview?.users ?? [];
   return (
     <div className="settings">
       <header className="settings-head">
@@ -67,31 +67,10 @@ export function ConfigPage({
         <UsageSection tick={overview?.budget.used ?? 0} />
       </section>
 
-      {isAdmin && <PlatformForm onSaved={onSaved} />}
 
-      {isAdmin && (
-        <section>
-          <h2 className="section-title">
-            <Users size={16} /> Usuários <span className="count">{users.length}</span>
-          </h2>
-          <p className="muted small section-sub">
-            Só estes logins do GitHub entram. Por segurança a lista não é editável aqui: vem de <code>MEGABRAIN_USERS</code> no deploy e
-            também precisa estar no oauth2-proxy (<code>--github-user</code>). Cada um tem as próprias conversas e memória.
-          </p>
-          <ul className="user-list">
-            {users.map(u => (
-              <li key={u.login} className="glass">
-                <span className="avatar" aria-hidden>{u.name.slice(0, 1).toUpperCase()}</span>
-                <span className="user-text">
-                  <strong>{u.name}</strong>
-                  <span className="muted small">@{u.login}</span>
-                </span>
-                <span className={`role ${u.role}`}>{u.role === 'admin' ? 'admin' : 'membro'}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {isAdmin && <UsersUsage />}
+
+      {isAdmin && <PlatformForm onSaved={onSaved} />}
     </div>
   );
 }

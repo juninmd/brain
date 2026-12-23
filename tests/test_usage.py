@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+import pytest
 from fastapi.testclient import TestClient
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
@@ -12,8 +13,10 @@ from megabrain.guardrails import SPEND_MESSAGE, DailyBudget, GuardrailsPlugin
 from megabrain.runtime import AppRuntime
 from megabrain.server import create_server
 from megabrain.usage import SpendTracker, UsageStore, today_utc
+from megabrain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_github_auth import StaticVerifier
+from tests.test_users import ADMIN, MARIA, MapVerifier
 
 
 def test_budget_survives_restart(settings: Settings) -> None:
@@ -118,3 +121,88 @@ def test_usage_api_open_to_members_and_cap_from_platform(
         assert len(data["days"]) == 7
         assert data["today"]["cap"] == s.daily_llm_call_cap
         assert data["today"]["spend_cap"] == 0.0
+
+
+# ---------------------------------------------------------------- uso por pessoa
+
+
+async def test_tokens_are_recorded_per_login_and_model(settings: Settings, tmp_path: Path) -> None:
+    store = UsageStore(settings)
+    plugin = GuardrailsPlugin(
+        audit=AuditLog(settings.audit_dir),
+        kill_file=tmp_path / "KILL",
+        budget=DailyBudget(100, store=store),
+        directory=UserDirectory.from_settings(settings),
+    )
+    ctx: Any = type("Ctx", (), {"agent_name": "megabrain", "user_id": "a2a:juninmd"})()
+    resp = LlmResponse(
+        content=types.Content(role="model", parts=[types.Part(text="oi")]),
+        usage_metadata=types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=100, candidates_token_count=20
+        ),
+        model_version="litellm_proxy/openai/gpt-5",
+    )
+    await plugin.after_model_callback(callback_context=ctx, llm_response=resp)
+    await plugin.after_model_callback(callback_context=ctx, llm_response=resp)
+    ranking = store.ranking(today_utc()[:7])
+    [user] = ranking["users"]
+    assert (user["login"], user["calls"], user["tokens_in"], user["tokens_out"]) == (
+        "juninmd",
+        2,
+        200,
+        40,
+    )
+    assert [m["model"] for m in user["models"]] == ["openai/gpt-5"]
+
+
+def test_monthly_ranking_splits_real_spend_by_tokens(settings: Settings) -> None:
+    from megabrain.config_db import get_engine, usage_days
+
+    store = UsageStore(settings)
+    store.add_user_tokens("2026-11-03", "maria", "cloud/rapido", 900, 100)
+    store.add_user_tokens("2026-11-03", "juninmd", "openai/gpt-5", 2500, 500)
+    store.add_user_tokens("2026-11-04", "juninmd", "openai/gpt-5", 100, 0)  # dia sem gasto lido
+    store.add_user_tokens("2026-12-01", "juninmd", "openai/gpt-5", 1, 1)
+    with get_engine(settings).begin() as conn:
+        conn.execute(
+            usage_days.insert().values(
+                day="2026-11-03", llm_calls=2, spend_start=10.0, spend_last=14.0
+            )
+        )
+
+    data = store.ranking("2026-11")
+    assert [u["login"] for u in data["users"]] == ["juninmd", "maria"]
+    junin, maria = data["users"]
+    assert junin["spend"] == pytest.approx(3.0) and maria["spend"] == pytest.approx(1.0)
+    assert junin["tokens_in"] == 2600 and junin["calls"] == 2
+    assert [m["model"] for m in data["models"]] == ["openai/gpt-5", "cloud/rapido"]
+    assert data["spend"] == pytest.approx(4.0) and data["spend_is_estimate"] is True
+    assert data["months"] == ["2026-12", "2026-11"]
+    with pytest.raises(ValueError, match="mês"):
+        store.ranking("2026-13")
+
+
+def test_users_ranking_is_admin_only_and_lists_everyone(settings: Settings, tmp_path: Path) -> None:
+    s = settings.model_copy(
+        update={
+            "mcp_servers_file": tmp_path / "none.yaml",
+            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+        }
+    )
+    s.mcp_servers_file.write_text("servers: []\n")
+    UsageStore(s).add_user_tokens(today_utc(), "juninmd", "openai/gpt-5", 10, 5)
+    runtime = AppRuntime(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    directory = UserDirectory.from_settings(s)
+    api = create_server(s, runtime, web=False, verifier=MapVerifier(directory.logins))
+    with TestClient(api) as client:
+        assert client.get("/api/usage/users", headers=MARIA).status_code == 403
+        assert client.get("/api/usage", headers=MARIA).status_code == 200
+        bad = client.get("/api/usage/users?month=2026-13", headers=ADMIN)
+        assert bad.status_code == 422
+        data = client.get("/api/usage/users", headers=ADMIN).json()
+    assert data["month"] == today_utc()[:7]
+    assert [(u["login"], u["role"], u["tokens_in"]) for u in data["users"]] == [
+        ("juninmd", "admin", 10),
+        ("maria", "member", 0),
+    ]
+    assert data["users"][1]["name"] == "Maria"

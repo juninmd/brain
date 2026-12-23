@@ -253,7 +253,9 @@ def create_server(
     )
     api.include_router(make_credentials_router(settings, guard.audit))
     api.include_router(
-        make_usage_router(usage_store, spend, lambda: runtime.settings.daily_llm_call_cap)
+        make_usage_router(
+            usage_store, spend, lambda: runtime.settings.daily_llm_call_cap, directory
+        )
     )
     api.include_router(make_approvals_router(sessions, runtime.app.name))
     api.include_router(

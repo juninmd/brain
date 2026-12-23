@@ -123,6 +123,13 @@ O Brain não espera só você perguntar:
   dia), e os tokens por especialista. Teto opcional em US$ por dia (`DAILY_SPEND_CAP_USD` ou a
   tela); se o LiteLLM não responder, só o teto de chamadas vale. O contador de chamadas do dia
   fica no banco (`mb_usage`), então reiniciar o pod não devolve o orçamento.
+- **Uso por pessoa**: em *Configurações > Usuários* (só admin), o ranking do mês com quem gastou
+  mais, os modelos que cada um usou, tokens de entrada e saída e chamadas. Os tokens vêm de cada
+  resposta do modelo (`mb_usage_users`, por dia, login e modelo; o modelo é o que o LiteLLM diz
+  ter respondido, então aparece o real por trás de `cloud/auto`). O gasto por pessoa é
+  **estimado**: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
+  A2A e Telegram contam para a pessoa por trás deles. Quem entra e o perfil continuam só no
+  deploy (`MEGABRAIN_USERS`).
 - **Salvar como skill**: numa resposta com chamadas MCP, o botão monta um rascunho de SKILL.md
   com a pergunta, os passos (especialista e ferramenta) e um exemplo de resposta, e abre o editor
   de Skills para você revisar. Nada é salvo sem o admin, e as regras de skills continuam valendo.
@@ -356,7 +363,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 | `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
 | `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
 | `mb_routines` | rotinas agendadas (pergunta, horário, canal) e o estado da última execução | Rotinas |
-| `mb_usage`, `mb_usage_agents` | chamadas ao modelo e gasto por dia; tokens por agente | (automático; lido em Configurações) |
+| `mb_usage`, `mb_usage_agents`, `mb_usage_users` | chamadas ao modelo e gasto por dia; tokens por agente; tokens por pessoa e modelo | (automático; lido em Configurações) |
 
 O ambiente só dá os padrões da primeira subida; o que é salvo na tela passa a valer e o agente é
 remontado na hora. Os arquivos antigos do volume (`CUSTOM_MCP_FILE`, `USER_CREDENTIALS_FILE`,

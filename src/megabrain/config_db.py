@@ -108,6 +108,18 @@ usage_agents = Table(
     Column("tokens_out", Integer, nullable=False, default=0),
 )
 
+# Tokens por dia, por login e por modelo (ranking de uso por usuário).
+usage_users = Table(
+    "mb_usage_users",
+    metadata,
+    Column("day", String(10), primary_key=True),
+    Column("login", String(80), primary_key=True),
+    Column("model", String(120), primary_key=True),
+    Column("calls", Integer, nullable=False, default=0),
+    Column("tokens_in", Integer, nullable=False, default=0),
+    Column("tokens_out", Integer, nullable=False, default=0),
+)
+
 # Rotinas agendadas (briefings e vigias), criadas pela tela Rotinas (só admin).
 routines = Table(
     "mb_routines",
