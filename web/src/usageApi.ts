@@ -1,4 +1,5 @@
 // Uso e custo (`/api/usage`): chamadas do dia, gasto em US$ lido do LiteLLM e tokens por agente.
+import type {LimitStatus} from './limitsApi';
 import {call} from './mcpApi';
 
 export type UsageDay = {day: string; llm_calls: number; spend: number | null; tokens_in: number; tokens_out: number};
@@ -7,6 +8,8 @@ export type Usage = {
   today: {day: string; llm_calls: number; cap: number; spend: number | null; spend_cap: number; spend_error: string | null};
   days: UsageDay[];
   agents: UsageAgent[];
+  /** Uso e tetos de quem está vendo (aviso perto do limite). */
+  me?: LimitStatus;
 };
 
 export const getUsage = (days = 7) => call<Usage>('GET', `/api/usage?days=${days}`);

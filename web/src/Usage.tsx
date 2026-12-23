@@ -1,5 +1,6 @@
-import {CircleAlert, DollarSign, Loader2} from 'lucide-react';
+import {CircleAlert, DollarSign, Loader2, TriangleAlert, UserRound} from 'lucide-react';
 import {useEffect, useState} from 'react';
+import {meterText, ownWarning} from './limitsApi';
 import {agentLabel, getUsage, tokens, usd, type Usage} from './usageApi';
 
 const dayLabel = (d: string) => {
@@ -41,8 +42,12 @@ export function UsageSection({tick = 0}: {tick?: number}) {
   const agents = period === 7 ? data.agents : null;
   const maxAgent = Math.max(1, ...(agents ?? []).map(a => a.tokens_in + a.tokens_out));
 
+  const me = data.me && !data.me.exempt && (data.me.day.cap > 0 || data.me.month.cap > 0) ? data.me : null;
+  const warning = ownWarning(data.me);
+
   return (
     <div className="usage-panel">
+      {warning && <div className={`limit-warning ${data.me?.day.blocked || data.me?.month.blocked ? 'blocked' : ''}`} role="status"><TriangleAlert size={15} /> {warning}</div>}
       <div className="segmented" role="group" aria-label="Período">
         <button type="button" className={period === 1 ? 'on' : ''} aria-pressed={period === 1} onClick={() => setPeriod(1)}>Hoje</button>
         <button type="button" className={period === 7 ? 'on' : ''} aria-pressed={period === 7} onClick={() => setPeriod(7)}>7 dias</button>
@@ -64,6 +69,18 @@ export function UsageSection({tick = 0}: {tick?: number}) {
             {period === 1 && t.spend_cap > 0 && <div className="meter"><div style={{width: `${spendPct}%`}} /></div>}
           </div>
         </div>
+        {me && (
+          <div className={`stat glass ${(period === 1 ? me.day : me.month).blocked ? 'blocked' : (period === 1 ? me.day : me.month).warning ? 'warning' : ''}`}>
+            <UserRound size={18} />
+            <div>
+              <strong>{tokens(period === 1 ? me.day.used : me.month.used)}</strong>
+              <span>seu uso {period === 1 ? 'hoje' : 'no mês'} · {meterText(period === 1 ? me.day : me.month, tokens)}</span>
+              {(period === 1 ? me.day : me.month).cap > 0 && (
+                <div className="meter"><div style={{width: `${Math.min(100, (period === 1 ? me.day : me.month).percent ?? 0)}%`}} /></div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
       {period === 7 && (
         <div className="usage-bars glass" aria-label={hasWeekSpend ? 'Gasto por dia' : 'Chamadas por dia'}>

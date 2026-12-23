@@ -16,11 +16,12 @@ import asyncio
 import logging
 import re
 import time
+from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
@@ -366,6 +367,7 @@ def make_usage_router(
     spend: SpendTracker,
     budget_cap: Any,
     directory: UserDirectory | None = None,
+    limits_status: Callable[[str, bool], dict[str, Any]] | None = None,
 ) -> APIRouter:
     """`GET /api/usage`: uso do dia e dos últimos dias (membros também leem; não há segredo).
 
@@ -403,11 +405,18 @@ def make_usage_router(
         return data
 
     @router.get("")
-    async def usage(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+    async def usage(request: Request, days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
         await spend.refresh()
         hist = await asyncio.to_thread(store.history, days)
         today = hist["days"][-1]
+        me: dict[str, Any] | None = None
+        login = getattr(request.state, "github_login", None)
+        user = directory.get(login) if directory is not None and login else None
+        if limits_status is not None and user is not None:
+            # Só o próprio uso e os próprios tetos (para o aviso perto do limite).
+            me = await asyncio.to_thread(limits_status, user.login, user.is_admin)
         return {
+            "me": me,
             "today": {
                 "day": today["day"],
                 "llm_calls": today["llm_calls"],
