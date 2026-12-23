@@ -139,6 +139,14 @@ O Brain não espera só você perguntar:
   auditoria (`trace_view`).
 
   ![Rastro da conversa](docs/img/ui-rastro.png)
+- **Limites de uso**: em *Configurações > Limites de uso* (só admin), teto de tokens por pessoa
+  (dia e mês), por agente (dia) e um teto próprio para quem precisa de mais ou menos. Perto do
+  teto (80% por padrão) a pessoa vê um aviso na tela de uso; no teto, o Brain para de chamar o
+  modelo para ela até virar o dia ou o mês e responde que ela chegou ao limite. Admins ficam fora
+  dos tetos por padrão. Os tetos ficam no banco (`mb_settings`, chave `limits`), valem na próxima
+  chamada (cache de 10 s) e cada bloqueio vai para a auditoria (`blocked`, `limit_warning`).
+
+  ![Limites de uso](docs/img/ui-limites.png)
 - **Salvar como skill**: numa resposta com chamadas MCP, o botão monta um rascunho de SKILL.md
   com a pergunta, os passos (especialista e ferramenta) e um exemplo de resposta, e abre o editor
   de Skills para você revisar. Nada é salvo sem o admin, e as regras de skills continuam valendo.
