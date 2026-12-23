@@ -87,6 +87,17 @@ hooks = Table(
     Column("updated_at", String(32), nullable=False, default=""),
 )
 
+# Agente cadastrado pela tela Agentes (só admin): instruções, servidores MCP e skills que usa.
+custom_agents = Table(
+    "mb_agents",
+    metadata,
+    Column("name", String(64), primary_key=True),
+    Column("data", Text, nullable=False),  # JSON do CustomAgent (sem segredos)
+    Column("enabled", Boolean, nullable=False, default=True),
+    Column("updated_by", String(64), nullable=False, default=""),
+    Column("updated_at", String(32), nullable=False, default=""),
+)
+
 # Ajustes da plataforma editáveis pela tela (modelo, orçamento, repositórios...).
 platform_settings = Table(
     "mb_settings",
@@ -114,6 +125,18 @@ usage_agents = Table(
     metadata,
     Column("day", String(10), primary_key=True),
     Column("agent", String(80), primary_key=True),
+    Column("calls", Integer, nullable=False, default=0),
+    Column("tokens_in", Integer, nullable=False, default=0),
+    Column("tokens_out", Integer, nullable=False, default=0),
+)
+
+# Tokens por dia, por login e por modelo (ranking de uso por usuário).
+usage_users = Table(
+    "mb_usage_users",
+    metadata,
+    Column("day", String(10), primary_key=True),
+    Column("login", String(80), primary_key=True),
+    Column("model", String(120), primary_key=True),
     Column("calls", Integer, nullable=False, default=0),
     Column("tokens_in", Integer, nullable=False, default=0),
     Column("tokens_out", Integer, nullable=False, default=0),

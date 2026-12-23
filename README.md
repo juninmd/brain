@@ -37,7 +37,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 | ![Integrações](docs/img/ui-integracoes.png) **Integrações**: tela única para servidores MCP, as suas contas e o marketplace. | ![Configurações](docs/img/ui-configuracoes.png) **Configurações**: uso do dia, ajustes da plataforma (no banco) e usuários (allowlist do deploy). |
 | ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o Brain roda sozinho e entrega no Telegram. |
 | ![Aprovações pendentes](docs/img/ui-aprovacoes-pendentes.png) **Aprovações pendentes**: o sino reúne as escritas paradas de todas as conversas; no menu, as conversas recentes. | ![Custo](docs/img/ui-custo.png) **Custo**: gasto em dólar lido do LiteLLM, por dia e tokens por especialista. |
-| ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | |
+| ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | ![Agentes](docs/img/ui-agentes.png) **Agentes**: especialistas montados na tela, com instruções, integrações, skills e modelo. |
 
 ## UI web com A2UI
 
@@ -123,6 +123,13 @@ O Brain não espera só você perguntar:
   dia), e os tokens por especialista. Teto opcional em US$ por dia (`DAILY_SPEND_CAP_USD` ou a
   tela); se o LiteLLM não responder, só o teto de chamadas vale. O contador de chamadas do dia
   fica no banco (`mb_usage`), então reiniciar o pod não devolve o orçamento.
+- **Uso por pessoa**: em *Configurações > Usuários* (só admin), o ranking do mês com quem gastou
+  mais, os modelos que cada um usou, tokens de entrada e saída e chamadas. Os tokens vêm de cada
+  resposta do modelo (`mb_usage_users`, por dia, login e modelo; o modelo é o que o LiteLLM diz
+  ter respondido, então aparece o real por trás de `cloud/auto`). O gasto por pessoa é
+  **estimado**: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
+  A2A e Telegram contam para a pessoa por trás deles. Quem entra e o perfil continuam só no
+  deploy (`MEGABRAIN_USERS`).
 - **Salvar como skill**: numa resposta com chamadas MCP, o botão monta um rascunho de SKILL.md
   com a pergunta, os passos (especialista e ferramenta) e um exemplo de resposta, e abre o editor
   de Skills para você revisar. Nada é salvo sem o admin, e as regras de skills continuam valendo.
@@ -220,6 +227,27 @@ Regras de segurança:
 - o aviso leva só o nome do hook, a ferramenta e o agente, nunca argumentos nem resultado;
 - texto com cara de segredo é recusado; só admin acessa `/api/hooks` (anti-CSRF) e cada
   mudança vai para a auditoria (`hook_config`) sem o texto.
+
+### Agentes: especialistas montados na tela
+
+A tela **Agentes** (só admin) cria um especialista sem redeploy: nome, quando usar (a frase
+que o coordenador lê para decidir chamar), instruções, quais integrações MCP e quais skills ele
+pode usar e, se quiser, outro modelo do seu LiteLLM. Fica no banco (`mb_agents`) e entra como
+sub-agente `custom_<nome>` na próxima mensagem.
+
+![Editor de agente](docs/img/ui-agentes-editor.png)
+
+Regras de segurança (instruções são tratadas como código, igual às skills da tela):
+- **sem poder extra:** o agente só enxerga os servidores e skills marcados e só as ferramentas
+  de leitura. Escrita só quando o admin liga "escrita com aprovação" **e** o servidor já está em
+  `confirm_writes`; cada escrita continua pausando para aprovação humana;
+- roda dentro do mesmo App: orçamento, kill switch, auditoria e os bloqueios de membro e A2A
+  valem igual;
+- o modelo é só um nome do LiteLLM (`litellm_proxy/<nome>`), nunca um provedor direto;
+- texto com cara de segredo é recusado; integrações ou skills que sumirem ficam de fora e a
+  tela avisa;
+- só admin acessa `/api/agents`, com o cabeçalho anti-CSRF; cada mudança vai para a auditoria
+  (`agent_config`) só com nome, tamanho, hash, integrações e skills.
 
 ### Plugins: skills, subagentes e servidores MCP num pacote só
 
@@ -373,10 +401,11 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
 | `mb_hooks` | hooks declarativos (momento, filtro, ação) | Hooks |
+| `mb_agents` | agentes criados na tela (instruções, integrações, skills, modelo) | Agentes |
 | `mb_plugins` | agent plugins instalados, já filtrados e fixados num commit | Plugins |
 | `mb_settings` | nome e contexto da instalação, modelo, orçamento, fuso, repositórios do RAG | Configurações > Plataforma |
 | `mb_routines` | rotinas agendadas (pergunta, horário, canal) e o estado da última execução | Rotinas |
-| `mb_usage`, `mb_usage_agents` | chamadas ao modelo e gasto por dia; tokens por agente | (automático; lido em Configurações) |
+| `mb_usage`, `mb_usage_agents`, `mb_usage_users` | chamadas ao modelo e gasto por dia; tokens por agente; tokens por pessoa e modelo | (automático; lido em Configurações) |
 
 O ambiente só dá os padrões da primeira subida; o que é salvo na tela passa a valer e o agente é
 remontado na hora. Os arquivos antigos do volume (`CUSTOM_MCP_FILE`, `USER_CREDENTIALS_FILE`,

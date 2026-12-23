@@ -19,3 +19,34 @@ export const tokens = (n: number) =>
 
 /** Nome amigável do agente ("cluster_agent" -> "cluster"). */
 export const agentLabel = (a: string) => (a === 'megabrain' ? 'coordenador' : a.replace(/_agent$/, ''));
+
+export type UsageBucket = {calls: number; tokens_in: number; tokens_out: number; spend: number | null};
+export type ModelUsage = UsageBucket & {model: string};
+export type UserUsage = UsageBucket & {login: string; name: string; role: 'admin' | 'member' | null; models: ModelUsage[]};
+export type UsersRanking = {
+  month: string;
+  months: string[];
+  users: UserUsage[];
+  models: ModelUsage[];
+  spend: number | null;
+  spend_is_estimate: boolean;
+};
+
+/** Ranking do mês por pessoa e modelo (só admin). `month` = AAAA-MM; vazio = mês atual. */
+export const getUsersRanking = (month = '') =>
+  call<UsersRanking>('GET', `/api/usage/users${month ? `?month=${encodeURIComponent(month)}` : ''}`);
+
+const MONTHS = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+
+/** "2026-12" -> "dez/2026". */
+export const monthLabel = (m: string) => {
+  const [y, mm] = m.split('-');
+  const i = Number(mm) - 1;
+  return MONTHS[i] ? `${MONTHS[i]}/${y}` : m;
+};
+
+/** Parte de cada pessoa no total de tokens do mês, em %, para a barra do ranking. */
+export function shareOf(u: UsageBucket, all: UsageBucket[]): number {
+  const total = all.reduce((a, b) => a + b.tokens_in + b.tokens_out, 0);
+  return total ? ((u.tokens_in + u.tokens_out) / total) * 100 : 0;
+}
