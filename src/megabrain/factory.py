@@ -16,6 +16,7 @@ from google.adk.models.lite_llm import LiteLlm
 from google.adk.tools.function_tool import FunctionTool
 
 from megabrain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a2ui_toolset
+from megabrain.agent_tools import AGENT_TOOLS_INSTRUCTION, make_agent_tools
 from megabrain.audit import AuditLog
 from megabrain.config import Settings
 from megabrain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
@@ -330,6 +331,20 @@ def build_app(
     if knowledge is not None:
         tools += knowledge_tools(knowledge)
         instruction += KNOWLEDGE_INSTRUCTION
+    guard = guardrails or make_guardrails(settings)
+    if settings.custom_agents_tools_enabled:
+        tools += make_agent_tools(
+            settings,
+            specs,
+            active_skills,
+            audit=guard.audit,
+            directory=directory,
+            model=model,
+            make_model=lambda name: make_model(settings, name=name),
+            extra=context_block(settings),
+            speaker=lambda user_id: speaker_note(directory, user_id),
+        )
+        instruction += AGENT_TOOLS_INSTRUCTION
     skill_toolset = make_skill_toolset(settings)
     if skill_toolset is not None:
         tools.append(skill_toolset)
@@ -350,7 +365,7 @@ def build_app(
         tools=tools,
         sub_agents=[*specialists, *from_plugins, *custom],
     )
-    plugins: list[Any] = [guardrails or make_guardrails(settings)]
+    plugins: list[Any] = [guard]
     if memory is not None:
         plugins.append(memory)
     plugins.append(A2uiRetryGuard())

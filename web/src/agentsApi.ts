@@ -19,7 +19,8 @@ export type AgentInfo = {
 export type AgentInput = Pick<AgentInfo, 'name' | 'description' | 'instruction' | 'servers' | 'skills' | 'model' | 'writes' | 'enabled'>;
 export type ServerOption = {name: string; description: string; mode: 'read_only' | 'confirm_writes'};
 export type SkillOption = {name: string; description: string; source: string};
-export type AgentsList = {agents: AgentInfo[]; servers: ServerOption[]; skills: SkillOption[]; default_model: string};
+export type Principal = {name: string; model: string; tools: string[]};
+export type AgentsList = {agents: AgentInfo[]; servers: ServerOption[]; skills: SkillOption[]; default_model: string; principal?: Principal};
 
 const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
 

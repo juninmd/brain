@@ -24,6 +24,7 @@ from megabrain.approvals import make_approvals_router
 from megabrain.audit import tail
 from megabrain.config import Settings
 from megabrain.credentials_api import make_credentials_router
+from megabrain.custom_agents import set_reloader
 from megabrain.github_auth import GitHubTokenVerifier
 from megabrain.knowledge_api import make_knowledge_router
 from megabrain.mcp_registry import enabled_specs
@@ -253,6 +254,7 @@ def create_server(
         make_plugins_router(settings, library_from_settings(settings), guard.audit, reload)
     )
     api.include_router(make_agents_router(lambda: runtime.settings, guard.audit, reload))
+    set_reloader(reload)  # as ferramentas do agente principal também mudam agentes
     api.include_router(make_credentials_router(settings, guard.audit))
     api.include_router(
         make_usage_router(
