@@ -960,3 +960,5 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 .eval-case-form legend { display: flex; align-items: center; gap: 8px; padding: 0 6px; font-size: 13px; color: var(--text-2); }
 @media (max-width: 760px) { .eval-top .grow { display: none; } }
 .eval-history-wrap { display: flex; align-items: flex-end; gap: 12px; }
+.approval { min-width: 0; max-width: 100%; }
+.approval pre { white-space: pre-wrap; overflow-wrap: anywhere; }

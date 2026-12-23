@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {BookMarked, Bot, Check, CircleAlert, Cpu, Pencil, Plus, Server, ShieldCheck, Trash2, TriangleAlert, X} from 'lucide-react';
+import {BookMarked, Bot, Check, CircleAlert, Cpu, Crown, Lock, Pencil, Plus, Server, ShieldCheck, Trash2, TriangleAlert, Wrench, X} from 'lucide-react';
 import {
   EMPTY_AGENT,
   createAgent,
@@ -86,6 +86,28 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
         <div className="stat glass"><Server size={18} /><div><strong>{loading ? '—' : data.servers.length}</strong><span>integrações disponíveis</span></div></div>
         <div className="stat glass"><BookMarked size={18} /><div><strong>{loading ? '—' : data.skills.length}</strong><span>skills disponíveis</span></div></div>
         <div className="stat glass"><ShieldCheck size={18} /><div><strong>Leitura</strong><span>por padrão; escrita só com aprovação</span></div></div>
+      </section>
+
+      <section>
+        <h2 className="section-title">Agente principal</h2>
+        <article className="server-card glass skill-card principal-card">
+          <div className="server-top">
+            <span className="int-icon skill"><Crown size={16} /></span>
+            <div className="server-id">
+              <strong>Brain</strong>
+              <span className="mono muted">{data.principal?.name ?? 'megabrain'} · {data.principal?.model || data.default_model}</span>
+            </div>
+            <span className="tag" title="Existe sempre e não pode ser removido"><Lock size={12} /> Sempre ativo</span>
+          </div>
+          <p className="server-desc">
+            Coordena todos os outros. Pela conversa ele lista, cria, edita e conversa com os agentes abaixo; criar e editar pausam
+            para a sua aprovação, e remover ou liberar escrita fica só nesta tela.
+          </p>
+          <div className="badges">
+            {(data.principal?.tools ?? []).map(t => <span key={t} className="badge mono"><Wrench size={13} /> {t}</span>)}
+            {data.principal && data.principal.tools.length === 0 && <span className="badge">ferramentas de agentes desligadas</span>}
+          </div>
+        </article>
       </section>
 
       <section>
