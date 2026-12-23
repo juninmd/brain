@@ -432,6 +432,28 @@ async def seed_extras(runtime: AppRuntime) -> None:
                     day=today.isoformat(), agent=agent, calls=40, tokens_in=tin, tokens_out=tout
                 )
             )
+    from megabrain.config_db import usage_users
+
+    with get_engine(settings).begin() as conn:
+        conn.execute(usage_users.delete())
+        for i in range(6, -1, -1):
+            day = (today - timedelta(days=i)).isoformat()
+            for login, model, tin, tout in [
+                ("juninmd", "anthropic/claude-sonnet", 180_000, 21_000),
+                ("juninmd", "openai/gpt-5-mini", 60_000, 9_000),
+                ("maria", "openai/gpt-5-mini", 90_000, 12_000),
+                ("maria", "local/qwen3", 40_000, 6_000),
+            ]:
+                conn.execute(
+                    usage_users.insert().values(
+                        day=day,
+                        login=login,
+                        model=model,
+                        calls=tin // 4000,
+                        tokens_in=tin,
+                        tokens_out=tout,
+                    )
+                )
     total = base + 1.84
 
     def key_info(request: httpx.Request) -> httpx.Response:
@@ -640,7 +662,7 @@ servers:
         _env_file=None,
         plugin_marketplaces_file=marketplaces,
         litellm_api_key=SecretStr("demo"),
-        megabrain_users="juninmd:admin:Antonio",
+        megabrain_users="juninmd:admin:Antonio,maria:member:Maria,joao:member:João",
         megabrain_owner_name="Antonio",
         mcp_servers_file=registry,
         audit_dir=data / "audit",

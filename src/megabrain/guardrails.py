@@ -94,6 +94,19 @@ class DailyBudget:
             return self._used
 
 
+def _model_name(callback_context: CallbackContext, llm_response: LlmResponse) -> str:
+    """Modelo que respondeu (o LiteLLM devolve o real, ex.: atrás de `cloud/auto`).
+
+    Sem essa informação, vale o modelo configurado no agente, sem o prefixo do proxy.
+    """
+    if llm_response.model_version:
+        return str(llm_response.model_version).removeprefix("litellm_proxy/")
+    ctx = getattr(callback_context, "_invocation_context", None)
+    model = getattr(getattr(ctx, "agent", None), "model", None)
+    name = model if isinstance(model, str) else getattr(model, "model", None)
+    return str(name or "desconhecido").removeprefix("litellm_proxy/")
+
+
 class GuardrailsPlugin(BasePlugin):
     def __init__(
         self,
@@ -164,17 +177,29 @@ class GuardrailsPlugin(BasePlugin):
         tokens_out = int(usage.candidates_token_count or 0)
         if not tokens_in and not tokens_out:
             return None
+        day = datetime.now(UTC).date().isoformat()
         try:
             await asyncio.to_thread(
-                store.add_tokens,
-                datetime.now(UTC).date().isoformat(),
-                str(callback_context.agent_name),
-                tokens_in,
-                tokens_out,
+                store.add_tokens, day, str(callback_context.agent_name), tokens_in, tokens_out
             )
+            user_id = getattr(callback_context, "user_id", None)
+            if user_id:
+                await asyncio.to_thread(
+                    store.add_user_tokens,
+                    day,
+                    self._usage_login(str(user_id)),
+                    _model_name(callback_context, llm_response),
+                    tokens_in,
+                    tokens_out,
+                )
         except Exception:
             log.exception("não consegui gravar os tokens do agente")
         return None
+
+    def _usage_login(self, user_id: str) -> str:
+        """Login de quem gastou: A2A e Telegram contam para a pessoa por trás deles."""
+        login = self.directory.login_for(user_id) if self.directory is not None else None
+        return login or user_id
 
     async def before_tool_callback(
         self, *, tool: BaseTool, tool_args: dict[str, Any], tool_context: ToolContext

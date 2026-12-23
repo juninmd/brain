@@ -14,17 +14,21 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import re
 import time
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import httpx
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 
 from megabrain.config import Settings
-from megabrain.config_db import get_engine, usage_agents, usage_days
+from megabrain.config_db import get_engine, usage_agents, usage_days, usage_users
+
+if TYPE_CHECKING:
+    from megabrain.users import UserDirectory
 
 log = logging.getLogger("megabrain.usage")
 SPEND_REFRESH_SECONDS = 60.0
@@ -32,6 +36,13 @@ SPEND_REFRESH_SECONDS = 60.0
 
 def today_utc() -> str:
     return datetime.now(UTC).date().isoformat()
+
+
+MONTH_RE = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
+
+
+def _bucket(**fields: Any) -> dict[str, Any]:
+    return {**fields, "calls": 0, "tokens_in": 0, "tokens_out": 0, "spend": None}
 
 
 class UsageStore:
@@ -91,6 +102,119 @@ class UsageStore:
                     tokens_out=usage_agents.c.tokens_out + max(0, tokens_out),
                 )
             )
+
+    def add_user_tokens(
+        self, day: str, login: str, model: str, tokens_in: int, tokens_out: int
+    ) -> None:
+        """Tokens de uma resposta do modelo, por login e modelo (ranking do mês)."""
+        login = login[:80] or "?"
+        model = model[:120] or "?"
+        with self._engine().begin() as conn:
+            where = (
+                (usage_users.c.day == day)
+                & (usage_users.c.login == login)
+                & (usage_users.c.model == model)
+            )
+            if conn.execute(select(usage_users.c.day).where(where)).first() is None:
+                try:
+                    with conn.begin_nested():
+                        conn.execute(
+                            usage_users.insert().values(
+                                day=day,
+                                login=login,
+                                model=model,
+                                calls=0,
+                                tokens_in=0,
+                                tokens_out=0,
+                            )
+                        )
+                except IntegrityError:
+                    pass
+            conn.execute(
+                update(usage_users)
+                .where(where)
+                .values(
+                    calls=usage_users.c.calls + 1,
+                    tokens_in=usage_users.c.tokens_in + max(0, tokens_in),
+                    tokens_out=usage_users.c.tokens_out + max(0, tokens_out),
+                )
+            )
+
+    def ranking(self, month: str) -> dict[str, Any]:
+        """Uso do mês (AAAA-MM) por login e por modelo, com o gasto estimado.
+
+        O gasto real vem do LiteLLM só no total do dia (chave do Brain). Cada login recebe a
+        parte do gasto do dia igual à parte dele nos tokens do dia: é uma estimativa, e a
+        resposta diz isso. Dias sem gasto lido do LiteLLM não entram na estimativa.
+        """
+        if not MONTH_RE.fullmatch(month):
+            raise ValueError("mês inválido (use AAAA-MM)")
+        prefix = month + "-"
+        with self._engine().connect() as conn:
+            rows = [
+                dict(r)
+                for r in conn.execute(
+                    select(usage_users).where(usage_users.c.day.startswith(prefix))
+                ).mappings()
+            ]
+            spend_rows = conn.execute(
+                select(usage_days).where(usage_days.c.day.startswith(prefix))
+            ).mappings()
+            spend_by_day = {
+                r["day"]: max(0.0, r["spend_last"] - r["spend_start"])
+                for r in spend_rows
+                if r["spend_start"] is not None and r["spend_last"] is not None
+            }
+            months = sorted(
+                {str(d)[:7] for (d,) in conn.execute(select(usage_users.c.day).distinct())},
+                reverse=True,
+            )
+        day_tokens: dict[str, int] = {}
+        for r in rows:
+            day_tokens[r["day"]] = day_tokens.get(r["day"], 0) + r["tokens_in"] + r["tokens_out"]
+
+        def share(r: dict[str, Any]) -> float | None:
+            spend = spend_by_day.get(r["day"])
+            total = day_tokens.get(r["day"], 0)
+            if spend is None or not total:
+                return None
+            return float(spend * (r["tokens_in"] + r["tokens_out"]) / total)
+
+        users: dict[str, dict[str, Any]] = {}
+        models: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            est = share(r)
+            u = users.setdefault(r["login"], _bucket(login=r["login"], models={}))
+            m = u["models"].setdefault(r["model"], _bucket(model=r["model"]))
+            g = models.setdefault(r["model"], _bucket(model=r["model"]))
+            for b in (u, m, g):
+                b["calls"] += r["calls"]
+                b["tokens_in"] += r["tokens_in"]
+                b["tokens_out"] += r["tokens_out"]
+                if est is not None:
+                    b["spend"] = (b["spend"] or 0.0) + est
+
+        def total_tokens(b: dict[str, Any]) -> int:
+            return int(b["tokens_in"] + b["tokens_out"])
+
+        def rank(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+            for b in items:
+                if b["spend"] is not None:
+                    b["spend"] = round(b["spend"], 6)
+            return sorted(items, key=lambda b: (b["spend"] or 0.0, total_tokens(b)), reverse=True)
+
+        out_users = []
+        for u in rank(list(users.values())):
+            u["models"] = rank(list(u["models"].values()))
+            out_users.append(u)
+        return {
+            "month": month,
+            "months": months or [month],
+            "users": out_users,
+            "models": rank(list(models.values())),
+            "spend": round(sum(spend_by_day.values()), 6) if spend_by_day else None,
+            "spend_is_estimate": True,
+        }
 
     def record_spend(self, day: str, total: float) -> float:
         """Guarda a leitura acumulada do LiteLLM e devolve o gasto do dia."""
@@ -241,9 +365,40 @@ def make_usage_router(
     store: UsageStore,
     spend: SpendTracker,
     budget_cap: Any,
+    directory: UserDirectory | None = None,
 ) -> APIRouter:
-    """`GET /api/usage`: uso do dia e dos últimos dias (membros também leem; não há segredo)."""
+    """`GET /api/usage`: uso do dia e dos últimos dias (membros também leem; não há segredo).
+
+    `GET /api/usage/users`: ranking do mês por pessoa e modelo. Só admin (o `AccessMiddleware`
+    libera para membros apenas `/api/usage`), porque mostra o uso de todo mundo.
+    """
     router = APIRouter(prefix="/api/usage", include_in_schema=False)
+
+    @router.get("/users")
+    async def users(month: str = Query("", max_length=7)) -> dict[str, Any]:
+        month = month or today_utc()[:7]
+        await spend.refresh()
+        try:
+            data = await asyncio.to_thread(store.ranking, month)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        known = {u.login: u for u in directory.users} if directory is not None else {}
+        for row in data["users"]:
+            user = known.get(row["login"])
+            row["name"] = user.name if user else row["login"]
+            row["role"] = user.role.value if user else None
+        seen = {row["login"] for row in data["users"]}
+        # Quem está na allowlist e não usou no mês também aparece (zerado), com o perfil.
+        for login, user in known.items():
+            if login not in seen:
+                data["users"].append(
+                    {
+                        **_bucket(login=login, models=[]),
+                        "name": user.name,
+                        "role": user.role.value,
+                    }
+                )
+        return data
 
     @router.get("")
     async def usage(days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
