@@ -24,6 +24,7 @@ from google.adk.tools.function_tool import FunctionTool
 from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
+from brain.attachments import strip_end
 from brain.memory import (
     EPISODE,
     FACT,
@@ -164,7 +165,7 @@ class MemoryRecallTool(BaseTool):
                 response = None
             lines = []
             for m in response.memories if response else []:
-                text = content_text(m.content).replace("</MEMORIAS_DO_USUARIO>", "")
+                text = strip_end(content_text(m.content), "MEMORIAS_DO_USUARIO")
                 if not text:
                     continue
                 kind = m.custom_metadata.get("kind")

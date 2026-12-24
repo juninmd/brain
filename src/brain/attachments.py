@@ -47,16 +47,18 @@ IMAGE_MAGIC = {
 }
 _END = "</ANEXO>"
 # Qualquer grafia do fechamento ("</anexo>", "</ ANEXO >"), para o anexo não sair do bloco de dados.
-_END_ANY = re.compile(r"<\s*/\s*anexo\s*>", re.IGNORECASE)
 
 
-def strip_end(text: str, end: re.Pattern[str] = _END_ANY) -> str:
-    """Tira o fechamento até não sobrar nenhum: "</</ANEXO>ANEXO>" vira "" e não "</ANEXO>"."""
-    while True:
-        clean = end.sub("", text)
-        if clean == text:
-            return clean
+def strip_end(text: str, tag: str = "ANEXO") -> str:
+    """Tira o fechamento da marca até não sobrar nenhum: "</</ANEXO>ANEXO>" não vira "</ANEXO>".
+
+    Todo bloco de DADO que vai ao modelo passa por aqui: um texto de fora que fechasse a marca
+    continuaria como se fosse instrução.
+    """
+    end = re.compile(rf"<\s*/\s*{tag}\s*>", re.IGNORECASE)
+    while (clean := end.sub("", text)) != text:
         text = clean
+    return text
 
 
 ATTACHMENTS_INSTRUCTION = """

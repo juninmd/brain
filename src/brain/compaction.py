@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 import time
 from datetime import UTC, datetime
 
@@ -45,7 +44,6 @@ KEEP_EVENTS = 20
 TIMEOUT = 60.0  # a tela só libera a próxima pergunta quando o resumo acaba
 RETRY_AFTER = 300.0
 FILE_CHARS = 2000
-_END = re.compile(r"<\s*/\s*conversa\s*>", re.IGNORECASE)
 
 PROMPT = """\
 Resuma a conversa abaixo, entre uma pessoa e o Brain (agente de DevOps). O resumo vai substituir
@@ -76,7 +74,9 @@ class BrainSummarizer(LlmEventSummarizer):
         self._paused_until = 0.0
 
     def _format_events_for_prompt(self, events: list[Event]) -> str:
-        return strip_end(super()._format_events_for_prompt([_name_files(e) for e in events]), _END)
+        return strip_end(
+            super()._format_events_for_prompt([_name_files(e) for e in events]), "CONVERSA"
+        )
 
     async def _allowed(self) -> bool:
         guard = self.guard

@@ -11,6 +11,7 @@ from google.adk.tools.function_tool import FunctionTool
 from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
+from brain.attachments import strip_end
 from brain.knowledge import KnowledgeStore, Passage
 from brain.memory import content_text, is_tool_continuation
 
@@ -37,9 +38,9 @@ def _format(passages: list[Passage]) -> str:
     lines = []
     for p in passages:
         where = f"{p.repo}/{p.path}" + (f" › {p.heading}" if p.heading else "")
-        body = p.text.replace(_END, "")
-        lines.append(f"[{where}]({p.url})\n{body}")
-    return "\n\n---\n\n".join(lines)
+        lines.append(f"[{where}]({p.url})\n{p.text}")
+    # No bloco inteiro: o título da seção também vem do documento.
+    return strip_end("\n\n---\n\n".join(lines), "BASE_DE_CONHECIMENTO")
 
 
 class KnowledgeRecallTool(BaseTool):
