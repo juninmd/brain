@@ -55,7 +55,10 @@ export function Composer({
   const [dismissed, setDismissed] = useState<string | null>(null);
   const menu = dismissed === draft ? null : suggest(draft, mentions);
   const selected = menu ? Math.min(picked, menu.options.length - 1) : 0;
-  useEffect(() => setPicked(0), [draft]);
+  useEffect(() => {
+    setPicked(0);
+    setDismissed(d => (d === draft ? d : null));
+  }, [draft]);
   useEffect(() => {
     if (menu) document.getElementById(`${listId}-${selected}`)?.scrollIntoView({block: 'nearest'});
   }, [menu, selected, listId]);
@@ -176,9 +179,7 @@ export function Composer({
         onPaste={onPaste}
         placeholder={dragging ? tr('Solte para anexar') : tr('Pergunte ao Brain')}
         rows={1}
-        role="combobox"
         aria-autocomplete="list"
-        aria-expanded={menu !== null}
         aria-controls={menu ? listId : undefined}
         aria-activedescendant={menu ? `${listId}-${selected}` : undefined}
         aria-label={tr('Mensagem para o Brain')}

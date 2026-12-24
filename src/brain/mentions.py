@@ -41,6 +41,7 @@ _MENTION = re.compile(r"\s*([@/])([A-Za-z0-9][A-Za-z0-9_.-]{0,99})(?:[\s,:]+|$)(
 HISTORY_MESSAGES = 6
 HISTORY_CHARS = 1200
 MAX_REQUEST = 12_000
+ROUTINE_NOTICE = '[Rotina agendada "'  # 1ª linha que `routine_message` põe antes do pedido
 
 MENTIONS_INSTRUCTION = """
 Se a mensagem começar com @nome, a pessoa escolheu o agente: delegue a ele, mesmo que outro
@@ -101,7 +102,8 @@ def _history(ctx: CallbackContext, root: str) -> str:
         if said:
             who = "Pessoa" if event.author == "user" else "Brain"
             lines.append(f"{who}: {said[:HISTORY_CHARS]}")
-    return "\n".join(lines[-HISTORY_MESSAGES:]).replace("</CONVERSA_ATE_AQUI>", "")
+    # Sem < nem >: uma fala antiga não fecha a marca que diz que isto é dado.
+    return "\n".join(lines[-HISTORY_MESSAGES:]).replace("<", "‹").replace(">", "›")
 
 
 class MentionPlugin(BasePlugin):
@@ -147,8 +149,8 @@ class MentionPlugin(BasePlugin):
         ):
             return None  # só a primeira chamada de cada mensagem
         text = "".join(p.text or "" for p in parts)
-        if callback_context.state.get("routine"):
-            text = text.partition("\n")[2]  # a 1ª linha é o aviso de rotina (routine_message)
+        if callback_context.state.get("routine") and text.startswith(ROUTINE_NOTICE):
+            text = text.partition("\n")[2]
         call = self._call(text, callback_context)
         if call is None or call.name not in llm_request.tools_dict:
             return None
