@@ -111,6 +111,7 @@ def _model_name(callback_context: CallbackContext, llm_response: LlmResponse) ->
 
 # Quem fala na execução em andamento, para o que roda fora dos callbacks (compaction.py).
 RUN_USER: ContextVar[str] = ContextVar("brain_run_user", default="")
+RUN_INVOCATION: ContextVar[str] = ContextVar("brain_run_invocation", default="")
 
 
 class GuardrailsPlugin(BasePlugin):
@@ -139,6 +140,7 @@ class GuardrailsPlugin(BasePlugin):
         self, *, invocation_context: InvocationContext, user_message: types.Content
     ) -> types.Content | None:
         RUN_USER.set(str(invocation_context.user_id))
+        RUN_INVOCATION.set(invocation_context.invocation_id)
         text = "".join(p.text or "" for p in (user_message.parts or []))
         self.audit.append(
             "user_message",

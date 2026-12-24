@@ -403,6 +403,6 @@ def build_app(
         root_agent=root,
         plugins=plugins,
         events_compaction_config=make_compaction(
-            settings.context_summary_tokens, model or make_model(settings), guard
+            settings.context_summary_tokens, model or make_model(settings), guard, limits
         ),
     )
