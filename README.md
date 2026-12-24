@@ -29,6 +29,8 @@ Só lê por padrão. Para escrever, pede a sua aprovação e deixa tudo na audit
 - **Você ensina pela tela.** Agentes, skills, hooks, plugins, rotinas e integrações MCP mudam sem deploy.
   Agentes e skills guardam o histórico, com restauração.
 - **Mede o que faz.** O rastro mostra cada passo e o custo. Uma resposta ruim vira teste em Avaliações.
+- **Seus outros agentes também usam.** Claude Code e outros clientes MCP consultam a documentação, a memória e o
+  próprio agente, só para leitura.
 - **Nada seu no repositório.** Contas, MCPs e ajustes ficam no banco de cada instalação; os segredos, cifrados.
 
 ## As telas
@@ -86,7 +88,7 @@ Docker e cluster estão em [Instalar e operar](docs/operacao.md).
 flowchart LR
   web["UI web (A2UI)"] --> access
   tg["Telegram"] --> root
-  a2a["Outros agentes (A2A)"] --> access
+  a2a["Outros agentes (A2A)<br/>e clientes MCP"] --> access
   access["access.py<br/>login do GitHub e papéis"] --> root
   root["Coordenador brain<br/>factory.py"] --> guard["Guardrails, tetos,<br/>hooks e auditoria"]
   guard --> llm["LiteLLM"]
@@ -131,7 +133,7 @@ As regras do código, os limites de segurança e o mapa dos módulos estão em [
 | [Conversa](docs/conversa.md) | chat, menções, anexos, rotinas, aprovações, custo, avaliações e idiomas |
 | [Agentes, skills, hooks e plugins](docs/agentes.md) | como ensinar o Brain sem mexer no código |
 | [Memória e conhecimento](docs/memoria-e-conhecimento.md) | o que ele lembra e o que lê dos repositórios |
-| [Integrações](docs/integracoes.md) | servidores MCP, marketplace e A2A |
+| [Integrações](docs/integracoes.md) | servidores MCP, marketplace, A2A e o Brain como servidor MCP |
 | [Nuvens](docs/cloud-mcp.md), [DevOps](docs/devops-mcp.md), [MCP do seu projeto](docs/mcp-auth.md), [contas pessoais](docs/user-credentials.md) | passo a passo de cada tipo de integração |
 | [Segurança](docs/seguranca.md) | o que é fixo e o que cada instalação ajusta |
 | [Instalar e operar](docs/operacao.md) | Docker, cluster, API e as tabelas do banco |

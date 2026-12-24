@@ -147,6 +147,10 @@ class Settings(BaseSettings):
     # Vazio = <BRAIN_PUBLIC_URL>/a2a/brain.
     a2a_public_url: str = ""
 
+    # --- Servidor MCP ---
+    # Expõe /mcp para Claude Code, Codex e outros clientes, com a mesma auth GitHub. Só leitura.
+    mcp_server_enabled: bool = False
+
     # --- Telegram (opcional) ---
     telegram_bot_token: SecretStr = SecretStr("")
     telegram_chat_id: int | None = None

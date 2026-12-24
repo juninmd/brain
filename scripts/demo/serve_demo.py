@@ -941,6 +941,7 @@ servers:
         f"marketplaces:\n  - {{repo: {demo_plugins.REPO}, title: Exemplo}}\n", encoding="utf-8"
     )
     settings = Settings(
+        mcp_server_enabled=True,
         _env_file=None,
         plugin_marketplaces_file=marketplaces,
         litellm_api_key=SecretStr("demo"),
