@@ -27,6 +27,7 @@ from brain.users import UserDirectory
 PREVIEW = 280
 MAX_STEPS = 400
 TRANSFER = "transfer_to_agent"
+SUMMARY = "resumo"  # compaction.AGENT
 CONFIRM = "adk_request_confirmation"
 
 
@@ -68,6 +69,28 @@ def build_trace(events: list[Event]) -> dict[str, Any]:
     for event in events:
         ts = float(event.timestamp or 0)
         author = event.author or ""
+        if event.actions.compaction is not None:
+            # Resumo das mensagens antigas (compaction.py): custa tokens, mas ninguém escreveu.
+            spent = event.usage_metadata
+            tin = int(spent.prompt_token_count or 0) if spent else 0
+            tout = int(spent.candidates_token_count or 0) if spent else 0
+            bucket = agents.setdefault(SUMMARY, {"calls": 0, "tokens_in": 0, "tokens_out": 0})
+            bucket["calls"] += 1
+            bucket["tokens_in"] += tin
+            bucket["tokens_out"] += tout
+            text = " ".join(
+                p.text or "" for p in event.actions.compaction.compacted_content.parts or []
+            )
+            steps.append(
+                {
+                    "kind": "summary",
+                    "ts": ts,
+                    "text": _clip(text),
+                    "tokens_in": tin,
+                    "tokens_out": tout,
+                }
+            )
+            continue
         content = event.content
         usage = event.usage_metadata
         if content and content.role == "user" and author == "user":

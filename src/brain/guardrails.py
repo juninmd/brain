@@ -6,6 +6,7 @@ import asyncio
 import hashlib
 import logging
 import threading
+from contextvars import ContextVar
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -108,6 +109,10 @@ def _model_name(callback_context: CallbackContext, llm_response: LlmResponse) ->
     return str(name or "desconhecido").removeprefix("litellm_proxy/")
 
 
+# Quem fala na execução em andamento, para o que roda fora dos callbacks (compaction.py).
+RUN_USER: ContextVar[str] = ContextVar("brain_run_user", default="")
+
+
 class GuardrailsPlugin(BasePlugin):
     def __init__(
         self,
@@ -133,6 +138,7 @@ class GuardrailsPlugin(BasePlugin):
     async def on_user_message_callback(
         self, *, invocation_context: InvocationContext, user_message: types.Content
     ) -> types.Content | None:
+        RUN_USER.set(str(invocation_context.user_id))
         text = "".join(p.text or "" for p in (user_message.parts or []))
         self.audit.append(
             "user_message",

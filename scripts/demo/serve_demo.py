@@ -231,8 +231,13 @@ def _json_in(value: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _size(part: types.Part) -> int:
+    data = part.function_call or part.function_response
+    return len(part.text or "") + (len(data.model_dump_json()) if data else 0)
+
+
 def _metered(llm_request: LlmRequest, response: LlmResponse) -> LlmResponse:
-    size = sum(len(p.text or "") for c in llm_request.contents for p in c.parts or [])
+    size = sum(_size(p) for c in llm_request.contents for p in c.parts or [])
     response.usage_metadata = types.GenerateContentResponseUsageMetadata(
         prompt_token_count=1800 + size // 3, candidates_token_count=60
     )
@@ -267,6 +272,9 @@ class DemoLlm(BaseLlm):
                     f"pelo LiteLLM.\n\nFonte: [{title}]({url})"
                 ),
             )
+            return
+        if text.startswith("Resuma a conversa abaixo"):
+            yield _metered(llm_request, _text(SUMMARY_ANSWER))
             return
         # Um pouco de espera e tokens plausíveis, para o rastro da conversa ter o que mostrar.
         await asyncio.sleep(0.35)
@@ -369,6 +377,12 @@ ATTACHMENT_ANSWER = (
     "2. O último deploy foi às 21:40, pouco antes do primeiro erro.\n"
     "3. A memória do nó passou de 80%.\n\n"
     "Quer que eu confira o estado atual no cluster?"
+)
+SUMMARY_ANSWER = (
+    "- Antonio acompanha o cluster k3s-main e pediu o estado várias vezes.\n"
+    "- cluster_agent: 5 pods; fila-worker (namespace fila) em CrashLoopBackOff, 7 reinícios; "
+    "nó com CPU 41% e memória 68%.\n"
+    "- Em aberto: decidir se reinicia o fila-worker. Nada foi aprovado ainda."
 )
 ROUTINE_ANSWER = (
     "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **fila-worker** "
@@ -881,6 +895,7 @@ servers:
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{data / 'memory.db'}"),
         memory_embedding_model="",  # demo sem LiteLLM: busca só por texto
         knowledge_refresh_hours=0,
+        context_summary_tokens=20_000,  # baixo, para o resumo aparecer em poucas perguntas
         github_token=SecretStr("demo-sem-rede"),  # só para a tela mostrar o indexador ativo
         knowledge_repos=[
             "juninmd/brain",

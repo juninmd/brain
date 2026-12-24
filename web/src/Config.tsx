@@ -240,6 +240,18 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
           </div>
 
           <label className="field">
+            <span>{tr('Resumir conversas a partir de (tokens)')} {fromDb('context_summary_tokens')}</span>
+            <input
+              type="number"
+              min={0}
+              step={10000}
+              value={d.context_summary_tokens}
+              onChange={e => set('context_summary_tokens', Number(e.target.value))}
+            />
+            <small>{tr('Passou disso, as mensagens antigas viram um resumo só para o modelo; na tela a conversa continua inteira. 0 = nunca.')}</small>
+          </label>
+
+          <label className="field">
             <span>{tr('Repositórios da base de conhecimento')} {fromDb('knowledge_repos')}</span>
             <textarea
               rows={4}
