@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import time
 from collections.abc import Iterator
@@ -11,7 +12,10 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from brain import sessions_api
+from brain.access import RUNNING
 from brain.config import Settings
+from brain.memory import BrainMemoryService
 from brain.runtime import AppRuntime
 from brain.server import create_server
 from tests.conftest import ScriptedLlm, fake_server_yaml
@@ -137,3 +141,51 @@ def test_only_the_owner_and_only_real_questions(chat: Chat, settings: Settings) 
     assert chat.rewind(asked).status_code == 404  # já saiu da conversa
     [entry] = [d for k, d in audit_kinds(settings) if k == "session_rewind"]
     assert entry["user"] == "juninmd" and "itens" not in str(entry)
+
+
+def test_waits_for_the_running_answer(chat: Chat, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cortar no meio de uma escrita aprovada perderia o resultado dela."""
+    monkeypatch.setattr(sessions_api, "WAIT_ANSWER", 0.3)
+    asked = chat.ask("quais são os itens?", text("3 e 4"))
+    during: list[int] = []
+
+    def rewind_from_another_tab(_: Any) -> Any:
+        assert RUNNING["juninmd", chat.id] == 1
+        during.append(1)
+        return text("ok")
+
+    chat.ask("e agora?", rewind_from_another_tab)
+    assert during == [1] and not RUNNING
+
+    RUNNING["juninmd", chat.id] += 1
+    try:
+        assert chat.rewind(asked).status_code == 409
+    finally:
+        RUNNING.clear()
+    assert chat.rewind(asked).status_code == 200
+
+
+def test_memory_saved_late_is_forgotten_too(chat: Chat, monkeypatch: pytest.MonkeyPatch) -> None:
+    normal = BrainMemoryService.add_events_to_memory
+
+    async def late(self: Any, **kw: Any) -> Any:
+        await asyncio.sleep(0.4)
+        return await normal(self, **kw)
+
+    monkeypatch.setattr(BrainMemoryService, "add_events_to_memory", late)
+    asked = chat.ask("apague o item 5 então", text("Não existe item 5."))
+    assert chat.rewind(asked).status_code == 200
+    time.sleep(0.6)
+    assert _episodes(chat.client, 0) == []
+
+
+def test_a_memory_failure_does_not_undo_the_rewind(
+    chat: Chat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(self: Any, **_: Any) -> int:
+        raise RuntimeError("banco fora do ar")
+
+    monkeypatch.setattr(BrainMemoryService, "forget_sources", broken)
+    asked = chat.ask("quais são os itens?", text("3 e 4"))
+    got = chat.rewind(asked)
+    assert got.status_code == 200 and got.json()["message"]["parts"]

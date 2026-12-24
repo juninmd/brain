@@ -233,6 +233,16 @@ export function activeEvents(events: AdkEvent[]): AdkEvent[] {
   return kept.reverse();
 }
 
+/**
+ * O id de uma pergunta que ficou sem resposta (ex.: a conexão caiu). Só vale a última da conversa, e
+ * só se nenhum outro balão já for ela: um texto repetido não pode cortar a conversa mais atrás.
+ */
+export function lostInvocation(turns: Turn[], text: string, events: AdkEvent[]): string | undefined {
+  const last = activeEvents(events).findLast(e => e.author === 'user' && e.content?.parts?.some(p => p.text || p.inlineData));
+  if (!last?.content?.parts?.some(p => p.text === text)) return undefined;
+  return turns.some(t => t.role === 'user' && t.invocation === last.invocationId) ? undefined : last.invocationId;
+}
+
 /** Só a última resposta, e só se nada foi aprovado nela: refazer pediria a mesma ação outra vez. */
 export function canRedo(turns: Turn[], index: number): boolean {
   const turn = turns[index];

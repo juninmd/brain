@@ -3,8 +3,9 @@
 **Voltar** (`POST /api/sessions/{id}/rewind`): refazer uma resposta ou editar uma pergunta corta a
 conversa antes daquela mensagem, com o rewind do ADK. O histórico só cresce: a parte cortada
 continua gravada (o rastro mostra), mas some da tela, do que o modelo lê, das aprovações pendentes
-e das lembranças de conversa. O que já foi feito fora daqui (uma escrita aprovada) não se desfaz.
-A resposta traz a mensagem original, com os anexos, para a tela mandar de novo.
+e das lembranças de conversa. Com uma resposta em andamento, recusa: cortar no meio de uma escrita
+aprovada perderia o resultado dela. O que já foi feito fora daqui (uma escrita aprovada) não se
+desfaz. A resposta traz a mensagem original, com os anexos, para a tela mandar de novo.
 
 **Renomear** (`PATCH /api/sessions/{id}`):
 O `PATCH` de sessão do ADK também grava estado, mas carimba a hora de agora: a conversa pularia
@@ -14,6 +15,8 @@ evento repete a hora da última atualização, então nem a ordem nem a revisão
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import uuid
 from collections.abc import Callable
 from typing import Any
@@ -30,11 +33,16 @@ from google.adk.sessions.base_session_service import GetSessionConfig
 from google.genai import types
 from pydantic import BaseModel, Field, field_validator
 
+from brain.access import RUNNING
 from brain.audit import AuditLog
-from brain.memory import BrainMemoryService
+from brain.memory_tools import MemoryPlugin
+
+log = logging.getLogger("brain.sessions")
 
 MAX_TITLE = 120
 ATTEMPTS = 5
+WAIT_ANSWER = 3.0  # quem clica em Parar e refaz logo não leva um erro
+WAIT_MEMORY = 15.0
 
 
 class TitleBody(BaseModel):
@@ -118,12 +126,29 @@ def question(events: list[Event]) -> Event | None:
     return first if asked else None
 
 
+async def _idle(login: str, session_id: str) -> bool:
+    for _ in range(int(WAIT_ANSWER / 0.1)):
+        if not RUNNING[login, session_id]:
+            return True
+        await asyncio.sleep(0.1)
+    return not RUNNING[login, session_id]
+
+
+async def _forget(memory: MemoryPlugin, app_name: str, login: str, sources: list[str]) -> None:
+    """A conversa já voltou: uma falha aqui não pode virar erro nem impedir de mandar de novo."""
+    try:
+        await memory.settle(WAIT_MEMORY)  # a lembrança é gravada em segundo plano
+        await memory.service.forget_sources(app_name=app_name, user_id=login, sources=sources)
+    except Exception:
+        log.exception("não consegui apagar as lembranças da pergunta refeita")
+
+
 def make_sessions_router(
     service: BaseSessionService,
     app_name: str,
     same_origin: Callable[[Request], None],
     audit: AuditLog,
-    memory: BrainMemoryService | None = None,
+    memory: MemoryPlugin | None = None,
 ) -> APIRouter:
     router = APIRouter(prefix="/api/sessions", include_in_schema=False)
 
@@ -143,6 +168,8 @@ def make_sessions_router(
         session_id: str, body: RewindBody, request: Request
     ) -> dict[str, Any]:
         login = str(request.state.github_login)
+        if not await _idle(login, session_id):
+            raise HTTPException(409, "espere a resposta em andamento terminar")
         try:
             cut = await rewind(service, app_name, login, session_id, body.invocation_id)
         except StaleSessionError:
@@ -150,9 +177,7 @@ def make_sessions_router(
         if cut is None:
             raise HTTPException(404, "mensagem não encontrada nesta conversa")
         if memory is not None:
-            await memory.forget_sources(
-                app_name=app_name, user_id=login, sources=[e.id for e in cut]
-            )
+            await _forget(memory, app_name, login, [e.id for e in cut])
         audit.append("session_rewind", user=login, session=session_id, events=len(cut))
         content = cut[0].content or types.Content(parts=[])
         return {"message": content.model_dump(mode="json", by_alias=True, exclude_none=True)}

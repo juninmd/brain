@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable
 from typing import Any
 from urllib.parse import quote
@@ -34,6 +35,8 @@ from brain.users import User, UserDirectory
 
 _USER_PATH = re.compile(r"^/apps/[^/]+/users/(?P<user>[^/]+)(?:/|$)")
 _RUN_PATHS = frozenset({"/run", "/run_sse"})
+# Respostas em andamento, por (login, conversa): voltar a conversa espera elas acabarem.
+RUNNING: Counter[tuple[str, str]] = Counter()
 # Cabe a mensagem com anexos (7 MB em base64, o teto da UI) com folga.
 MAX_RUN_BODY = 10_000_000
 
@@ -218,4 +221,11 @@ class AccessMiddleware:
                 return {"type": "http.request", "body": raw, "more_body": False}
             return await receive()
 
-        await self.app(scope, replay, send)
+        key = (user.login, str(data.get("session_id", data.get("sessionId"))))
+        RUNNING[key] += 1
+        try:
+            await self.app(scope, replay, send)
+        finally:
+            RUNNING[key] -= 1
+            if RUNNING[key] <= 0:
+                del RUNNING[key]

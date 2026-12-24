@@ -63,7 +63,7 @@ import {
 } from './adk';
 import {getApprovals, type PendingApproval} from './approvalsApi';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
-import {activeEvents, answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
+import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, type Theme} from './theme';
@@ -395,13 +395,14 @@ export default function App() {
     void send(userText(text, files.map(toInlineData)), text);
   };
 
+  const redoing = useRef(false);
   /** Manda de novo uma pergunta, igual ou com outro texto: a conversa volta para antes dela. */
   const redo = async (index: number, text?: string) => {
     const turn = turns[index];
-    if (busy || !session || turn?.role !== 'user') return;
+    if (busy || redoing.current || !session || turn?.role !== 'user') return;
+    redoing.current = true;
     try {
-      const events = turn.invocation ? [] : await getSessionEvents(user, session);
-      const invocation = turn.invocation ?? activeEvents(events).findLast(e => e.author === 'user' && e.content?.parts?.some(p => p.text === turn.text))?.invocationId;
+      const invocation = turn.invocation ?? lostInvocation(turns, turn.text, await getSessionEvents(user, session));
       if (!invocation) {
         // A pergunta nem chegou ao servidor: é só mandar.
         if (turn.files) throw new Error(tr('os anexos não chegaram; anexe de novo'));
@@ -415,6 +416,8 @@ export default function App() {
       void send(userText(text ?? turn.text, files), text ?? turn.text);
     } catch (e) {
       setToast(tr('Não consegui refazer: {error}', {error: e instanceof Error ? e.message : String(e)}));
+    } finally {
+      redoing.current = false;
     }
   };
 

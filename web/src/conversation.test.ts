@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {A2UI_TOOL, CONFIRM_TOOL, parseSseChunk, type AdkEvent, type Part} from './adk';
-import {activeEvents, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type ToolStep, type Turn} from './conversation';
+import {activeEvents, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, userTurn, type ToolStep, type Turn} from './conversation';
 
 const ev = (author: string, parts: Part[], partial = false): AdkEvent => ({
   author,
@@ -161,5 +161,18 @@ describe('refazer e editar', () => {
     expect([0, 1, 2, 3].map(i => canRedo(t, i))).toEqual([false, false, false, true]);
     expect(canRedo(resolveApproval(t, 'c', false), 3)).toBe(true);
     expect(canRedo(resolveApproval(t, 'c', true), 3)).toBe(false);
+  });
+});
+
+describe('lostInvocation: pergunta que ficou sem resposta', () => {
+  const asked = (text: string, invocationId: string): AdkEvent => ({author: 'user', invocationId, content: {role: 'user', parts: [{text}]}});
+  const said: AdkEvent = {author: 'brain', invocationId: 'e-1', content: {role: 'model', parts: [{text: 'tudo bem'}]}};
+  const screen: Turn[] = [...replay([asked('status?', 'e-1'), said]), userTurn('status?', [])];
+  it('acha a que chegou ao servidor', () => {
+    expect(lostInvocation(screen, 'status?', [asked('status?', 'e-1'), said, asked('status?', 'e-2')])).toBe('e-2');
+  });
+  it('não confunde com uma pergunta igual mais antiga', () => {
+    expect(lostInvocation(screen, 'status?', [asked('status?', 'e-1'), said])).toBeUndefined();
+    expect(lostInvocation(screen, 'outra', [asked('status?', 'e-1'), said])).toBeUndefined();
   });
 });
