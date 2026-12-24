@@ -708,6 +708,24 @@ class BrainMemoryService(BaseMemoryService):
             self._audit("memory_delete", id=memory_id, owner=owner, reason=reason or "tool")
         return deleted
 
+    async def forget_sources(self, *, app_name: str, user_id: str, sources: Sequence[str]) -> int:
+        """Apaga os episódios de perguntas refeitas (`source_id` = evento da pergunta)."""
+        owner = self._owner(user_id)
+        engine = await self._engine_ready()
+        t = self.table
+        async with engine.begin() as conn:
+            result = await conn.execute(
+                sa.delete(t).where(
+                    t.c.app == app_name,
+                    t.c.owner == owner,
+                    t.c.kind == EPISODE,
+                    t.c.source_id.in_(sources),
+                )
+            )
+        if result.rowcount:
+            self._audit("memory_delete", owner=owner, count=result.rowcount, reason="rewind")
+        return int(result.rowcount or 0)
+
     # ---- leitura
 
     def _item(self, row: Any, score: float | None = None) -> MemoryItem:

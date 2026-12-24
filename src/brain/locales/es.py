@@ -403,6 +403,7 @@ TEXTS: dict[str, str] = {
     "quem criou a rotina não é mais admin": "quien creó la rutina ya no es admin",
     "o nome precisa ter de 1 a {} caracteres": "el nombre debe tener de 1 a {} caracteres",
     "conversa não encontrada": "conversación no encontrada",
+    "mensagem não encontrada nesta conversa": "mensaje no encontrado en esta conversación",
     "a conversa está sendo atualizada, tente de novo": (
         "la conversación se está actualizando, inténtalo de nuevo"
     ),

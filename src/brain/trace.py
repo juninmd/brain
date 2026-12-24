@@ -68,6 +68,11 @@ def build_trace(events: list[Event]) -> dict[str, Any]:
     for event in events:
         ts = float(event.timestamp or 0)
         author = event.author or ""
+        if event.actions.rewind_before_invocation_id:
+            # O trecho refeito continua no rastro: os tokens dele foram gastos.
+            steps.append({"kind": "rewind", "ts": ts})
+            prev_ts = ts
+            continue
         content = event.content
         usage = event.usage_metadata
         if content and content.role == "user" and author == "user":

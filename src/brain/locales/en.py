@@ -407,6 +407,7 @@ TEXTS: dict[str, str] = {
     "quem criou a rotina não é mais admin": "whoever created the routine is no longer an admin",
     "o nome precisa ter de 1 a {} caracteres": "the name must have 1 to {} characters",
     "conversa não encontrada": "conversation not found",
+    "mensagem não encontrada nesta conversa": "message not found in this conversation",
     "a conversa está sendo atualizada, tente de novo": (
         "the conversation is being updated, try again"
     ),

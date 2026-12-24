@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {A2UI_TOOL, CONFIRM_TOOL, parseSseChunk, type AdkEvent, type Part} from './adk';
-import {applyEvent, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type ToolStep, type Turn} from './conversation';
+import {activeEvents, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, userTurn, type ToolStep, type Turn} from './conversation';
 
 const ev = (author: string, parts: Part[], partial = false): AdkEvent => ({
   author,
@@ -133,5 +133,33 @@ describe('anexos e cópia', () => {
       {author: 'user', content: {parts: [{text: '[ação na interface] {"name":"x","context":{}}'}]}},
     ]);
     expect(conversationText(turns)).toBe('**Você:**\n\nresuma\n📎 log.txt\n\n**Brain:**\n\nTudo **certo**.');
+  });
+});
+
+describe('refazer e editar', () => {
+  const q = (text: string, invocationId: string): AdkEvent => ({author: 'user', invocationId, content: {role: 'user', parts: [{text}]}});
+  const a = (text: string, invocationId: string): AdkEvent => ({...ev('brain', [{text}]), invocationId});
+  const back = (rewindBeforeInvocationId: string): AdkEvent => ({author: 'user', invocationId: `r-${rewindBeforeInvocationId}`, actions: {rewindBeforeInvocationId}});
+  const texts = (events: AdkEvent[]) => replay(events).map(t => (t.role === 'user' ? t.text : t.items.map(i => (i.type === 'text' ? i.text : '')).join('')));
+
+  it('reabre sem o trecho refeito, mesmo refeito duas vezes', () => {
+    const events = [q('um', '1'), a('A', '1'), q('dois', '2'), a('B', '2'), back('2'), q('dois!', '3'), a('C', '3'), back('3'), q('dois?', '4'), a('D', '4')];
+    expect(texts(events)).toEqual(['um', 'A', 'dois?', 'D']);
+    expect(texts([...events, back('1'), q('novo', '5')])).toEqual(['novo']);
+    expect(activeEvents([q('um', '1'), back('sumiu')])).toHaveLength(1);
+  });
+
+  it('ao vivo, a pergunta ganha o id com o primeiro evento da resposta', () => {
+    let t: Turn[] = [userTurn('oi')];
+    t = applyEvent(t, {...ev('brain', [{text: 'ol'}], true), invocationId: 'e-1'});
+    t = applyEvent(t, {...ev('brain', [{text: 'olá'}]), invocationId: 'e-2'});
+    expect(t[0]).toMatchObject({role: 'user', invocation: 'e-1'});
+  });
+
+  it('só refaz a última resposta, e não a que teve ação aprovada', () => {
+    const t = replay([q('um', '1'), a('A', '1'), q('apague', '2'), {...ev('brain', [{functionCall: {id: 'c', name: CONFIRM_TOOL, args: {originalFunctionCall: {name: 'x', args: {}}}}}]), invocationId: '2'}]);
+    expect([0, 1, 2, 3].map(i => canRedo(t, i))).toEqual([false, false, false, true]);
+    expect(canRedo(resolveApproval(t, 'c', false), 3)).toBe(true);
+    expect(canRedo(resolveApproval(t, 'c', true), 3)).toBe(false);
   });
 });
