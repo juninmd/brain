@@ -89,6 +89,9 @@ TEXTS: dict[str, str] = {
         "las instrucciones no pueden contener la marca de fin de bloque"
     ),
     "nome de modelo inválido (ex.: cloud/auto)": "nombre de modelo inválido (ej.: cloud/auto)",
+    "use 0 (nunca resumir) ou 20.000 tokens ou mais": (
+        "usa 0 (nunca resumir) o 20.000 tokens o más"
+    ),
     "o texto parece conter um segredo (token, senha ou chave); remova": (
         "el texto parece contener un secreto (token, contraseña o clave); quítalo"
     ),

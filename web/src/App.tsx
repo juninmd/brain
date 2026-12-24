@@ -993,6 +993,7 @@ const AUDIT_LABEL: Record<string, string> = {
   routine_config: tr('rotina'),
   credential_config: tr('credenciais'),
   attachment: tr('anexo'),
+  context_summary: tr('conversa resumida'),
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};
@@ -1040,6 +1041,7 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
                 {e.kind === 'tool_result' && `${String(e.data.tool ?? '')} ${e.data.ok ? '✓' : '✗'}`}
                 {e.kind === 'user_message' && `${tr('{n} caracteres', {n: e.data.chars ?? '?'})} · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
                 {e.kind === 'attachment' && `${String(e.data.count ?? '?')} · ${Math.ceil(Number(e.data.bytes ?? 0) / 1024)} KB`}
+                {e.kind === 'context_summary' && `${String(e.data.events ?? '?')} → ${tr('{n} caracteres', {n: e.data.chars ?? '?'})}`}
                 {e.kind === 'blocked' && String(e.data.reason ?? '')}
                 {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
                   `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? tr('apagada') : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${tr('{n} caracteres', {n: e.data.chars})}` : ''}`}

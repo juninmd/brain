@@ -19,6 +19,7 @@ from brain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a2ui_
 from brain.agent_tools import AGENT_TOOLS_INSTRUCTION, make_agent_tools
 from brain.attachments import ATTACHMENTS_INSTRUCTION, AttachmentsPlugin
 from brain.audit import AuditLog
+from brain.compaction import make_compaction
 from brain.config import Settings
 from brain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
 from brain.guardrails import DailyBudget, GuardrailsPlugin
@@ -402,4 +403,11 @@ def build_app(
     plugins.append(
         MentionPlugin(APP_NAME, agent_targets(root.sub_agents), skill_targets(active_skills))
     )
-    return App(name=APP_NAME, root_agent=root, plugins=plugins)
+    return App(
+        name=APP_NAME,
+        root_agent=root,
+        plugins=plugins,
+        events_compaction_config=make_compaction(
+            settings.context_summary_tokens, model or make_model(settings), guard, limits
+        ),
+    )

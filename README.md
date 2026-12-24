@@ -492,6 +492,11 @@ A auditoria (`guardrail`, `guardrail_config`) guarda só o tipo e a quantidade, 
 - **Auditoria imutável.** Toda mensagem (só o hash), chamada e resultado de tool vão para
   `data/audit/audit.jsonl` com hash-chain. `brain audit-verify` detecta adulteração.
 - **Kill switch.** Arquivo `data/KILL` ou `/kill` no Telegram param modelo e tools na hora.
+- **Conversas longas.** Passou de `CONTEXT_SUMMARY_TOKENS` tokens de entrada (padrão 80.000, ajustável
+  em Configurações, 0 desliga), as mensagens antigas viram um resumo só para o modelo: a conversa
+  não estoura o limite dele nem fica mais cara a cada pergunta. Na tela nada some, e o rastro
+  mostra o resumo e o que ele custou. O resumo respeita kill switch e orçamento, conta no uso da
+  pessoa e, se falhar, a conversa segue inteira.
 - **Orçamento.** `DAILY_LLM_CALL_CAP` por dia (persistido no banco) e `MAX_LLM_CALLS_PER_RUN` por
   pedido; teto opcional em dólar por dia (`DAILY_SPEND_CAP_USD`, lido do LiteLLM).
 - **API autenticada com GitHub.** Toda rota (menos `/healthz`) exige token GitHub de um login em

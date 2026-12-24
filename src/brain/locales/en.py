@@ -87,6 +87,9 @@ TEXTS: dict[str, str] = {
         "the instructions can't contain the end-of-block mark"
     ),
     "nome de modelo inválido (ex.: cloud/auto)": "invalid model name (e.g. cloud/auto)",
+    "use 0 (nunca resumir) ou 20.000 tokens ou mais": (
+        "use 0 (never summarize) or 20,000 tokens or more"
+    ),
     "o texto parece conter um segredo (token, senha ou chave); remova": (
         "the text seems to contain a secret (token, password or key); remove it"
     ),
