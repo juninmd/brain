@@ -38,7 +38,7 @@ export type SentFile = {name: string; image?: string};
 
 export type Turn =
   | {id: string; role: 'user'; text: string; /** Mensagem na sessão do ADK (para refazer ou editar). */ invocation?: string; files?: SentFile[]; action?: {name: string; context: unknown}}
-  | {id: string; role: 'agent'; items: Item[]; done: boolean};
+  | {id: string; role: 'agent'; items: Item[]; done: boolean; /** Mensagem na sessão do ADK (para votar). */ answered?: string};
 
 let seq = 0;
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
@@ -68,9 +68,12 @@ export function userTurn(text: string, files: SentFile[] = []): Turn {
   return {id: uid('u'), role: 'user', text, ...(files.length > 0 && {files})};
 }
 
-function currentAgentTurn(turns: Turn[]): [Turn[], Extract<Turn, {role: 'agent'}>] {
+function currentAgentTurn(turns: Turn[], invocation?: string): [Turn[], Extract<Turn, {role: 'agent'}>] {
   const last = turns.at(-1);
-  if (last?.role === 'agent' && !last.done) {
+  // Uma aprovação dada depois de outra pergunta responde com o id da mensagem antiga.
+  const other = last?.role === 'agent' && last.answered && invocation && last.answered !== invocation;
+  if (other) turns = closeTurns(turns);
+  if (last?.role === 'agent' && !last.done && !other) {
     const copy = {...last, items: [...last.items]};
     return [[...turns.slice(0, -1), copy], copy];
   }
@@ -80,6 +83,13 @@ function currentAgentTurn(turns: Turn[]): [Turn[], Extract<Turn, {role: 'agent'}
 
 /** Aplica um evento do ADK. Retorna novos turnos (imutável, pronto para setState). */
 export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
+  const next = reduceEvent(turns, ev);
+  const last = next.at(-1);
+  if (next === turns || !ev.invocationId || last?.role !== 'agent' || last.answered === ev.invocationId) return next;
+  return next.with(-1, {...last, answered: ev.invocationId});
+}
+
+function reduceEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   const parts = ev.content?.parts ?? [];
   const author = ev.author ?? APP;
 
@@ -101,13 +111,13 @@ export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   turns = markInvocation(turns, ev.invocationId);
 
   if (ev.errorMessage && !parts.length) {
-    const [next, turn] = currentAgentTurn(turns);
+    const [next, turn] = currentAgentTurn(turns, ev.invocationId);
     turn.items.push({type: 'error', key: uid('e'), text: ev.errorMessage});
     return next;
   }
   if (!parts.length) return turns;
 
-  const [next, turn] = currentAgentTurn(turns);
+  const [next, turn] = currentAgentTurn(turns, ev.invocationId);
   if (!ev.partial && author === APP && !parts.some(p => !p.thought && p.text)) {
     // A resposta final manda: se ela não tem texto (ex.: o servidor converteu uma chamada
     // "vazada" como texto em chamada de ferramenta), o texto parcial do streaming sai.

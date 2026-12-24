@@ -47,6 +47,7 @@ from brain.approvals import pending_confirmations
 from brain.audit import AuditLog
 from brain.config import Settings
 from brain.config_db import get_engine, routines
+from brain.feedback import FeedbackStore
 from brain.memory import redact
 from brain.users import UserDirectory
 
@@ -491,6 +492,8 @@ class RoutineScheduler:
             await self.sessions.delete_session(
                 app_name=app_name, user_id=user_id, session_id=session_id
             )
+            votes = FeedbackStore(self.settings)
+            await asyncio.to_thread(votes.drop_session, user_id, session_id)
         except Exception:
             log.exception("não consegui apagar a sessão anterior da rotina")
 

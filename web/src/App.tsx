@@ -63,6 +63,8 @@ import {
 } from './adk';
 import {AGENT_TOOLS, AgentChange} from './AgentChange';
 import {getApprovals, type PendingApproval} from './approvalsApi';
+import {getVotes, sendVote, type Vote} from './feedbackApi';
+import {VoteButtons} from './VoteButtons';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
@@ -216,6 +218,16 @@ export default function App() {
   const isAdmin = overview?.user?.role === 'admin';
   // Membro que abrir #agentes, #skills, #plugins, #hooks, #rotinas ou #avaliacoes cai na conversa (o servidor também recusa a API).
   const shown: View = (view === 'agents' || view === 'skills' || view === 'plugins' || view === 'hooks' || view === 'routines' || view === 'evals') && overview && !isAdmin ? 'chat' : view;
+  const [votes, setVotes] = useState<Record<string, Vote | undefined>>({});
+  useEffect(() => {
+    setVotes({});
+    if (!session) return;
+    let current = true;
+    getVotes(session)
+      .then(v => current && setVotes(v))
+      .catch(() => undefined);
+    return () => void (current = false);
+  }, [session]);
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
@@ -508,6 +520,17 @@ export default function App() {
     }
   };
 
+  const vote = async (invocation: string, value: Vote | 'none', note?: string) => {
+    if (!session) return;
+    try {
+      await sendVote(session, invocation, value, note);
+      setVotes(v => ({...v, [invocation]: value === 'none' ? undefined : value}));
+      if (value === 'down') setToast(tr('Enviado. Obrigado por avisar.'));
+    } catch (e) {
+      setToast(tr('Não consegui guardar o voto: {error}', {error: e instanceof Error ? e.message : String(e)}));
+    }
+  };
+
   const saveAsSkill = (turnId: string) => {
     const ctx = turnContext(turns, turnId);
     if (!ctx) return;
@@ -679,6 +702,8 @@ export default function App() {
                       processor={processor}
                       onAnswer={answer}
                       busy={busy}
+                      vote={t.answered ? votes[t.answered] : undefined}
+                      onVote={t.answered ? (v, note) => void vote(t.answered!, v, note) : undefined}
                       onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
                       onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
                     />
@@ -896,6 +921,8 @@ function AgentTurn({
   processor,
   onAnswer,
   busy,
+  vote,
+  onVote,
   onSaveSkill,
   onRedo,
 }: {
@@ -904,6 +931,8 @@ function AgentTurn({
   processor: Processor;
   onAnswer: (callId: string, ok: boolean) => void;
   busy: boolean;
+  vote?: Vote;
+  onVote?: (vote: Vote | 'none', note?: string) => void;
   onSaveSkill?: () => void;
   onRedo?: () => void;
 }) {
@@ -959,6 +988,7 @@ function AgentTurn({
             {onRedo && (
               <button className="copy-btn" onClick={onRedo} aria-label={tr('Refazer resposta')} title={tr('Refazer resposta')}><RefreshCw size={15} /></button>
             )}
+            {copyable && onVote && <VoteButtons vote={vote} onVote={onVote} />}
             {onSaveSkill && tools.length > 0 && (
               <button className="turn-action" onClick={onSaveSkill} title={tr('Transforma os passos desta resposta num rascunho de skill para você revisar')}>
                 <BookmarkPlus size={14} /> {tr('Salvar como skill')}
@@ -1077,6 +1107,8 @@ const AUDIT_LABEL: Record<string, string> = {
   attachment: tr('anexo'),
   context_summary: tr('conversa resumida'),
   session_rewind: tr('pergunta refeita'),
+  feedback: tr('voto numa resposta'),
+  feedback_done: tr('resposta ruim tratada'),
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};

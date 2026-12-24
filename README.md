@@ -163,6 +163,14 @@ O Brain não espera só você perguntar:
   skill ou o modelo. Cada rodada gasta tokens de verdade e entra no uso de quem rodou.
 
   ![Avaliações](docs/img/ui-avaliacoes.png)
+- **Voto na resposta**: os polegares embaixo de cada resposta dizem se ela serviu. O 👍 guarda só
+  o voto. O 👎 abre um campo para dizer o que faltou e, quando a pessoa envia, um admin vê em
+  *Avaliações → Respostas para melhorar* a pergunta, a resposta (com segredos tirados) e o
+  comentário; a tela avisa isso antes. *Virar teste* leva a pergunta para o conjunto
+  `respostas-ruins`: falta só dizer o que uma resposta boa precisa ter. O texto é apagado quando a
+  resposta é tratada, quando a pessoa tira o voto ou quando apaga a conversa.
+
+  ![Respostas para melhorar](docs/img/ui-votos.png)
 - **Rastro da conversa**: o botão de rota no topo da conversa abre o passo a passo dela: o que
   cada agente pensou (modelo, tokens e tempo), as ferramentas chamadas com os argumentos e um
   trecho da resposta (verde deu certo, vermelho deu erro), aprovações humanas e a resposta. No

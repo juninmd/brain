@@ -154,6 +154,8 @@ TEXTS: dict[str, str] = {
     "essa avaliação já está rodando": "that eval is already running",
     "espere a avaliação terminar": "wait for the eval to finish",
     "avaliação não encontrada": "eval not found",
+    "resposta não encontrada nesta conversa": "answer not found in this conversation",
+    "voto não encontrado": "vote not found",
     "já existe uma avaliação chamada {}": "there is already an eval called {}",
     # Hooks
     "{}: '{}' inválido (use letras, números, _, -, . e *)": (

@@ -133,6 +133,11 @@ def test_redact_removes_secrets(secret: str) -> None:
     assert secret not in out
 
 
+def test_redact_twice_is_the_same_as_once() -> None:
+    once = redact("o token: abc123 vazou")
+    assert redact(once) == once
+
+
 def test_redact_keeps_key_name_for_assignments() -> None:
     assert redact("a senha: abc123 e o token=zzz") == (f"a senha: {REDACTED} e o token={REDACTED}")
 

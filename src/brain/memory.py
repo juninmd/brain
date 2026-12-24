@@ -74,7 +74,7 @@ _SECRET_PATTERNS = [
     re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:[^\s@/]+@", re.I),  # usuário:senha@ em URL
     re.compile(
         r"(?i)\b(password|passwd|senha|secret|segredo|token|api[_\-]?key|client[_\-]?secret)"
-        r"(\s*[:=]\s*)(\S+)"
+        r"(\s*[:=]\s*)(?!\[segredo removido\](?:\s|$))(\S+)"  # `redact` duas vezes dá o mesmo
     ),
 ]
 
