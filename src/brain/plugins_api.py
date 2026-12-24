@@ -16,8 +16,10 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from brain import plugin_sandbox
 from brain.audit import AuditLog
 from brain.config import Settings
+from brain.plugin_code import set_allowed, stop_processes
 from brain.plugin_source import PluginFetcher, load_suggestions, parse_source
 from brain.plugin_store import InstalledPlugin, PluginStore, public_data
 from brain.plugins import PluginData, PluginError, PluginSource
@@ -43,10 +45,17 @@ class InstallBody(SourceBody):
     digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     # Servidores MCP que já entram ligados; os outros ficam desligados em Integrações.
     servers: list[str] | None = Field(None, max_length=50)
+    # Permissão do admin para rodar os hooks e servidores stdio deste pacote.
+    run_code: bool = False
 
 
 class Toggle(BaseModel):
     enabled: bool
+
+
+class CodeToggle(BaseModel):
+    allowed: bool
+    sha: str = Field(pattern=r"^[0-9a-f]{64}$")  # o pacote que a tela mostrou
 
 
 def _login(request: Request) -> str:
@@ -78,7 +87,16 @@ def make_plugins_router(
             skills=len(data.skills),
             agents=len(data.agents),
             hosts=sorted({urlsplit(s.url).hostname or "" for s in data.servers}),
+            hooks=len(data.hooks),
+            local_servers=len(data.local_servers),
+            code_sha=data.code_sha,
+            code_allowed=plugin.code_allowed,
         )
+
+    def apply(data: PluginData) -> None:
+        """Remonta o App e encerra o que ainda rodava da configuração anterior."""
+        reload()
+        stop_processes(settings, data.name)
 
     async def fetch(origin: PluginSource, sha: str = "") -> PluginData:
         data = await source.fetch(origin, sha)
@@ -95,6 +113,11 @@ def make_plugins_router(
             "up_to_date": bool(current and current.digest == digest),
             "adopts": await asyncio.to_thread(store.adopts, data),
             "changes": await asyncio.to_thread(store.changes, data),
+            # Mesmo pacote: a permissão que já existe vem marcada.
+            "code_allowed": bool(
+                current and current.code_allowed and current.data.code_sha == data.code_sha
+            ),
+            "sandbox": plugin_sandbox.available(),
         }
 
     @router.get("")
@@ -102,6 +125,7 @@ def make_plugins_router(
         installed = await asyncio.to_thread(store.load)
         return {
             "plugins": [p.public() for p in installed],
+            "sandbox": plugin_sandbox.available(),
             "marketplaces": [
                 m.model_dump() for m in load_suggestions(settings.plugin_marketplaces_file)
             ],
@@ -142,12 +166,16 @@ def make_plugins_router(
             updating = await asyncio.to_thread(store.check, data) is not None
             servers_on = None if body.servers is None else set(body.servers)
             plugin = await asyncio.to_thread(
-                store.install, data, login=_login(request), servers_on=servers_on
+                store.install,
+                data,
+                login=_login(request),
+                servers_on=servers_on,
+                run_code=body.run_code,
             )
         except PluginError as e:
             raise HTTPException(422, str(e)) from e
         record("update" if updating else "install", request, plugin)
-        reload()
+        apply(plugin.data)
         return plugin.public()
 
     @router.post("/{name}/enabled", dependencies=csrf)
@@ -160,7 +188,23 @@ def make_plugins_router(
         if plugin is None:
             raise HTTPException(404, "plugin não encontrado")
         record("enable" if body.enabled else "disable", request, plugin)
-        reload()
+        apply(plugin.data)
+        return plugin.public()
+
+    @router.post("/{name}/code", dependencies=csrf)
+    async def toggle_code(name: str, body: CodeToggle, request: Request) -> dict[str, Any]:
+        """Liga ou desliga a permissão de rodar código, sem reinstalar."""
+        try:
+            await asyncio.to_thread(
+                set_allowed, settings, name, body.sha, body.allowed, login=_login(request)
+            )
+        except PluginError as e:
+            raise HTTPException(409, str(e)) from e
+        plugin = store.get(name)
+        if plugin is None:
+            raise HTTPException(404, "plugin não encontrado")
+        record("allow_code" if body.allowed else "deny_code", request, plugin)
+        apply(plugin.data)
         return plugin.public()
 
     @router.delete("/{name}", dependencies=csrf)
@@ -171,7 +215,7 @@ def make_plugins_router(
             raise HTTPException(404, "plugin não encontrado") from e
         library.forget({s.name for s in plugin.data.skills})
         record("delete", request, plugin)
-        reload()
+        apply(plugin.data)
         return {"deleted": name}
 
     return router

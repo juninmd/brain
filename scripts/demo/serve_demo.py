@@ -872,6 +872,7 @@ servers:
         brain_owner_name="Antonio",
         mcp_servers_file=registry,
         audit_dir=data / "audit",
+        plugin_code_dir=data / "plugins",
         kill_file=data / "KILL",
         session_db_url=f"sqlite+aiosqlite:///{data / 'sessions.db'}",
         webui_dir=ROOT / "web" / "dist",

@@ -8,8 +8,8 @@ Um hook olha um momento da execução e, se casar, faz uma ação:
   só avisa.
 - `user_message` (mensagem de quem usa): casa com texto da mensagem; bloqueia ou avisa.
 
-Por que declarativo e não scripts (como os hooks do Claude Code ou dos agent plugins): um hook
-com código rodaria comando dentro do pod do Brain. Aqui o hook só **restringe** ou **avisa**:
+Hooks com código vêm só dos agent plugins, isolados e com permissão própria (`plugin_hooks.py`).
+Aqui o hook só **restringe** ou **avisa**:
 - nunca libera nada: bloquear e pedir aprovação só tiram poder; avisar só manda uma mensagem;
 - "pedir aprovação" usa a mesma confirmação humana do ADK (`request_confirmation`). Membro,
   identidade desconhecida e A2A não aprovam: o hook vira bloqueio para eles;

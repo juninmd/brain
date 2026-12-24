@@ -117,6 +117,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     CUSTOM_MCP_FILE=/app/data/mcp_servers.custom.yaml \
     SKILLS_DIR=/app/skills \
     CUSTOM_SKILLS_DIR=/app/data/skills \
+    PLUGIN_CODE_DIR=/app/data/plugins \
     USER_CREDENTIALS_FILE=/app/data/user_credentials.json
 USER 10001
 EXPOSE 8080

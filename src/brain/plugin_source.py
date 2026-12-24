@@ -11,6 +11,7 @@ import asyncio
 import gzip
 import io
 import json
+import posixpath
 import re
 import tarfile
 import tempfile
@@ -26,7 +27,7 @@ from pydantic import BaseModel
 
 from brain.config import Settings
 from brain.plugins import (
-    Files,
+    Package,
     PluginData,
     PluginError,
     PluginSource,
@@ -39,7 +40,7 @@ GITHUB_API = "https://api.github.com"
 MAX_TARBALL = 60_000_000
 MAX_UNPACKED = 400_000_000
 MAX_KEPT = 40_000_000
-MAX_FILE = 1_000_000
+MAX_FILE = 5_000_000  # um servidor MCP empacotado num arquivo só passa de 1 MB
 MAX_MARKETPLACE = 5_000_000
 CACHE_SECONDS = 300.0
 MARKETPLACE_FILES = (
@@ -120,9 +121,13 @@ class _Capped(io.RawIOBase):
         return chunk
 
 
-def read_tarball(raw: IO[bytes], path: str = "") -> Files:
-    """Arquivos comuns sob `path`, com caminhos relativos a ele."""
-    files: Files = {}
+def read_tarball(raw: IO[bytes], path: str = "") -> Package:
+    """Arquivos comuns sob `path`, com caminhos relativos a ele.
+
+    Links viram cópias do que apontam, só quando o alvo está dentro do próprio plugin.
+    """
+    files = Package()
+    links: dict[str, str] = {}
     kept = 0
     prefix = f"{path}/" if path else ""
     try:
@@ -133,7 +138,16 @@ def read_tarball(raw: IO[bytes], path: str = "") -> Files:
             for member in tar:
                 # O GitHub põe tudo dentro de `<dono>-<repo>-<sha>/`.
                 rel = member.name.partition("/")[2]
-                if not member.isreg() or not rel.startswith(prefix) or member.size > MAX_FILE:
+                if not rel.startswith(prefix):
+                    continue
+                name = rel[len(prefix) :]
+                if member.issym():
+                    links[name] = member.linkname
+                    continue
+                if not member.isreg() or not name or ".." in name.split("/"):
+                    continue
+                if member.size > MAX_FILE:
+                    files.skipped.append(name)
                     continue
                 handle = tar.extractfile(member)
                 if handle is None:
@@ -141,10 +155,31 @@ def read_tarball(raw: IO[bytes], path: str = "") -> Files:
                 kept += member.size
                 if kept > MAX_KEPT:
                     raise PluginError("plugin grande demais; aponte para a pasta dele")
-                files[rel[len(prefix) :]] = handle.read()
+                files[name] = handle.read()
+                if member.mode & 0o100:
+                    files.executable.add(name)
     except (tarfile.TarError, OSError, EOFError, zlib.error) as e:
         raise PluginError("não consegui ler o pacote baixado do GitHub") from e
+    _copy_links(files, links, kept)
     return files
+
+
+def _copy_links(files: Package, links: dict[str, str], kept: int) -> None:
+    for name, target in sorted(links.items()):
+        goal = posixpath.normpath(posixpath.join(posixpath.dirname(name), target))
+        if target.startswith("/") or goal == ".." or goal.startswith("../"):
+            continue  # sai do plugin
+        inside = [goal] if goal in files else [p for p in files if p.startswith(f"{goal}/")]
+        for source in inside:
+            copy = name + source[len(goal) :]
+            if copy in files:
+                continue
+            kept += len(files[source])
+            if kept > MAX_KEPT:
+                raise PluginError("plugin grande demais; aponte para a pasta dele")
+            files[copy] = files[source]
+            if source in files.executable:
+                files.executable.add(copy)
 
 
 # ---------------------------------------------------------------- marketplace

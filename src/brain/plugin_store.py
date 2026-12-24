@@ -17,11 +17,13 @@ from typing import Any
 
 from sqlalchemy import Connection, delete, insert, select, update
 
+from brain import plugin_sandbox
 from brain.config import Settings
-from brain.config_db import get_engine, mcp_servers, user_credentials
+from brain.config_db import get_engine, mcp_servers, plugin_code, user_credentials
 from brain.config_db import plugins as plugins_table
 from brain.mcp_registry import RegistryError, load_registry
 from brain.mcp_store import McpStore, StoredServer
+from brain.plugin_code import code_states, remove_files, save_code
 from brain.plugins import PluginData, PluginError, allowed_servers
 
 log = logging.getLogger("brain.plugins")
@@ -34,11 +36,15 @@ class InstalledPlugin:
     enabled: bool
     updated_by: str
     updated_at: str
+    code_allowed: bool = False
+    code_allowed_by: str = ""
 
     def public(self) -> dict[str, Any]:
         return {
             **public_data(self.data),
             "enabled": self.enabled,
+            "code_allowed": self.code_allowed,
+            "code_allowed_by": self.code_allowed_by,
             "updated_by": self.updated_by,
             "updated_at": self.updated_at,
         }
@@ -82,10 +88,21 @@ def _changes(old: PluginData, new: PluginData) -> list[str]:
         (before, after, "skill nova", "skill sai", "skill muda"),
         (agents_before, agents_after, "subagente novo", "subagente sai", "subagente muda"),
         (urls_before, urls_after, "servidor novo", "servidor sai", "servidor muda de URL"),
+        (
+            {s.name: s.model_dump() for s in old.local_servers},
+            {s.name: s.model_dump() for s in new.local_servers},
+            "servidor local novo",
+            "servidor local sai",
+            "servidor local muda",
+        ),
     ):
         out += [f"{added}: {n}" for n in b if n not in a]
         out += [f"{gone}: {n}" for n in a if n not in b]
         out += [f"{changed}: {n}" for n in b if n in a and a[n] != b[n]]
+    if old.hooks != new.hooks:
+        out.append("hooks mudam")
+    if old.code_sha and new.code_sha and old.code_sha != new.code_sha:
+        out.append("o código do pacote muda")
     return out
 
 
@@ -104,6 +121,7 @@ class PluginStore:
         except Exception:  # banco fora do ar não derruba o agente
             log.exception("não consegui ler os plugins do banco")
             return []
+        code = code_states(self.settings)
         out: list[InstalledPlugin] = []
         for row in rows:
             try:
@@ -111,8 +129,18 @@ class PluginStore:
             except ValueError:  # um registro ruim não derruba os outros
                 log.exception("plugin inválido no banco: %s", row.name)
                 continue
+            state = code.get(row.name)
+            same = state is not None and state.sha == data.code_sha and data.runs_code
             out.append(
-                InstalledPlugin(data, row.digest, row.enabled, row.updated_by, row.updated_at)
+                InstalledPlugin(
+                    data,
+                    row.digest,
+                    row.enabled,
+                    row.updated_by,
+                    row.updated_at,
+                    code_allowed=bool(same and state and state.allowed),
+                    code_allowed_by=state.allowed_by if same and state else "",
+                )
             )
         return out
 
@@ -143,11 +171,18 @@ class PluginStore:
             else:
                 keep.append(server)
         data.servers = keep
+        local = []
+        for item in data.local_servers:
+            if item.name in names:
+                data.ignore("mcp", item.original, f"já existe o servidor {item.name}")
+            else:
+                local.append(item)
+        data.local_servers = local
         return data
 
     def check(self, data: PluginData) -> InstalledPlugin | None:
         """O plugin instalado com esse nome, se for da mesma origem. De outra, recusa."""
-        if not data.skills and not data.servers and not data.agents:
+        if not (data.skills or data.servers or data.agents or data.runs_code):
             raise PluginError("o plugin não tem nada que o Brain possa usar")
         current = self.get(data.name)
         if current and (current.data.repo, current.data.path) != (data.repo, data.path):
@@ -167,15 +202,23 @@ class PluginStore:
     # ---- escrita
 
     def install(
-        self, data: PluginData, *, login: str, servers_on: set[str] | None = None
+        self,
+        data: PluginData,
+        *,
+        login: str,
+        servers_on: set[str] | None = None,
+        run_code: bool = False,
     ) -> InstalledPlugin:
         """Instala ou atualiza, com os servidores MCP, numa transação só.
 
         `servers_on` diz quais servidores novos já entram ligados (None = todos). Os que já
-        existiam mantêm o estado.
+        existiam mantêm o estado. `run_code` é a permissão para rodar os hooks e servidores
+        stdio **deste** pacote; sem ela, eles ficam guardados e parados.
         """
         with self._lock:
             current = self.check(data)
+            if run_code and data.runs_code and not plugin_sandbox.available():
+                raise PluginError("este servidor não consegue isolar o código do plugin; nada roda")
             now = datetime.now(UTC).isoformat(timespec="seconds")
             values = {
                 "data": data.model_dump_json(),
@@ -199,6 +242,7 @@ class PluginStore:
                     conn.execute(
                         insert(plugins_table).values(name=data.name, enabled=True, **values)
                     )
+                save_code(conn, data, allowed=run_code, login=login)
                 for name in set(servers) - {s.name for s in data.servers}:
                     _drop_server(conn, name)
                 for new in data.servers:
@@ -262,6 +306,8 @@ class PluginStore:
                 for server in servers:
                     _drop_server(conn, server)
                 conn.execute(delete(plugins_table).where(plugins_table.c.name == name))
+                conn.execute(delete(plugin_code).where(plugin_code.c.name == name))
+            remove_files(self.settings, name)
             return current
 
 

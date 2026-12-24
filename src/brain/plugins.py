@@ -3,7 +3,7 @@
 Um plugin junta skills, servidores MCP e subagentes num pacote só. Formatos aceitos:
 
 - **Agent Plugins** (https://agent-plugins.org, versões 1.0.0 e 1.1.0): `plugin.json` na raiz,
-  `skills/` e `mcp.json`. É o padrão aberto e tem prioridade.
+  `skills/`, `mcp.json` e, na 1.1.0, `hooks.json`. É o padrão aberto e tem prioridade.
 - **Formatos dos clientes** (Claude Code, Codex, Cursor, Copilot, Antigravity): manifesto em
   `.claude-plugin/plugin.json` e parecidos, `skills/` e `.mcp.json`.
 
@@ -15,8 +15,10 @@ Este módulo é puro: recebe os arquivos em memória e devolve um `PluginData`. 
 `plugin_source.py`; quem grava é `plugin_store.py`.
 
 Segurança (um plugin é texto e configuração de terceiros):
-- **Nada do pacote executa.** Hooks, scripts, comandos e servidores stdio ficam de fora, e a
-  tela mostra cada item ignorado com o motivo.
+- **Só dois itens do pacote executam:** hooks (`hooks.json`) e servidores MCP stdio, ambos do
+  padrão Agent Plugins. Aqui eles são só lidos; quem roda é `plugin_code.py`, com a permissão
+  do admin e dentro da cerca de `plugin_sandbox.py`. Scripts de skill, comandos e os hooks dos
+  formatos dos clientes ficam de fora, e a tela mostra cada item ignorado com o motivo.
 - Skills são reescritas só com nome, descrição, licença e corpo: `allowed-tools`, metadados do
   ADK e qualquer outro campo não passam. O nome ganha o prefixo do plugin.
 - Subagentes viram só nome, descrição e instruções. Modelo, hooks, permissões e servidores MCP
@@ -31,17 +33,20 @@ Segurança (um plugin é texto e configuração de terceiros):
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import posixpath
 import re
+import tarfile
 import tomllib
+from collections.abc import Iterable
 from typing import Any, Literal
 from urllib.parse import urlsplit
 
 import yaml
 from google.adk.skills import Skill, load_skill_from_markdown
 from google.adk.skills.models import Resources
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, PrivateAttr, ValidationError
 
 from brain.marketplace import snake
 from brain.mcp_store import HEADER_RE, ServerInput
@@ -69,7 +74,7 @@ VENDOR_MANIFESTS = {
 _VENDOR_MCP = (".mcp.json", "mcp.json", "mcp_config.json")
 # Componentes que existem nos formatos, mas que o Brain não usa.
 _UNSUPPORTED = {
-    "hooks": "hooks executam comandos; o Brain não roda código de plugins",
+    "hooks": "hooks fora do padrão; o Brain roda só o hooks.json do Agent Plugins 1.1",
     "commands": "comandos de barra não existem no Brain; só skills",
     "lspServers": "servidores de linguagem não se aplicam aqui",
     "outputStyles": "estilos de saída não se aplicam aqui",
@@ -77,7 +82,7 @@ _UNSUPPORTED = {
     "bin": "executáveis não rodam no Brain",
 }
 _UNSUPPORTED_PATHS = {
-    "hooks": ("hooks/", "hooks.json"),
+    "hooks": ("hooks/",),
     "commands": ("commands/",),
     "lspServers": (".lsp.json",),
     "outputStyles": ("output-styles/",),
@@ -92,7 +97,23 @@ MAX_AGENT_DESCRIPTION = 600  # vai inteira para o prompt do coordenador
 MAX_RESOURCES_PER_SKILL = 400
 MAX_PLUGIN_BYTES = 4_000_000  # texto guardado no banco, por plugin
 
+# Pacote guardado para rodar (só quando há hooks ou servidores stdio).
+MAX_CODE_BYTES = 20_000_000
+MAX_HOOKS = 40
+MAX_ARGS = 60
+
+HOOK_EVENTS = ("SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop")
+
 Files = dict[str, bytes]
+
+
+class Package(Files):
+    """Arquivos do plugin, com o que o dicionário não guarda."""
+
+    def __init__(self, files: Files | None = None) -> None:
+        super().__init__(files or {})
+        self.executable: set[str] = set()
+        self.skipped: list[str] = []  # grandes demais para guardar
 
 
 class PluginError(ValueError):
@@ -137,6 +158,24 @@ class PluginServer(BaseModel):
     user_scheme: str = "Bearer"
 
 
+class LocalServer(BaseModel):
+    """Servidor MCP stdio: roda no pod, na cerca. Os marcadores ainda estão nos textos."""
+
+    name: str
+    original: str
+    description: str
+    command: str
+    args: list[str] = Field(default_factory=list)
+    env: dict[str, str] = Field(default_factory=dict)
+    cwd: str = ""
+
+
+class PluginHook(BaseModel):
+    event: str
+    command: str
+    args: list[str] = Field(default_factory=list)
+
+
 class PluginAgent(BaseModel):
     """Subagente: vira um especialista do Brain (ver plugin_agents.py)."""
 
@@ -172,7 +211,18 @@ class PluginData(BaseModel):
     skills: list[PluginSkill] = Field(default_factory=list)
     servers: list[PluginServer] = Field(default_factory=list)
     agents: list[PluginAgent] = Field(default_factory=list)
+    local_servers: list[LocalServer] = Field(default_factory=list)
+    hooks: list[PluginHook] = Field(default_factory=list)
+    code_sha: str = ""  # sha256 do pacote que os hooks e servidores locais usam
+    code_files: int = 0
     ignored: list[Ignored] = Field(default_factory=list)
+
+    # O pacote em si não entra no JSON: vai para a própria tabela (plugin_code.py).
+    _code: bytes = PrivateAttr(default=b"")
+
+    @property
+    def runs_code(self) -> bool:
+        return bool(self.hooks or self.local_servers)
 
     def digest(self) -> str:
         """Impressão digital do que foi revisado: a instalação exige a mesma."""
@@ -181,6 +231,19 @@ class PluginData(BaseModel):
 
     def ignore(self, kind: str, name: str, reason: str) -> None:
         self.ignored.append(Ignored(kind=kind, name=_clip(name, 120), reason=_clip(reason, 300)))
+
+
+def pack_code(files: Files, executable: Iterable[str]) -> bytes:
+    """Tar determinístico: os mesmos arquivos dão sempre o mesmo sha256."""
+    runnable = set(executable)
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w", format=tarfile.PAX_FORMAT) as tar:
+        for path in sorted(files):
+            info = tarfile.TarInfo(path)
+            info.size = len(files[path])
+            info.mode = 0o555 if path in runnable else 0o444
+            tar.addfile(info, io.BytesIO(files[path]))
+    return out.getvalue()
 
 
 def _clip(value: Any, n: int) -> str:
@@ -338,12 +401,15 @@ def _markdown(raw: bytes, label: str) -> tuple[dict[str, Any], str]:
     return fm, redact_tokens((match.group(2) or "").strip())
 
 
-def _skill_dirs(files: Files, roots: list[str]) -> list[str]:
-    """Pastas com SKILL.md: a própria raiz indicada ou as filhas diretas dela."""
+def _skill_dirs(files: Files, roots: list[str], *, children_only: bool = False) -> list[str]:
+    """Pastas com SKILL.md: a própria raiz indicada ou as filhas diretas dela.
+
+    O padrão aceita só as filhas diretas de `skills/` (`children_only`).
+    """
     found: list[str] = []
     for root in roots:
         prefix = f"{root}/" if root else ""
-        if f"{prefix}SKILL.md" in files:
+        if f"{prefix}SKILL.md" in files and not children_only:
             found.append(root)
             continue
         for path in sorted(files):
@@ -436,9 +502,11 @@ def _read_skill(data: PluginData, files: Files, folder: str, budget: int) -> Plu
     return skill
 
 
-def _add_skills(data: PluginData, files: Files, roots: list[str]) -> None:
+def _add_skills(
+    data: PluginData, files: Files, roots: list[str], *, children_only: bool = False
+) -> None:
     total = 0
-    for folder in _skill_dirs(files, roots):
+    for folder in _skill_dirs(files, roots, children_only=children_only):
         label = posixpath.basename(folder) or data.name
         if len(data.skills) >= MAX_SKILLS:
             data.ignore("skill", label, f"limite de {MAX_SKILLS} skills por plugin")
@@ -521,7 +589,7 @@ def _read_agent(data: PluginData, files: Files, path: str) -> PluginAgent:
     )
 
 
-def _mentions(names: list[str], server: PluginServer) -> bool:
+def _mentions(names: list[str], server: PluginServer | LocalServer) -> bool:
     """`mcp__status__get`, `mcp__plugin_kit_status__*`, `status/*` ou `status` citam `status`."""
     key = slug(server.original).replace("-", "_")
     for name in names:
@@ -538,11 +606,15 @@ def _mentions(names: list[str], server: PluginServer) -> bool:
     return False
 
 
+def every_server(data: PluginData) -> list[PluginServer | LocalServer]:
+    return [*data.servers, *data.local_servers]
+
+
 def allowed_servers(data: PluginData, agent: PluginAgent) -> list[str]:
     """Servidores do plugin que o subagente pode usar (nomes no Brain)."""
     return [
         s.name
-        for s in data.servers
+        for s in every_server(data)
         if (agent.tools is None or _mentions(agent.tools, s)) and not _mentions(agent.denied, s)
     ]
 
@@ -666,7 +738,7 @@ def _read_server(data: PluginData, key: str, raw: Any, *, standard: bool) -> Plu
         raise PluginError("configuração inválida")
     kind = raw.get("type")
     if kind == "stdio" or "command" in raw:
-        raise PluginError("servidor local (stdio) executaria um comando; só servidores remotos")
+        raise PluginError("servidor local (stdio) só no padrão Agent Plugins (mcp.json)")
     if kind == "sse":
         raise PluginError("só SSE (legado); o Brain usa Streamable HTTP")
     if standard:
@@ -704,19 +776,92 @@ def _read_server(data: PluginData, key: str, raw: Any, *, standard: bool) -> Plu
     return server
 
 
-def _add_servers(data: PluginData, servers: dict[str, Any], *, standard: bool) -> None:
+def _command(files: Files, value: Any) -> str:
+    """Um programa do sistema (`node`) ou um arquivo do pacote (`./bin/x`), nunca um shell."""
+    if not isinstance(value, str) or not value or len(value) > 300 or re.search(r"[\s\0]", value):
+        raise PluginError("command precisa ser um programa só, sem espaços")
+    if not value.startswith("./"):
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", value):
+            raise PluginError("command precisa ser um nome de programa ou começar com ./")
+        return value
+    path = safe_path(value)
+    if path not in files:
+        raise PluginError(f"command {value[:80]} não existe no pacote")
+    return f"./{path}"
+
+
+def _strings(value: Any, field: str) -> list[str]:
+    ok = isinstance(value, list) and len(value) <= MAX_ARGS
+    if not ok or not all(isinstance(a, str) and len(a) <= 4000 and "\0" not in a for a in value):
+        raise PluginError(f"{field} precisa ser uma lista de textos (até {MAX_ARGS})")
+    return list(value)
+
+
+def _server_cwd(value: Any) -> str:
+    """`./pasta`, ou dentro de `${PLUGIN_ROOT}` / `${PLUGIN_DATA}`."""
+    if not isinstance(value, str) or not value:
+        raise PluginError("cwd precisa ser texto")
+    base, _, rest = value.partition("/")
+    if base not in {".", "${PLUGIN_ROOT}", "${PLUGIN_DATA}"}:
+        raise PluginError("cwd precisa ficar dentro do plugin")
+    path = safe_path(rest)
+    return f"{base}/{path}" if path else base
+
+
+def _read_local(data: PluginData, files: Files, key: str, raw: dict[str, Any]) -> LocalServer:
+    if set(raw) - {"type", "command", "args", "env", "cwd", "extensions"}:
+        raise PluginError("campos fora do padrão Agent Plugins")
+    if not isinstance(raw.get("extensions", {}), dict):
+        raise PluginError("extensions precisa ser um objeto")
+    env = raw.get("env", {})
+    if not isinstance(env, dict) or len(env) > MAX_ARGS:
+        raise PluginError("env precisa ser um objeto de textos")
+    for name, value in env.items():
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name) or not isinstance(value, str):
+            raise PluginError("env precisa ser um objeto de textos")
+        if "\0" in value:
+            raise PluginError("env precisa ser um objeto de textos")
+    if {"PLUGIN_ROOT", "PLUGIN_DATA"} & env.keys():
+        raise PluginError("env não pode definir PLUGIN_ROOT nem PLUGIN_DATA")
+    base, own = snake(data.name), snake(key)
+    name = own if own.startswith(base) else snake(f"{base}_{own}")
+    if not re.fullmatch(r"[a-z][a-z0-9_]{1,40}", name):
+        raise PluginError("nome de servidor inválido")
+    about = f"{key} (plugin {data.title})" + (f": {data.description}" if data.description else "")
+    return LocalServer(
+        name=name,
+        original=key,
+        description=_clip(about, 300),
+        command=_command(files, raw.get("command")),
+        args=_strings(raw.get("args", []), "args"),
+        env=env,
+        cwd=_server_cwd(raw["cwd"]) if "cwd" in raw else ".",
+    )
+
+
+def _add_servers(
+    data: PluginData, files: Files, servers: dict[str, Any], *, standard: bool
+) -> None:
     for raw_key, raw in servers.items():
         key = _clip(raw_key, 60) or "mcp"
         try:
-            if len(data.servers) >= MAX_SERVERS:
+            known = every_server(data)
+            if len(known) >= MAX_SERVERS:
                 raise PluginError(f"limite de {MAX_SERVERS} servidores por plugin")
-            server = _read_server(data, key, raw, standard=standard)
-            if any(s.name == server.name for s in data.servers):
+            server: PluginServer | LocalServer
+            if standard and isinstance(raw, dict) and raw.get("type") == "stdio":
+                server = _read_local(data, files, key, raw)
+            else:
+                server = _read_server(data, key, raw, standard=standard)
+            if any(s.name == server.name for s in known):
                 raise PluginError("nome repetido no plugin")
         except PluginError as e:
             data.ignore("mcp", key, str(e))
             continue
-        data.servers.append(server)
+        if isinstance(server, LocalServer):
+            data.local_servers.append(server)
+        else:
+            data.servers.append(server)
 
 
 def _standard_servers(data: PluginData, files: Files, version: str) -> None:
@@ -728,7 +873,7 @@ def _standard_servers(data: PluginData, files: Files, version: str) -> None:
             raise PluginError("mcp.json aceita só $schema e mcpServers")
         if _version_of(doc, "mcp") != version:
             raise PluginError("versão do mcp.json diferente da do plugin.json")
-        _add_servers(data, _mcp_map(doc), standard=True)
+        _add_servers(data, files, _mcp_map(doc), standard=True)
     except PluginError as e:  # desliga só o MCP; as skills continuam
         data.ignore("mcp", "mcp.json", str(e))
 
@@ -748,10 +893,103 @@ def _vendor_servers(data: PluginData, files: Files, manifest: dict[str, Any]) ->
             merged.update(_mcp_map(item))
         except PluginError as e:
             data.ignore("mcp", label, str(e))
-    _add_servers(data, merged, standard=False)
+    _add_servers(data, files, merged, standard=False)
+
+
+# ---------------------------------------------------------------- hooks
+
+
+def _read_hook(files: Files, event: str, raw: Any) -> PluginHook:
+    if (
+        not isinstance(raw, dict)
+        or set(raw) - {"command", "args", "extensions"}
+        or not isinstance(raw.get("extensions", {}), dict)
+    ):
+        raise PluginError("cada hook aceita só command, args e extensions")
+    return PluginHook(
+        event=event,
+        command=_command(files, raw.get("command")),
+        args=_strings(raw.get("args", []), "args"),
+    )
+
+
+def _standard_hooks(data: PluginData, files: Files, version: str) -> None:
+    """`hooks.json`, que existe a partir da 1.1.0. Um erro no arquivo desliga só os hooks."""
+    if "hooks.json" not in files:
+        return
+    if version == "1.0.0":
+        data.ignore("hooks", "hooks.json", "hooks são do Agent Plugins 1.1; este pacote é 1.0")
+        return
+    found: list[PluginHook] = []
+    try:
+        doc = _json(files, "hooks.json")
+        if not isinstance(doc, dict) or set(doc) != {"$schema", "hooks"}:
+            raise PluginError("hooks.json aceita só $schema e hooks")
+        if _version_of(doc, "hooks") != version:
+            raise PluginError("versão do hooks.json diferente da do plugin.json")
+        events = doc["hooks"]
+        if not isinstance(events, dict):
+            raise PluginError("hooks precisa ser um objeto")
+        for event, handlers in events.items():
+            if event not in HOOK_EVENTS:
+                data.ignore("hooks", event, "evento desconhecido")
+                continue
+            if not isinstance(handlers, list) or not handlers:
+                data.ignore("hooks", event, "cada evento precisa de uma lista de comandos")
+                continue
+            for number, raw in enumerate(handlers, 1):
+                try:
+                    if len(found) >= MAX_HOOKS:
+                        raise PluginError(f"limite de {MAX_HOOKS} hooks por plugin")
+                    found.append(_read_hook(files, event, raw))
+                except PluginError as e:  # só este comando fica de fora
+                    data.ignore("hooks", f"{event} #{number}", str(e))
+    except PluginError as e:
+        data.ignore("hooks", "hooks.json", str(e))
+        return
+    data.hooks = found
+
+
+def _attach_code(data: PluginData, files: Files) -> None:
+    """Guarda o pacote quando algo nele vai rodar. Sem o pacote inteiro, nada roda."""
+    if not data.runs_code:
+        return
+    skipped = files.skipped if isinstance(files, Package) else []
+    if skipped:
+        names = ", ".join(skipped[:3])
+        data.ignore("anexo", f"{len(skipped)} arquivo(s): {names}", "binário ou acima do limite")
+    if sum(map(len, files.values())) > MAX_CODE_BYTES:
+        reason = f"pacote acima de {MAX_CODE_BYTES // 1_000_000} MB; o código dele não roda"
+        for server in data.local_servers:
+            data.ignore("mcp", server.original, reason)
+        if data.hooks:
+            data.ignore("hooks", "hooks.json", reason)
+        data.local_servers, data.hooks = [], []
+        return
+    data._code = pack_code(files, files.executable if isinstance(files, Package) else ())
+    data.code_sha = hashlib.sha256(data._code).hexdigest()
+    data.code_files = len(files)
 
 
 # ---------------------------------------------------------------- leitura
+
+_KNOWN_FIELDS = frozenset(
+    [
+        "$schema",
+        "name",
+        "displayName",
+        "version",
+        "description",
+        "author",
+        "homepage",
+        "repository",
+        "license",
+        "keywords",
+        "privacyPolicyUrl",
+        "termsOfServiceUrl",
+        "extensions",
+    ]
+)
 
 
 def read_plugin(files: Files, entry: dict[str, Any] | None = None) -> PluginData:
@@ -775,9 +1013,13 @@ def read_plugin(files: Files, entry: dict[str, Any] | None = None) -> PluginData
         format=f"{fmt} {version}".strip(),
     )
     if version:
-        _add_skills(data, files, ["skills"])
+        for key in sorted(manifest.keys() - _KNOWN_FIELDS):
+            data.ignore("campo", key, "campo fora do padrão Agent Plugins")
+        _add_skills(data, files, ["skills"], children_only=True)
         _standard_servers(data, files, version)
+        _standard_hooks(data, files, version)
         _standard_agents(data, files)
+        _attach_code(data, files)
     else:
         roots: list[str] = []
         listed = _as_list(entry.get("skills")) if entry else []
@@ -802,6 +1044,10 @@ def read_plugin(files: Files, entry: dict[str, Any] | None = None) -> PluginData
         _add_agents(data, files, list(dict.fromkeys([*paths, *extra])))
     for kind, reason in _UNSUPPORTED.items():
         inside = [p for p in files if p.startswith(_UNSUPPORTED_PATHS[kind])]
+        if kind in {"hooks", "bin"} and data.runs_code:
+            continue  # pastas de apoio dos comandos que o pacote declara
+        if kind == "hooks" and not version:
+            inside += [p for p in files if p == "hooks.json"]
         if inside or (not version and manifest.get(kind)):
             data.ignore(kind, f"{len(inside)} arquivo(s)" if inside else "no manifesto", reason)
     return data

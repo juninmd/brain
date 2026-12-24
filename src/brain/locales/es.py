@@ -354,9 +354,6 @@ TEXTS: dict[str, str] = {
         "auth de la extensión solo acepta github_identity"
     ),
     "configuração inválida": "configuración inválida",
-    "servidor local (stdio) executaria um comando; só servidores remotos": (
-        "un servidor local (stdio) ejecutaría un comando; solo servidores remotos"
-    ),
     "só SSE (legado); o Brain usa Streamable HTTP": "solo SSE (legado); Brain usa Streamable HTTP",
     "sem URL": "sin URL",
     "plugin sem nome válido": "plugin sin nombre válido",
@@ -384,9 +381,6 @@ TEXTS: dict[str, str] = {
     "binário ou acima do limite": "binario o por encima del límite",
     "extensão de um cliente; daqui o Brain só usa os subagentes": (
         "extensión de un cliente; de aquí Brain solo usa los subagentes"
-    ),
-    "hooks executam comandos; o Brain não roda código de plugins": (
-        "los hooks ejecutan comandos; Brain no ejecuta código de plugins"
     ),
     "comandos de barra não existem no Brain; só skills": (
         "los comandos de barra no existen en Brain; solo skills"
@@ -757,5 +751,51 @@ TEXTS: dict[str, str] = {
     ): (
         "Úsala cuando una app del clúster K3s esté caída, con pods reiniciando, en "
         "CrashLoopBackOff, con un deploy trabado o cuando pregunten por qué falló un deploy."
+    ),
+    # Plugins: hooks e servidores locais
+    "Pedido bloqueado pelo plugin {name}: {message}": (
+        "Solicitud bloqueada por el plugin {name}: {message}"
+    ),
+    "este servidor não consegue isolar o código do plugin; nada roda": (
+        "este servidor no puede aislar el código del plugin; no se ejecuta nada"
+    ),
+    "servidor local (stdio) só no padrão Agent Plugins (mcp.json)": (
+        "servidor local (stdio) solo en el estándar Agent Plugins (mcp.json)"
+    ),
+    "command precisa ser um programa só, sem espaços": (
+        "command debe ser un solo programa, sin espacios"
+    ),
+    "command precisa ser um nome de programa ou começar com ./": (
+        "command debe ser un nombre de programa o empezar con ./"
+    ),
+    "command {} não existe no pacote": ("command {} no existe en el paquete"),
+    "{} precisa ser uma lista de textos (até {})": ("{} debe ser una lista de textos (hasta {})"),
+    "cwd precisa ser texto": ("cwd debe ser texto"),
+    "cwd precisa ficar dentro do plugin": ("cwd debe quedar dentro del plugin"),
+    "env precisa ser um objeto de textos": ("env debe ser un objeto de textos"),
+    "env não pode definir PLUGIN_ROOT nem PLUGIN_DATA": (
+        "env no puede definir PLUGIN_ROOT ni PLUGIN_DATA"
+    ),
+    "nome de servidor inválido": ("nombre de servidor inválido"),
+    "cada hook aceita só command, args e extensions": (
+        "cada hook acepta solo command, args y extensions"
+    ),
+    "cada evento precisa de uma lista de comandos": ("cada evento necesita una lista de comandos"),
+    "hooks.json aceita só $schema e hooks": ("hooks.json acepta solo $schema y hooks"),
+    "hooks precisa ser um objeto": ("hooks debe ser un objeto"),
+    "versão do hooks.json diferente da do plugin.json": (
+        "la versión de hooks.json es distinta de la de plugin.json"
+    ),
+    "limite de {} hooks por plugin": ("límite de {} hooks por plugin"),
+    "evento desconhecido": ("evento desconocido"),
+    "hooks são do Agent Plugins 1.1; este pacote é 1.0": (
+        "los hooks son de Agent Plugins 1.1; este paquete es 1.0"
+    ),
+    "pacote acima de {} MB; o código dele não roda": (
+        "paquete de más de {} MB; su código no se ejecuta"
+    ),
+    "campo fora do padrão Agent Plugins": ("campo fuera del estándar Agent Plugins"),
+    "hooks fora do padrão; o Brain roda só o hooks.json do Agent Plugins 1.1": (
+        "hooks fuera del estándar; Brain solo ejecuta el hooks.json de Agent Plugins 1.1"
     ),
 }

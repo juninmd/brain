@@ -855,6 +855,15 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 .plugin-server input { width: auto; flex: none; }
 .plugin-server > span { display: grid; min-width: 0; }
 .plugin-server > span span { font-size: 11.5px; overflow-wrap: anywhere; }
+.plugin-command { display: flex; align-items: flex-start; gap: 10px; }
+.plugin-command > svg, .plugin-allow > svg { flex: none; }
+.plugin-command > svg { margin-top: 3px; }
+.plugin-command > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.plugin-command code { justify-self: start; font-family: var(--mono, ui-monospace, monospace); font-size: 12px; }
+.plugin-allow { align-items: flex-start; border: 1px solid rgb(var(--amber-rgb) / 0.45); }
+.plugin-allow > svg { color: var(--amber); }
+.plugin-allow > span { gap: 4px; }
+.server-card > .plugin-code { margin-left: 31px; margin-top: 4px; }
 
 /* ---------- celular ---------- */
 @media (max-width: 780px) {
