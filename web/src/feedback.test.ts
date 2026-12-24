@@ -11,6 +11,11 @@ describe('voto na resposta', () => {
     expect(answered(turns)).toEqual(['e-1', 'e-2']);
   });
 
+  it('uma aprovação tardia responde num balão próprio', () => {
+    const turns = replay([said('user', 'apague', 'e-1'), said('user', 'e o 8?', 'e-2'), said('brain', 'fica', 'e-2'), said('brain', 'apaguei', 'e-1')]);
+    expect(answered(turns)).toEqual(['e-2', 'e-1']);
+  });
+
   it('ao vivo, o id chega com o primeiro pedaço da resposta', () => {
     const turns = applyEvent([{id: 'u', role: 'user', text: 'oi'}], {...said('brain', 'ol', 'e-9'), partial: true});
     expect(answered(turns)).toEqual(['e-9']);

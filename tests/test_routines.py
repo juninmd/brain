@@ -17,6 +17,7 @@ from brain.approvals import pending_for_user
 from brain.audit import AuditLog
 from brain.config import Settings
 from brain.factory import build_app
+from brain.feedback import FeedbackStore, VoteBody
 from brain.routines import (
     NO_NEWS,
     Routine,
@@ -132,6 +133,9 @@ async def test_routine_runs_delivers_and_replaces_previous_session(
     session = await sessions.get_session(app_name="brain", user_id="juninmd", session_id=first)
     assert session is not None and session.state["routine"] == item.id
     assert session.state["title"] == "Vigia"
+    votes = FeedbackStore(s)
+    vote = VoteBody(session_id=first, invocation_id="e-1", vote="down")
+    votes.save("juninmd", vote, {"question": "q", "answer": "a", "agents": []})
 
     # Vigia "só se mudar": o modelo diz que não há novidade e nada é entregue.
     item = sched.store.update(
@@ -146,6 +150,7 @@ async def test_routine_runs_delivers_and_replaces_previous_session(
     # A sessão da execução anterior sai da lista de conversas.
     gone = await sessions.get_session(app_name="brain", user_id="juninmd", session_id=first)
     assert gone is None
+    assert votes.open() == []  # e leva junto o texto guardado com o voto
     audit = (s.audit_dir / "audit.jsonl").read_text()
     assert '"routine_run"' in audit and "Algum pod em erro" not in audit
 

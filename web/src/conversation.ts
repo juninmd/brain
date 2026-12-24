@@ -68,9 +68,12 @@ export function userTurn(text: string, files: SentFile[] = []): Turn {
   return {id: uid('u'), role: 'user', text, ...(files.length > 0 && {files})};
 }
 
-function currentAgentTurn(turns: Turn[]): [Turn[], Extract<Turn, {role: 'agent'}>] {
+function currentAgentTurn(turns: Turn[], invocation?: string): [Turn[], Extract<Turn, {role: 'agent'}>] {
   const last = turns.at(-1);
-  if (last?.role === 'agent' && !last.done) {
+  // Uma aprovação dada depois de outra pergunta responde com o id da mensagem antiga.
+  const other = last?.role === 'agent' && last.answered && invocation && last.answered !== invocation;
+  if (other) turns = closeTurns(turns);
+  if (last?.role === 'agent' && !last.done && !other) {
     const copy = {...last, items: [...last.items]};
     return [[...turns.slice(0, -1), copy], copy];
   }
@@ -107,13 +110,13 @@ function reduceEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   }
 
   if (ev.errorMessage && !parts.length) {
-    const [next, turn] = currentAgentTurn(turns);
+    const [next, turn] = currentAgentTurn(turns, ev.invocationId);
     turn.items.push({type: 'error', key: uid('e'), text: ev.errorMessage});
     return next;
   }
   if (!parts.length) return turns;
 
-  const [next, turn] = currentAgentTurn(turns);
+  const [next, turn] = currentAgentTurn(turns, ev.invocationId);
   if (!ev.partial && author === APP && !parts.some(p => !p.thought && p.text)) {
     // A resposta final manda: se ela não tem texto (ex.: o servidor converteu uma chamada
     // "vazada" como texto em chamada de ferramenta), o texto parcial do streaming sai.

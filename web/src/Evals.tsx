@@ -205,7 +205,8 @@ export function EvalsPage() {
             onClose={() => setEditing(null)}
             onSave={suite => act(async () => {
               await (editing.name ? updateEval(editing.name, suite) : createEval(suite));
-              if (editing.from) await finishReview(editing.from.id);
+              // O teste já está salvo: se o voto sumiu enquanto isso, não há o que tratar.
+              if (editing.from) await finishReview(editing.from.id).catch(() => undefined);
             }, editing.name ? tr('{name} atualizada.', {name: suite.name}) : tr('{name} criada. Clique em Rodar para ver o placar.', {name: suite.name}))}
           />,
           document.body,

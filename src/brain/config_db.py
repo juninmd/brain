@@ -153,6 +153,7 @@ feedback = Table(
     Column("at", String(32), nullable=False, default=""),
     Column("done", Boolean, nullable=False, default=False),
     UniqueConstraint("login", "session_id", "invocation_id", name="uq_mb_feedback_vote"),
+    sqlite_autoincrement=True,  # sem reaproveitar o id de um voto apagado
 )
 
 # Ajustes da plataforma editáveis pela tela (modelo, orçamento, repositórios...).

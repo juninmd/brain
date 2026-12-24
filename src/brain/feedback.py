@@ -25,6 +25,7 @@ from google.adk.events import Event
 from google.adk.sessions import BaseSessionService
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, insert, select, update
+from sqlalchemy.exc import IntegrityError
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from brain.audit import AuditLog
@@ -61,17 +62,15 @@ def exchange(events: list[Event], invocation_id: str, root: str) -> dict[str, An
     answer: list[str] = []
     agents: set[str] = set()
     for event in events:
+        # Responder a uma aprovação continua com o mesmo id, mesmo depois de outra pergunta.
+        if event.invocation_id != invocation_id:
+            continue
         if event.author == "user":
-            # Responder a uma aprovação não é uma pergunta nova.
-            if text := _said(event):
-                if answer or agents:
-                    break
-                question = text
-        elif event.invocation_id == invocation_id:
-            if event.author != root:
-                agents.add(event.author)
-            elif not event.partial and (said := _said(event)):
-                answer.append(said)
+            question = question or _said(event)
+        elif event.author != root:
+            agents.add(event.author)
+        elif not event.partial and (said := _said(event)):
+            answer.append(said)
     if not answer and not agents:
         return None
     return {
@@ -106,20 +105,24 @@ class FeedbackStore:
             "done": not down,
         }
         where = self._mine(login, body.session_id, body.invocation_id)
-        with get_engine(self.settings).begin() as conn:
-            if conn.execute(select(table.c.id).where(where)).first():
-                conn.execute(update(table).where(where).values(**values))
-                return
-            conn.execute(
-                insert(table).values(
-                    login=login,
-                    session_id=body.session_id,
-                    invocation_id=body.invocation_id,
-                    **values,
+        engine = get_engine(self.settings)
+        try:
+            with engine.begin() as conn:
+                if conn.execute(update(table).where(where).values(**values)).rowcount:
+                    return
+                conn.execute(
+                    insert(table).values(
+                        login=login,
+                        session_id=body.session_id,
+                        invocation_id=body.invocation_id,
+                        **values,
+                    )
                 )
-            )
-            newest = conn.execute(select(func.max(table.c.id))).scalar() or 0
-            conn.execute(delete(table).where(table.c.id <= newest - KEEP_ROWS))
+                newest = conn.execute(select(func.max(table.c.id))).scalar() or 0
+                conn.execute(delete(table).where(table.c.id <= newest - KEEP_ROWS))
+        except IntegrityError:  # dois cliques juntos: o primeiro criou a linha, este vale
+            with engine.begin() as conn:
+                conn.execute(update(table).where(where).values(**values))
 
     def remove(self, login: str, session_id: str, invocation_id: str) -> None:
         with get_engine(self.settings).begin() as conn:
