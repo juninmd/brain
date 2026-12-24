@@ -73,6 +73,7 @@ import {applyTheme, savedTheme, type Theme} from './theme';
 import {TracePanel} from './Trace';
 import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
+import {auditDetail, auditLabel} from './audit';
 import {CopyButton} from './CopyButton';
 import {Recent} from './Recent';
 import {Rich} from './Rich';
@@ -1069,7 +1070,7 @@ function Trace({steps, done}: {steps: ToolStep[]; done: boolean}) {
     <div className="trace">
       <button className="trace-head" onClick={() => setOpen(o => !o)}>
         <ChevronRight size={14} className={open ? 'rot' : ''} />
-        <Wrench size={13} /> {tr(steps.length === 1 ? '{n} chamada MCP' : '{n} chamadas MCP', {n: steps.length})}
+        <Wrench size={13} /> {tr(steps.length === 1 ? '{n} passo' : '{n} passos', {n: steps.length})}
         {done && ms >= 50 && <span className="muted"> · {(ms / 1000).toFixed(1)}s</span>}
       </button>
       {open && (
@@ -1088,33 +1089,6 @@ function Trace({steps, done}: {steps: ToolStep[]; done: boolean}) {
     </div>
   );
 }
-
-const AUDIT_LABEL: Record<string, string> = {
-  user_message: tr('mensagem'),
-  tool_call: tr('ferramenta'),
-  tool_result: tr('resultado'),
-  blocked: tr('bloqueado'),
-  mcp_config: tr('configuração'),
-  memory_write: tr('memória'),
-  memory_delete: tr('esqueceu'),
-  knowledge_index: tr('conhecimento'),
-  skill_config: 'skill',
-  plugin_config: 'plugin',
-  agent_config: tr('agente'),
-  routine_run: tr('rotina'),
-  routine_config: tr('rotina'),
-  credential_config: tr('credenciais'),
-  attachment: tr('anexo'),
-  context_summary: tr('conversa resumida'),
-  session_rewind: tr('pergunta refeita'),
-  feedback: tr('voto numa resposta'),
-  feedback_done: tr('resposta ruim tratada'),
-};
-
-const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};
-
-const CONFIG_ACTION: Record<string, string> = {create: tr('conectou'), update: tr('alterou'), delete: tr('removeu'), test: tr('testou')};
-const SKILL_ACTION: Record<string, string> = {create: tr('criou'), install: tr('instalou'), update: tr('editou'), delete: tr('removeu'), enable: tr('ligou'), disable: tr('desligou'), restore: tr('restaurou'), purge: tr('apagou o histórico de')};
 
 function Activity({overview, onClose}: {overview: Overview | null; onClose: () => void}) {
   const events = useMemo(() => (overview?.audit ?? []).slice(0, 40), [overview]);
@@ -1148,30 +1122,11 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
             <span className="feed-dot" />
             <div>
               <div className="feed-top">
-                <span className="feed-kind">{AUDIT_LABEL[e.kind] ?? e.kind}</span>
+                <span className="feed-kind">{auditLabel(e.kind)}</span>
                 <span className="muted mono">{timeOf(e.ts)}</span>
               </div>
               <div className="feed-detail mono">
-                {e.kind === 'tool_call' && `${String(e.data.agent ?? '')} → ${String(e.data.tool ?? '')}`}
-                {e.kind === 'tool_result' && `${String(e.data.tool ?? '')} ${e.data.ok ? '✓' : '✗'}`}
-                {e.kind === 'user_message' && `${tr('{n} caracteres', {n: e.data.chars ?? '?'})} · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
-                {e.kind === 'attachment' && `${String(e.data.count ?? '?')} · ${Math.ceil(Number(e.data.bytes ?? 0) / 1024)} KB`}
-                {e.kind === 'context_summary' && `${String(e.data.events ?? '?')} → ${tr('{n} caracteres', {n: e.data.chars ?? '?'})}`}
-                {e.kind === 'blocked' && String(e.data.reason ?? '')}
-                {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
-                  `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? tr('apagada') : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${tr('{n} caracteres', {n: e.data.chars})}` : ''}`}
-                {e.kind === 'knowledge_index' && tr('reindexado por {by} · {seconds}s', {by: String(e.data.by ?? '?'), seconds: String(e.data.seconds ?? '?')})}
-                {e.kind === 'routine_run' && `${String(e.data.name ?? '')} · ${String(e.data.status ?? '')}`}
-                {e.kind === 'routine_config' &&
-                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}`}
-                {e.kind === 'plugin_config' &&
-                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')} · ${String(e.data.sha ?? '').slice(0, 7)}`}
-                {e.kind === 'skill_config' &&
-                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.skill ?? '')}`}
-                {e.kind === 'agent_config' &&
-                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.agent ?? '')}`}
-                {e.kind === 'mcp_config' &&
-                  `${String(e.data.by ?? '')} ${CONFIG_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}${e.data.ok === false ? ' ✗' : ''}`}
+                {auditDetail(e)}
               </div>
             </div>
           </li>
