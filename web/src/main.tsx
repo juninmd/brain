@@ -1,10 +1,11 @@
-import {StrictMode} from 'react';
+import {StrictMode, Suspense} from 'react';
 import {createRoot} from 'react-dom/client';
 import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
 import 'material-symbols/outlined.css';
 import './styles.css';
 import './legacyStorage';
+import {Boundary, page} from './Crash';
 import {loadLang, locale, pickLang, saveLang} from './i18n';
 import {applyTheme, savedTheme} from './theme';
 
@@ -16,10 +17,14 @@ async function start() {
   // Sem o dicionário (rede, deploy no meio), a tela abre em português em vez de ficar vazia.
   await loadLang(lang).catch(() => loadLang('pt'));
   document.documentElement.lang = locale();
-  const {default: App} = await import('./App');
+  const App = page(() => import('./App').then(m => m.default));
   createRoot(document.getElementById('root')!).render(
     <StrictMode>
-      <App />
+      <Boundary>
+        <Suspense>
+          <App />
+        </Suspense>
+      </Boundary>
     </StrictMode>,
   );
 }
