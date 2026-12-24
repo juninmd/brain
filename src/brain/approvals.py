@@ -17,6 +17,7 @@ from typing import Any
 
 from fastapi import APIRouter, Request
 from google.adk.events import Event
+from google.adk.events._rewind_events import get_active_events
 from google.adk.sessions import BaseSessionService, Session
 
 CONFIRM = "adk_request_confirmation"
@@ -26,10 +27,13 @@ ARGS_LIMIT = 2000
 
 
 def pending_confirmations(events: list[Event]) -> list[dict[str, Any]]:
-    """Pedidos de confirmação sem resposta, na ordem em que apareceram."""
+    """Pedidos de confirmação sem resposta, na ordem em que apareceram.
+
+    Um pedido de uma pergunta que foi refeita ou editada saiu da conversa: não espera mais nada.
+    """
     asked: dict[str, dict[str, Any]] = {}
     answered: set[str] = set()
-    for event in events:
+    for event in get_active_events(events):
         for fc in event.get_function_calls():
             if fc.name == CONFIRM and fc.id:
                 args = dict(fc.args or {})

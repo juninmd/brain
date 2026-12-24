@@ -39,7 +39,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 | HTTP server | `server.py` (`get_fast_api_app` + our routers, `/api/overview`) |
 | Chat attachments | `attachments.py` (`AttachmentsPlugin`: validates `inline_data` on arrival, PDF -> text, labels and budgets files before each model call, routes to `BRAIN_MODEL_VISION` when there is an image), `pdf_text.py` (pypdf in a child process), `web/src/attachments.ts`, `web/src/Composer.tsx` |
 | Mentions | `mentions.py` (`MentionPlugin`, last in the plugin list: a message starting with `@agent` or `/skill` turns the root's first model call into that tool call, with the last messages as data; `GET /api/mentions`, members too), `web/src/mentionsApi.ts`, the list in `web/src/Composer.tsx` |
-| Conversation rename | `sessions_api.py` (`PATCH /api/sessions/{id}`, own sessions), `web/src/Recent.tsx` |
+| Conversation rename and rewind | `sessions_api.py` (`PATCH /api/sessions/{id}`; `POST .../rewind` cuts the session before a message with ADK's rewind and returns that message to be sent again; own sessions), `web/src/Recent.tsx`, `redo` in `web/src/App.tsx`, `activeEvents` in `web/src/conversation.ts` |
 | Memory | `memory.py` (`BaseMemoryService`), `memory_tools.py` (recall, `remember`, `forget`, plugin), `memory_api.py` |
 | RAG | `knowledge.py` (GitHub docs indexer, chunking, hybrid pgvector + FTS search), `knowledge_tools.py`, `knowledge_api.py` |
 | Skills | `skills.py` (ADK `SkillToolset`, GitOps `skills/` + UI-created in the `mb_skills` table), `skills_api.py` (`/api/skills`, admin only), `skills/` |
@@ -108,6 +108,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 - `llm_request` transient memory/RAG blocks are inserted after the last function response. Scripted test models must skip them.
 - ADK's A2A client only accepts https or loopback card URLs. Tests use `http://127.0.0.1` with `httpx.ASGITransport`.
 - Don't use ADK's session `PATCH` for metadata: it bumps `update_time`, which reorders the Recent list and makes a running answer fail with `StaleSessionError`. See `sessions_api.rename`.
+- After a rewind, `session.events` still holds what was cut. Code that reads a session to decide something goes through ADK's `get_active_events` (`approvals.py`, `activeEvents` on the web); only the trace shows everything.
 - ADK returns `inlineData.data` in urlsafe base64; `data:` URLs need the standard alphabet (`conversation.sentFiles`).
 - Test fixtures must not write into `./data`. Override paths in `conftest.settings`.
 - CSS: use `overflow: clip`, not `hidden`, on the app shell, because focus can scroll hidden containers.

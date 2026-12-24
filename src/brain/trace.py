@@ -90,6 +90,12 @@ def build_trace(events: list[Event]) -> dict[str, Any]:
                     "tokens_out": tout,
                 }
             )
+            prev_ts = ts
+            continue
+        if event.actions.rewind_before_invocation_id:
+            # O trecho refeito continua no rastro: os tokens dele foram gastos.
+            steps.append({"kind": "rewind", "ts": ts})
+            prev_ts = ts
             continue
         content = event.content
         usage = event.usage_metadata

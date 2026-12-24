@@ -240,3 +240,8 @@ class MemoryPlugin(BasePlugin):
 
     async def drain(self) -> None:
         await drain(set(self._tasks))
+
+    async def settle(self, seconds: float) -> None:
+        """Espera o que está sendo gravado agora, sem cancelar nada."""
+        if self._tasks:
+            await asyncio.wait(set(self._tasks), timeout=seconds)

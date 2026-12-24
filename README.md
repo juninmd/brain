@@ -186,6 +186,16 @@ O Brain não espera só você perguntar:
 
 ![Rotinas](docs/img/ui-rotinas.png)
 
+### Refazer uma resposta ou editar a pergunta
+
+A seta circular da última resposta pede outra; o lápis de qualquer mensagem sua abre o texto para
+corrigir e mandar de novo. A conversa volta para antes daquela mensagem: o que veio depois sai da
+tela, do que o modelo lê, das aprovações pendentes e das lembranças de conversa. Os anexos vão junto.
+O que já foi feito fora do Brain (uma escrita aprovada) não se desfaz, e por isso uma resposta com
+ação aprovada não tem o botão de refazer. O rastro continua mostrando tudo, com o que custou.
+
+![Editando uma pergunta já enviada](docs/img/ui-refazer.png)
+
 ### Memória de longo prazo
 
 O Brain lembra de conversas anteriores. É um `BaseMemoryService` próprio do ADK

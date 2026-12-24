@@ -7,6 +7,7 @@ export type TraceStep =
   | {kind: 'answer'; ts: number; agent: string; text: string}
   | {kind: 'model'; ts: number; agent: string; model: string; tokens_in: number; tokens_out: number; seconds: number | null}
   | {kind: 'summary'; ts: number; text: string; tokens_in: number; tokens_out: number}
+  | {kind: 'rewind'; ts: number}
   | {kind: 'transfer'; ts: number; agent: string; to: string}
   | {kind: 'tool' | 'confirm'; ts: number; agent: string; tool: string; args: string; seconds: number | null; ok: boolean | null; result: string};
 

@@ -17,6 +17,7 @@ import {
   Cpu,
   GitPullRequest,
   Newspaper,
+  Pencil,
   Puzzle,
   MessageSquare,
   Blocks,
@@ -32,6 +33,7 @@ import {
   BookOpen,
   BookMarked,
   Bot,
+  RefreshCw,
   ShieldAlert,
   Sun,
   TriangleAlert,
@@ -50,6 +52,7 @@ import {
   listSessions,
   getSessionEvents,
   renameSession,
+  rewindSession,
   runSse,
   userText,
   type AuditEvent,
@@ -61,7 +64,7 @@ import {
 import {AGENT_TOOLS, AgentChange} from './AgentChange';
 import {getApprovals, type PendingApproval} from './approvalsApi';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
-import {answerText, applyEvent, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
+import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, type Theme} from './theme';
@@ -401,6 +404,32 @@ export default function App() {
     void send(userText(text, files.map(toInlineData)), text);
   };
 
+  const redoing = useRef(false);
+  /** Manda de novo uma pergunta, igual ou com outro texto: a conversa volta para antes dela. */
+  const redo = async (index: number, text?: string) => {
+    const turn = turns[index];
+    if (busy || redoing.current || !session || turn?.role !== 'user') return;
+    redoing.current = true;
+    try {
+      const invocation = turn.invocation ?? lostInvocation(turns, turn.text, await getSessionEvents(user, session));
+      if (!invocation) {
+        // A pergunta nem chegou ao servidor: é só mandar.
+        if (turn.files) throw new Error(tr('os anexos não chegaram; anexe de novo'));
+        setTurns(t => t.slice(0, index));
+        void send(userText(text ?? turn.text), text ?? turn.text);
+        return;
+      }
+      const message = await rewindSession(session, invocation);
+      const files = (message.parts ?? []).flatMap(p => (p.inlineData ? [p.inlineData] : []));
+      setTurns(t => t.slice(0, index));
+      void send(userText(text ?? turn.text, files), text ?? turn.text);
+    } catch (e) {
+      setToast(tr('Não consegui refazer: {error}', {error: e instanceof Error ? e.message : String(e)}));
+    } finally {
+      redoing.current = false;
+    }
+  };
+
   const answer = (callId: string, ok: boolean) => {
     setTurns(t => resolveApproval(t, callId, ok));
     void send(confirmation(callId, ok));
@@ -639,9 +668,9 @@ export default function App() {
           ) : (
             <>
               <div className="thread" ref={listRef}>
-                {turns.map(t =>
+                {turns.map((t, index) =>
                   t.role === 'user' ? (
-                    <UserBubble key={t.id} turn={t} />
+                    <UserBubble key={t.id} turn={t} onEdit={busy ? undefined : text => void redo(index, text)} />
                   ) : (
                     <AgentTurn
                       key={t.id}
@@ -651,6 +680,7 @@ export default function App() {
                       onAnswer={answer}
                       busy={busy}
                       onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
+                      onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
                     />
                   ),
                 )}
@@ -783,7 +813,8 @@ function Welcome({
   );
 }
 
-function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
+function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; onEdit?: (text: string) => void}) {
+  const [editing, setEditing] = useState(false);
   if (turn.action) {
     return (
       <div className="row user">
@@ -792,6 +823,7 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
     );
   }
   const mention = splitMention(turn.text);
+  if (editing) return <EditBubble text={turn.text} onCancel={() => setEditing(false)} onSend={text => (setEditing(false), onEdit?.(text))} />;
   return (
     <div className="row user">
       <div className="user-turn">
@@ -805,10 +837,55 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
         {turn.text && <div className="bubble">{mention ? <><strong className="mention">{mention[0]}</strong>{mention[1]}</> : turn.text}</div>}
         {turn.text && (
           <div className="turn-tools">
+            {onEdit && (
+              <button className="copy-btn" onClick={() => setEditing(true)} aria-label={tr('Editar e mandar de novo')} title={tr('Editar e mandar de novo')}><Pencil size={15} /></button>
+            )}
             <CopyButton label={tr('Copiar mensagem')} text={() => turn.text} />
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A pergunta aberta para editar. Enter manda, Shift+Enter quebra a linha, Esc desiste. */
+function EditBubble({text, onCancel, onSend}: {text: string; onCancel: () => void; onSend: (text: string) => void}) {
+  const [value, setValue] = useState(text);
+  const ready = value.trim() !== '';
+  const send = () => ready && onSend(value.trim());
+  return (
+    <div className="row user">
+      <form
+        className="edit-bubble"
+        onSubmit={e => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <textarea
+          autoFocus
+          value={value}
+          rows={2}
+          aria-label={tr('Editar mensagem')}
+          onFocus={e => e.target.setSelectionRange(text.length, text.length)}
+          onChange={e => setValue(e.target.value)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              onCancel();
+            }
+            if (e.key !== 'Enter' || e.shiftKey) return;
+            e.preventDefault();
+            send();
+          }}
+        />
+        <div className="edit-foot">
+          <small className="muted">{tr('O que veio depois sai da conversa. Ações já aprovadas não se desfazem.')}</small>
+          <button type="button" className="btn ghost" onClick={onCancel}>{tr('Cancelar')}</button>
+          <button className="btn primary" disabled={!ready}>{tr('Mandar de novo')}</button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -820,6 +897,7 @@ function AgentTurn({
   onAnswer,
   busy,
   onSaveSkill,
+  onRedo,
 }: {
   items: Item[];
   done: boolean;
@@ -827,6 +905,7 @@ function AgentTurn({
   onAnswer: (callId: string, ok: boolean) => void;
   busy: boolean;
   onSaveSkill?: () => void;
+  onRedo?: () => void;
 }) {
   const tools = items.filter((i): i is ToolStep => i.type === 'tool');
   const rest = items.filter(i => i.type !== 'tool');
@@ -874,9 +953,12 @@ function AgentTurn({
               return null;
           }
         })}
-        {done && (copyable || (onSaveSkill && tools.length > 0)) && (
+        {done && (copyable || onRedo || (onSaveSkill && tools.length > 0)) && (
           <div className="turn-tools">
             {copyable && <CopyButton label={tr('Copiar resposta')} text={() => answerText(items)} />}
+            {onRedo && (
+              <button className="copy-btn" onClick={onRedo} aria-label={tr('Refazer resposta')} title={tr('Refazer resposta')}><RefreshCw size={15} /></button>
+            )}
             {onSaveSkill && tools.length > 0 && (
               <button className="turn-action" onClick={onSaveSkill} title={tr('Transforma os passos desta resposta num rascunho de skill para você revisar')}>
                 <BookmarkPlus size={14} /> {tr('Salvar como skill')}
@@ -994,6 +1076,7 @@ const AUDIT_LABEL: Record<string, string> = {
   credential_config: tr('credenciais'),
   attachment: tr('anexo'),
   context_summary: tr('conversa resumida'),
+  session_rewind: tr('pergunta refeita'),
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};
