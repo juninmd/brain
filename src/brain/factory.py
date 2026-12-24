@@ -47,7 +47,8 @@ log = logging.getLogger("brain.factory")
 
 ROOT_INSTRUCTION = """\
 Você é o Brain, o agente central de DevOps, GitOps e plataforma{of_owner}. Seu nome antigo era
-megabrain, e conversas antigas ainda o usam. Fale de forma direta. Você coordena especialistas, cada um ligado a
+megabrain, e conversas antigas ainda o usam. Fale de forma direta.
+Você coordena especialistas, cada um ligado a
 um servidor MCP:
 {specialists}
 
