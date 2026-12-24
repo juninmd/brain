@@ -300,6 +300,14 @@ Regras de segurança (instruções são tratadas como código, igual às skills 
 - só admin acessa `/api/agents`, com o cabeçalho anti-CSRF; cada mudança vai para a auditoria
   (`agent_config`) só com nome, tamanho, hash, integrações e skills.
 
+**Histórico.** Cada gravação de um agente ou de uma skill da tela, inclusive as que o agente principal
+faz pela conversa, guarda uma cópia (as 30 últimas). O botão de relógio mostra o que cada versão
+mudou, quem mudou e restaura a que você escolher; restaurar passa pelas mesmas validações de
+salvar. O que foi removido fica em **Removidos** até alguém restaurar ou apagar de vez, que some
+também com o histórico.
+
+![Histórico de um agente, com a diferença entre as versões](docs/img/ui-historico.png)
+
 ### Agente principal: cria, edita e conversa com os outros agentes
 
 O coordenador (`brain`) é o agente principal: existe sempre, não fica no banco e não pode

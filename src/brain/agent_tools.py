@@ -171,7 +171,7 @@ def make_agent_tools(
         """
         try:
             agent = _create_input(name, description, instruction, servers, skills, model)
-            saved = store().save(agent, login=_login(tool_context), create=True)
+            saved = store().save(agent, login=_login(tool_context), create=True, via="chat")
         except AgentError as e:
             return {"error": str(e)}
         changed("create", saved, tool_context)
@@ -206,7 +206,7 @@ def make_agent_tools(
         """
         try:
             agent = _merged(name, description, instruction, servers, skills, model, enabled)
-            saved = store().save(agent, login=_login(tool_context), create=False)
+            saved = store().save(agent, login=_login(tool_context), create=False, via="chat")
         except KeyError:
             return {"error": f"não existe agente chamado {name}"}
         except AgentError as e:

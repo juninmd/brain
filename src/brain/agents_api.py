@@ -8,15 +8,17 @@ auditoria com nome, tamanho e hash das instruções (nunca o texto).
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Callable
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from brain import versions
 from brain.audit import AuditLog
 from brain.config import Settings
-from brain.custom_agents import MAX_INSTRUCTION, AgentError, AgentStore, CustomAgent
+from brain.custom_agents import KIND, MAX_INSTRUCTION, AgentError, AgentStore, CustomAgent
 from brain.mcp_registry import enabled_specs
 from brain.settings_api import require_same_origin
 from brain.skills import library_from_settings, sha256
@@ -69,11 +71,11 @@ def make_agents_router(
         servers, skills = available()
         return agent.public({s["name"] for s in servers}, {s["name"] for s in skills})
 
-    def changed(action: str, request: Request, agent: CustomAgent | str) -> None:
-        extra: dict[str, Any] = {}
+    def changed(action: str, request: Request, agent: CustomAgent | str, **more: Any) -> None:
+        extra: dict[str, Any] = dict(more)
         name = agent if isinstance(agent, str) else agent.name
         if isinstance(agent, CustomAgent):
-            extra = {
+            extra |= {
                 "chars": len(agent.instruction),
                 "sha256": sha256(agent.instruction),
                 "servers": list(agent.servers),
@@ -92,6 +94,7 @@ def make_agents_router(
                 "agents": [a.public(*names) for a in store().load()],
                 "servers": servers,
                 "skills": skills,
+                "removed": versions.removed(settings(), KIND),
                 "default_model": settings().brain_model,
                 # O agente principal (coordenador) existe sempre e não fica no banco.
                 "principal": {
@@ -150,10 +153,40 @@ def make_agents_router(
     @router.delete("/{name}", dependencies=csrf)
     async def remove(name: str, request: Request) -> dict[str, Any]:
         try:
-            await asyncio.to_thread(store().delete, name)
+            await asyncio.to_thread(store().delete, name, login=_login(request))
         except KeyError as e:
             raise HTTPException(404, "agente não encontrado") from e
         changed("delete", request, name)
         return {"deleted": name}
+
+    @router.get("/{name}/versions")
+    async def list_versions(name: str) -> dict[str, Any]:
+        rows = await asyncio.to_thread(versions.history, settings(), KIND, name)
+        return {"versions": [{**r, "data": json.loads(r["data"])} for r in rows]}
+
+    @router.post("/{name}/versions/{version}/restore", dependencies=csrf)
+    async def restore(name: str, version: int, request: Request) -> dict[str, Any]:
+        def run() -> CustomAgent:
+            agent = store().from_version(name, version)
+            create = store().get(name) is None
+            return store().save(agent, login=_login(request), create=create, action="restore")
+
+        try:
+            saved = await asyncio.to_thread(run)
+        except KeyError as e:
+            raise HTTPException(404, "versão não encontrada") from e
+        except AgentError as e:
+            raise HTTPException(422, str(e)) from e
+        changed("restore", request, saved, version=version)
+        return public(saved)
+
+    @router.delete("/{name}/versions", dependencies=csrf)
+    async def purge(name: str, request: Request) -> dict[str, Any]:
+        try:
+            await asyncio.to_thread(versions.purge, settings(), KIND, name)
+        except KeyError as e:
+            raise HTTPException(404, "nada removido com esse nome") from e
+        audit.append("agent_config", action="purge", agent=name, by=_login(request))
+        return {"purged": name}
 
     return router

@@ -314,6 +314,28 @@ a { color: var(--accent); }
 .send:not(:disabled):hover { background: var(--accent-hover); }
 .send.stop { background: var(--surface-3); color: var(--text); }
 
+/* ---------- histórico de versões ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.version-list { display: grid; gap: 2px; max-height: 232px; margin: 0; padding: 0; overflow: auto; scrollbar-width: thin; list-style: none; }
+.version-list button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 6px 12px; border: 0; border-radius: 9px; background: none; text-align: left; }
+.version-list button:hover { background: var(--hover); }
+.version-list button.on { background: var(--accent-soft); }
+.version-list strong { min-width: 92px; font-weight: 500; }
+.version-list .tag { margin-left: auto; }
+.diff { padding: 10px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 12.5px; line-height: 1.6; }
+.diff > div { display: grid; grid-template-columns: 26px minmax(0, 1fr); padding-right: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.diff > div > span:first-child { color: var(--muted); text-align: center; user-select: none; }
+.diff .add { background: rgb(var(--green-rgb) / 0.13); }
+.diff .del { background: rgb(var(--red-rgb) / 0.13); }
+.approval .diff { max-height: 340px; margin-bottom: 14px; overflow: auto; }
+.approval pre.agent-text { white-space: pre-wrap; font-family: inherit; }
+.removed-list { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); list-style: none; }
+.removed-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 52px; padding: 8px 10px 8px 16px; }
+.removed-list li + li { border-top: 1px solid var(--line); }
+.removed-list strong { font-weight: 500; }
+.removed-list .grow { flex: 1; }
+@media (min-width: 781px) { .skills .server-card > .server-actions { max-width: 400px; } }
+
 /* ---------- atividade (painel recolhível) ---------- */
 .activity {
   width: 304px; margin: 8px 8px 8px 0; padding: 8px 18px 18px; min-height: 0; overflow: auto; scrollbar-width: thin;

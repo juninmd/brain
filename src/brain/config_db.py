@@ -22,6 +22,7 @@ from sqlalchemy import (
     Column,
     Engine,
     Float,
+    Index,
     Integer,
     LargeBinary,
     MetaData,
@@ -109,6 +110,21 @@ custom_agents = Table(
     Column("enabled", Boolean, nullable=False, default=True),
     Column("updated_by", String(64), nullable=False, default=""),
     Column("updated_at", String(32), nullable=False, default=""),
+)
+
+# Cópias de cada agente e skill da tela a cada gravação, para ver o que mudou e voltar.
+versions = Table(
+    "mb_versions",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("kind", String(16), nullable=False),  # agent | skill
+    Column("name", String(64), nullable=False),
+    Column("data", Text, nullable=False),  # o mesmo conteúdo da tabela de origem
+    Column("by", String(64), nullable=False, default=""),
+    Column("at", String(32), nullable=False, default=""),
+    Column("action", String(16), nullable=False),  # create | update | restore | delete
+    Column("via", String(16), nullable=False, default="ui"),  # ui | chat
+    Index("ix_mb_versions_kind_name", "kind", "name"),
 )
 
 # Avaliações de agentes: conjuntos de perguntas com o que a resposta deve ter (tela Avaliações).

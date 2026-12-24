@@ -330,6 +330,21 @@ class DemoLlm(BaseLlm):
                         "`ask_agent` e vira especialista na próxima mensagem."
                     )
                 return _text(f"Não criei: {data.get('error') or 'aprovação negada'}.")
+            if fr and fr.name == "update_agent":
+                data = _json_in(fr.response)
+                return _text(
+                    f"Pronto: mudei o agente **{data['updated']}**. A versão de antes ficou no "
+                    "histórico, na tela Agentes."
+                    if data.get("updated")
+                    else f"Não mudei: {data.get('error') or 'aprovação negada'}."
+                )
+            if "update_agent" in tools and "agente" in low and "mude" in low:
+                return _call(
+                    "update_agent",
+                    "Vou mudar só as instruções do **revisor_de_prs**:",
+                    name="revisor_de_prs",
+                    instruction=REVIEWER_V3,
+                )
             if "create_agent" in tools and "agente" in low and ("crie" in low or "cria" in low):
                 return _call(
                     "create_agent",
@@ -369,6 +384,11 @@ ATTACHMENT_ANSWER = (
     "2. O último deploy foi às 21:40, pouco antes do primeiro erro.\n"
     "3. A memória do nó passou de 80%.\n\n"
     "Quer que eu confira o estado atual no cluster?"
+)
+REVIEWER_V3 = (
+    "Você revisa PRs.\n1. Leia o diff, os checks e os comentários.\n"
+    "2. Liste os riscos em ordem de gravidade e diga se dá para mergear.\n"
+    "3. Se mexer em banco ou autenticação, peça uma segunda revisão."
 )
 ROUTINE_ANSWER = (
     "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **fila-worker** "
@@ -543,6 +563,9 @@ async def seed_extras(runtime: AppRuntime) -> None:
         },
     ):
         hook_store.save(Hook.validate(data), login="juninmd", create=True)
+    from dataclasses import replace
+
+    from brain import versions
     from brain.custom_agents import AgentStore, CustomAgent
 
     agents = AgentStore(settings)
@@ -573,6 +596,19 @@ async def seed_extras(runtime: AppRuntime) -> None:
         },
     ):
         agents.save(CustomAgent.validate(data), login="juninmd", create=True)
+    # Histórico: o revisor nasceu mais curto e foi melhorado; um agente antigo foi removido.
+    reviewer = agents.get("revisor_de_prs")
+    assert reviewer is not None
+    agents.delete("revisor_de_prs")
+    versions.purge(settings, "agent", "revisor_de_prs")
+    draft = replace(
+        reviewer, instruction="Você revisa PRs.\n1. Leia o diff.\n2. Liste os riscos.", skills=()
+    )
+    agents.save(draft, login="juninmd", create=True)
+    agents.save(reviewer, login="carla", create=False)
+    old = replace(reviewer, name="resumo_do_dia", description="Use para o resumo da manhã.")
+    agents.save(old, login="juninmd", create=True)
+    agents.delete("resumo_do_dia", login="juninmd")
     runtime.reload()
 
     from brain.policies import GuardrailConfig, GuardrailStore

@@ -61,6 +61,8 @@ TEXTS: dict[str, str] = {
     "cabeçalho X-Brain-Request ausente": "missing X-Brain-Request header",
     "origem não permitida": "origin not allowed",
     # Agentes
+    "versão não encontrada": "version not found",
+    "nada removido com esse nome": "nothing removed with that name",
     "agente não encontrado": "agent not found",
     "integrações que não existem: {} (disponíveis: {})": (
         "integrations that don't exist: {} (available: {})"

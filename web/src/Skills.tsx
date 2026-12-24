@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {BookMarked, Check, CircleAlert, FileText, Lock, Pencil, Plus, Puzzle, ShieldCheck, Sparkles, Trash2, TriangleAlert, X} from 'lucide-react';
+import {BookMarked, Check, CircleAlert, FileText, History, Lock, Pencil, Plus, Puzzle, ShieldCheck, Sparkles, Trash2, TriangleAlert, X} from 'lucide-react';
 import {
   SKILL_TEMPLATE,
   createSkill,
@@ -13,11 +13,15 @@ import {
   type SkillInfo,
 } from './skillsApi';
 import {takeDraft} from './skillDraft';
+import {RemovedList, VersionsDrawer} from './Versions';
+import type {Removed} from './versionsApi';
 import {locale, tr} from './i18n';
 import {Rich} from './Rich';
 
 export function SkillsPage({onChanged}: {onChanged: () => void}) {
   const [skills, setSkills] = useState<SkillInfo[]>([]);
+  const [removed, setRemoved] = useState<Removed[]>([]);
+  const [history, setHistory] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -31,6 +35,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
     listSkills()
       .then(r => {
         setSkills(r.skills);
+        setRemoved(r.removed);
         setEnabled(r.enabled);
         setError(null);
       })
@@ -52,6 +57,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
 
   const done = (msg: string) => {
     setEditing(null);
+    setHistory(null);
     setToast(msg);
     load();
     onChanged();
@@ -78,6 +84,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
       skill={s}
       onView={() => setViewing(s)}
       onToggle={() => void act(() => setSkillEnabled(s.name, !s.enabled), tr(s.enabled ? '{name} desligada.' : '{name} ligada.', {name: s.name}))}
+      onHistory={s.source === 'custom' ? () => setHistory(s.name) : undefined}
       onEdit={s.source === 'custom' ? () => setEditing({markdown: s.markdown, name: s.name}) : undefined}
       onDelete={s.source === 'custom' ? () => setConfirmDelete(s.name) : undefined}
       confirming={confirmDelete === s.name}
@@ -148,6 +155,19 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
         <div className="server-grid">{gitops.map(card)}</div>
       </section>
 
+      <RemovedList
+        kind="skills"
+        items={removed}
+        onRestored={n => done(tr('{name} restaurada.', {name: n}))}
+        onPurged={n => done(tr('Histórico de {name} apagado.', {name: n}))}
+        onError={setError}
+      />
+
+      {history &&
+        createPortal(
+          <VersionsDrawer<string> kind="skills" name={history} toText={md => md.trimEnd()} onClose={() => setHistory(null)} onRestored={() => done(tr('{name} restaurada.', {name: history}))} />,
+          document.body,
+        )}
       {editing &&
         createPortal(
           <SkillForm
@@ -169,6 +189,7 @@ function SkillCard({
   skill: s,
   onView,
   onToggle,
+  onHistory,
   onEdit,
   onDelete,
   confirming,
@@ -178,6 +199,7 @@ function SkillCard({
   skill: SkillInfo;
   onView: () => void;
   onToggle: () => void;
+  onHistory?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
   confirming: boolean;
@@ -228,6 +250,7 @@ function SkillCard({
             </label>
             <span className="grow" />
             <button className="btn ghost" onClick={onView}>{tr('Ver')}</button>
+            {onHistory && <button className="btn ghost" onClick={onHistory} aria-label={tr('Histórico de {name}', {name: s.name})} title={tr('Histórico de {name}', {name: s.name})}><History size={14} /></button>}
             {onEdit && <button className="btn ghost" onClick={onEdit} aria-label={tr('Editar {name}', {name: s.name})}><Pencil size={14} /></button>}
             {onDelete && <button className="btn ghost" onClick={onDelete} aria-label={tr('Remover {name}', {name: s.name})}><Trash2 size={14} /></button>}
           </>

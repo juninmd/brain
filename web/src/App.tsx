@@ -58,6 +58,7 @@ import {
   type Overview,
   type SessionMeta,
 } from './adk';
+import {AGENT_TOOLS, AgentChange} from './AgentChange';
 import {getApprovals, type PendingApproval} from './approvalsApi';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {answerText, applyEvent, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
@@ -834,7 +835,11 @@ function AgentTurn({
                   <div className="approval-head"><ShieldAlert size={16} /> {tr('Aprovação necessária')}</div>
                   <div className="approval-tool mono">{i.tool}</div>
                   <p>{hintText(i.hint, i.tool)}</p>
-                  <pre className="mono">{JSON.stringify(i.args, null, 2)}</pre>
+                  {AGENT_TOOLS.includes(i.tool) ? (
+                    <AgentChange tool={i.tool} args={i.args} pending={i.state === 'pending'} />
+                  ) : (
+                    <pre className="mono">{JSON.stringify(i.args, null, 2)}</pre>
+                  )}
                   {i.state === 'pending' ? (
                     <div className="approval-actions">
                       <button className="btn ok" disabled={busy} onClick={() => onAnswer(i.callId, true)}><Check size={15} /> {tr('Aprovar')}</button>
@@ -965,6 +970,7 @@ const AUDIT_LABEL: Record<string, string> = {
   knowledge_index: tr('conhecimento'),
   skill_config: 'skill',
   plugin_config: 'plugin',
+  agent_config: tr('agente'),
   routine_run: tr('rotina'),
   routine_config: tr('rotina'),
   credential_config: tr('credenciais'),
@@ -974,7 +980,7 @@ const AUDIT_LABEL: Record<string, string> = {
 const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};
 
 const CONFIG_ACTION: Record<string, string> = {create: tr('conectou'), update: tr('alterou'), delete: tr('removeu'), test: tr('testou')};
-const SKILL_ACTION: Record<string, string> = {create: tr('criou'), install: tr('instalou'), update: tr('editou'), delete: tr('removeu'), enable: tr('ligou'), disable: tr('desligou')};
+const SKILL_ACTION: Record<string, string> = {create: tr('criou'), install: tr('instalou'), update: tr('editou'), delete: tr('removeu'), enable: tr('ligou'), disable: tr('desligou'), restore: tr('restaurou'), purge: tr('apagou o histórico de')};
 
 function Activity({overview, onClose}: {overview: Overview | null; onClose: () => void}) {
   const events = useMemo(() => (overview?.audit ?? []).slice(0, 40), [overview]);
@@ -1027,6 +1033,8 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')} · ${String(e.data.sha ?? '').slice(0, 7)}`}
                 {e.kind === 'skill_config' &&
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.skill ?? '')}`}
+                {e.kind === 'agent_config' &&
+                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.agent ?? '')}`}
                 {e.kind === 'mcp_config' &&
                   `${String(e.data.by ?? '')} ${CONFIG_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}${e.data.ok === false ? ' ✗' : ''}`}
               </div>
