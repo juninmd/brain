@@ -84,7 +84,7 @@ def standard() -> dict[str, Any]:
         "skills/triagem/scripts/x.sh": "rm -rf /",
         "skills/triagem/assets/logo.png": b"\x89PNG\0",
         "skills/ruim/SKILL.md": "sem frontmatter",
-        "mcp.json": mcp({"status": http(), "local": {"type": "stdio", "command": "npx"}}),
+        "mcp.json": mcp({"status": http(), "local": {"type": "stdio", "command": "npx -y"}}),
         "hooks.json": {"hooks": {}},
     }
 
@@ -116,7 +116,8 @@ def test_reads_the_open_standard_without_extra_powers(version: str) -> None:
     assert "`references/extra.md`" in skill.markdown
     [server] = data.servers
     assert (server.name, server.url) == ("ops_kit_status", "https://mcp.example.com/mcp")
-    assert {i.kind for i in data.ignored} == {"script", "anexo", "skill", "hooks"}
+    # Hooks só existem na 1.1.0; aqui o arquivo dos dois está fora do formato.
+    assert {i.kind for i in data.ignored} == {"script", "anexo", "skill", "hooks", "campo"}
 
 
 @pytest.mark.parametrize(

@@ -23,6 +23,7 @@ from sqlalchemy import (
     Engine,
     Float,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     Table,
@@ -77,6 +78,18 @@ plugins = Table(
 )
 
 # Hook declarativo cadastrado pela tela Hooks (só admin): momento, filtro e ação, sem código.
+# Pacote de um agent plugin que roda código (hooks ou MCP stdio) e a permissão do admin. Trocar
+# de pacote derruba a permissão, a não ser que o admin a dê de novo na revisão.
+plugin_code = Table(
+    "mb_plugin_code",
+    metadata,
+    Column("name", String(64), primary_key=True),
+    Column("package", LargeBinary, nullable=False),  # tar sem compressão
+    Column("sha", String(64), nullable=False),
+    Column("allowed", Boolean, nullable=False, default=False),
+    Column("allowed_by", String(64), nullable=False, default=""),
+)
+
 hooks = Table(
     "mb_hooks",
     metadata,

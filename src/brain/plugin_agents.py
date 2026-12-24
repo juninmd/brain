@@ -106,7 +106,8 @@ def _make(
     for name in allowed_servers(data, agent):
         spec = specs.get(name)
         # Confere a URL: um servidor do GitOps com o mesmo nome não é o do plugin.
-        if spec is None or spec.url not in {s.url for s in data.servers}:
+        local = spec is not None and spec.source == "plugin"
+        if spec is None or not (local or spec.url in {s.url for s in data.servers}):
             continue
         try:
             tools.append(build_toolset(replace(spec, mode=Mode.READ_ONLY), settings))

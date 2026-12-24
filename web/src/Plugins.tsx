@@ -2,10 +2,10 @@ import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
 import {
   BookMarked, Bot, Check, CircleAlert, Download, ExternalLink, GitBranch, GitCommitHorizontal, Loader2, Plug, Puzzle, RefreshCw, Search,
-  ShieldCheck, Trash2, TriangleAlert, X,
+  ShieldAlert, ShieldCheck, Terminal, Trash2, TriangleAlert, X,
 } from 'lucide-react';
 import {
-  browse, commitUrl, contents, deletePlugin, installPlugin, kindLabel, listPlugins, previewPlugin, previewUpdate, setPluginEnabled,
+  allowPluginCode, browse, commandLine, commitUrl, contents, deletePlugin, eventLabel, installPlugin, kindLabel, listPlugins, previewPlugin, previewUpdate, setPluginEnabled,
   type InstalledPlugin, type MarketEntry, type PluginOrigin, type Preview, type SuggestedMarketplace,
 } from './pluginsApi';
 import {skillBody} from './skillsApi';
@@ -16,9 +16,10 @@ type Review = {origin: PluginOrigin; preview: Preview};
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const PAGE = 24;
 
-/** Agent plugins: pacotes do GitHub com skills, subagentes e servidores MCP, revisados antes de instalar. */
+/** Agent plugins: pacotes do GitHub com skills, subagentes, servidores MCP e hooks, revisados antes de instalar. */
 export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void; onIntegrations: () => void}) {
   const [plugins, setPlugins] = useState<InstalledPlugin[] | null>(null);
+  const [sandbox, setSandbox] = useState(true);
   const [markets, setMarkets] = useState<SuggestedMarketplace[]>([]);
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void;
 
   const load = useCallback(() => {
     listPlugins()
-      .then(r => (setPlugins(r.plugins), setMarkets(r.marketplaces)))
+      .then(r => (setPlugins(r.plugins), setMarkets(r.marketplaces), setSandbox(r.sandbox)))
       .catch(e => (setPlugins([]), setError(message(e))));
   }, []);
   useEffect(load, [load]);
@@ -70,6 +71,11 @@ export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void;
       await setPluginEnabled(p.name, !p.enabled);
       done(tr(p.enabled ? '{name} desligado.' : '{name} ligado.', {name: p.title}));
     });
+  const allow = (p: InstalledPlugin) =>
+    void run(`code:${p.name}`, async () => {
+      await allowPluginCode(p, !p.code_allowed);
+      done(tr(p.code_allowed ? 'O código de {name} parou de rodar.' : 'O código de {name} agora roda, isolado.', {name: p.title}));
+    });
   const remove = (p: InstalledPlugin) =>
     void run(`delete:${p.name}`, async () => {
       await deletePlugin(p.name);
@@ -88,7 +94,7 @@ export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void;
           <h1>Plugins</h1>
           <p className="muted">
             <Rich
-              text="Pacotes que juntam skills, subagentes e servidores MCP, no padrão aberto <a>Agent Plugins</a> ou nos formatos do Claude Code, Codex, Cursor, Copilot e Antigravity."
+              text="Pacotes que juntam skills, subagentes, servidores MCP e hooks, no padrão aberto <a>Agent Plugins</a> ou nos formatos do Claude Code, Codex, Cursor, Copilot e Antigravity."
               tags={{a: s => <a href="https://agent-plugins.org" target="_blank" rel="noreferrer">{s}</a>}}
             />
           </p>
@@ -137,6 +143,15 @@ export function PluginsPage({onChanged, onIntegrations}: {onChanged: () => void;
                     <GitCommitHorizontal size={13} /> {p.sha.slice(0, 7)}
                   </a>
                 </div>
+                {p.code_sha && (
+                  <label className="switch plugin-code" title={tr('Hooks e servidores locais deste plugin')}>
+                    <input type="checkbox" checked={p.code_allowed} disabled={busy !== null || (!p.code_allowed && !sandbox)} onChange={() => allow(p)} />
+                    <span className="track" />
+                    <span className="small">
+                      {p.code_allowed ? (sandbox ? tr('Roda código próprio') : tr('Código parado: o servidor não consegue isolar')) : tr('Código do plugin parado')}
+                    </span>
+                  </label>
+                )}
                 <div className="server-actions">
                   {confirm === p.name ? (
                     <>
@@ -308,6 +323,7 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
   const p = preview.plugin;
   const updating = preview.installed_sha !== null;
   const [on, setOn] = useState<Set<string>>(() => new Set(p.servers.map(s => s.name)));
+  const [runCode, setRunCode] = useState(preview.code_allowed && preview.sandbox);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -327,7 +343,7 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
     setSaving(true);
     setError(null);
     try {
-      await installPlugin(review.origin, preview, [...on]);
+      await installPlugin(review.origin, preview, [...on], runCode);
       onDone(tr(updating ? '{title} atualizado. Vale na próxima mensagem.' : '{title} instalado. Vale na próxima mensagem.', {title: p.title}), !updating && on.size > 0);
     } catch (e) {
       setError(message(e));
@@ -414,6 +430,42 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
             </div>
           )}
 
+          {p.code_sha && (
+            <div className="field">
+              <span>{tr('Código que o plugin quer rodar')} <span className="count">{p.hooks.length + p.local_servers.length}</span></span>
+              <small>{tr('Leia os comandos e os arquivos no commit acima antes de permitir. Sem a permissão, o resto do plugin funciona e estes itens ficam parados.')}</small>
+              {p.hooks.map((h, n) => (
+                <div key={`h${n}`} className="plugin-item plugin-command">
+                  <Terminal size={14} />
+                  <span><strong>{eventLabel(h.event)}</strong><span className="mono muted small">{h.event}</span><code>{commandLine(h)}</code></span>
+                </div>
+              ))}
+              {p.local_servers.map(s => (
+                <div key={s.name} className="plugin-item plugin-command">
+                  <Plug size={14} />
+                  <span>
+                    <strong className="mono">{s.name}</strong>
+                    <span className="muted small">{tr('Servidor MCP local, com acesso à rede. Só as ferramentas de leitura aparecem.')}</span>
+                    <code>{commandLine(s)}</code>
+                    {Object.keys(s.env).length > 0 && <span className="mono muted">{Object.entries(s.env).map(([k, v]) => `${k}=${v}`).join(' ')}</span>}
+                  </span>
+                </div>
+              ))}
+              <label className="plugin-item plugin-server plugin-allow">
+                <input type="checkbox" checked={runCode} disabled={!preview.sandbox} onChange={e => setRunCode(e.target.checked)} />
+                <ShieldAlert size={16} />
+                <span>
+                  <strong>{tr('Permitir que este plugin rode código')}</strong>
+                  <span className="muted">
+                    {preview.sandbox
+                      ? tr('Roda isolado: lê só os {n} arquivos do pacote e o sistema, e grava só na pasta dele. Não vê os segredos nem o banco do Brain. Os hooks recebem as mensagens e os dados das ferramentas, mas não têm rede.', {n: p.code_files})
+                      : tr('Este servidor não consegue isolar o código (falta Landlock no kernel), então ele não pode rodar.')}
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
+
           {p.ignored.length > 0 && (
             <div className="field">
               <span>{tr('Fica de fora')} <span className="count">{p.ignored.length}</span></span>
@@ -426,7 +478,7 @@ function ReviewDrawer({review, onClose, onDone}: {review: Review; onClose: () =>
           )}
 
           <div className="banner info">
-            <ShieldCheck size={16} /> {tr('Nenhum código do pacote roda aqui. O que for instalado é exatamente este commit; ele não se atualiza sozinho.')}
+            <ShieldCheck size={16} /> {runCode ? tr('Só os comandos acima rodam. O que for instalado é exatamente este commit; ele não se atualiza sozinho.') : tr('Nenhum código do pacote roda aqui. O que for instalado é exatamente este commit; ele não se atualiza sozinho.')}
           </div>
           {error && <div className="banner" role="alert"><CircleAlert size={16} /> {error}</div>}
         </div>

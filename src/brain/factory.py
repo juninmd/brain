@@ -38,6 +38,12 @@ from brain.mcp_registry import (
 from brain.memory import BrainMemoryService, Embedder
 from brain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
 from brain.plugin_agents import PLUGIN_AGENTS_INSTRUCTION, make_plugin_agents
+from brain.plugin_hooks import (
+    HookedRoot,
+    PluginHooksPlugin,
+    PluginPromptGate,
+    make_plugin_hooks,
+)
 from brain.policies import make_policy_plugin
 from brain.skills import SKILLS_INSTRUCTION, library_from_settings, make_skill_toolset
 from brain.users import UserDirectory
@@ -360,7 +366,8 @@ def build_app(
     def root_instruction(ctx: ReadonlyContext) -> str:
         return full + speaker_note(directory, str(ctx.user_id)) + language_note()
 
-    root = LlmAgent(
+    plugin_hooks = make_plugin_hooks(settings, guard.audit, root=APP_NAME, killed=guard.killed)
+    root = HookedRoot(
         name=APP_NAME,
         description=(
             f"Agente central de DevOps{of_owner(settings)}, integrado via MCP ao GitHub, "
@@ -371,12 +378,15 @@ def build_app(
         tools=tools,
         sub_agents=[*specialists, *from_plugins, *custom],
     )
+    root._hooks = plugin_hooks
     # Guardrails da tela logo depois dos fixos: só acrescentam proteção.
     plugins: list[Any] = [guard, make_policy_plugin(settings, guard.audit)]
     # Tetos por pessoa e por agente (tela Configurações), depois do orçamento fixo.
     limits = make_limits_plugin(settings, guard.audit, directory)
     if limits is not None:
         plugins.append(limits)
+    if plugin_hooks is not None:
+        plugins.append(PluginPromptGate(plugin_hooks))
     plugins.append(AttachmentsPlugin(guard.audit, vision_model=settings.brain_model_vision))
     # Hooks depois dos guardrails: kill switch, orçamento e bloqueios valem antes deles.
     hooks = make_hooks_plugin(settings, guard.audit, directory)
@@ -385,4 +395,6 @@ def build_app(
     if memory is not None:
         plugins.append(memory)
     plugins.append(A2uiRetryGuard())
+    if plugin_hooks is not None:
+        plugins.append(PluginHooksPlugin(plugin_hooks))
     return App(name=APP_NAME, root_agent=root, plugins=plugins)

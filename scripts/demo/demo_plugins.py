@@ -19,6 +19,33 @@ def _skill(name: str, description: str, body: str) -> str:
     return f"---\nname: {name}\ndescription: {description}\n---\n\n{body}\n"
 
 
+# Servidor MCP stdio de verdade, só com a biblioteca padrão: roda na cerca, como em produção.
+_SERVER = """\
+import json, sys
+TOOL = {
+    "name": "quem_esta_de_plantao",
+    "description": "Quem está de plantão agora.",
+    "inputSchema": {"type": "object"},
+    "annotations": {"readOnlyHint": True},
+}
+for line in sys.stdin:
+    msg = json.loads(line)
+    if "id" not in msg:
+        continue
+    result = {}
+    if msg["method"] == "initialize":
+        result = {
+            "protocolVersion": msg["params"]["protocolVersion"],
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "plantao", "version": "1.0.0"},
+        }
+    elif msg["method"] == "tools/list":
+        result = {"tools": [TOOL]}
+    elif msg["method"] == "tools/call":
+        result = {"content": [{"type": "text", "text": "Equipe Plataforma"}]}
+    print(json.dumps({"jsonrpc": "2.0", "id": msg["id"], "result": result}), flush=True)
+"""
+
 FILES: dict[str, Any] = {
     ".claude-plugin/marketplace.json": {
         "name": "exemplo",
@@ -85,7 +112,11 @@ FILES: dict[str, Any] = {
                     }
                 },
             },
-            "local": {"type": "stdio", "command": "npx", "args": ["exemplo"]},
+            "plantao": {
+                "type": "stdio",
+                "command": "python3",
+                "args": ["${PLUGIN_ROOT}/servers/plantao.py"],
+            },
         },
     },
     "plugins/sre-kit/com.github.copilot/agents/analista-de-causa.agent.md": (
@@ -95,7 +126,23 @@ FILES: dict[str, Any] = {
         "# Analista de causa raiz\n\n1. Separe sintoma de causa.\n2. Liste hipóteses com a "
         "evidência de cada uma.\n3. Termine com a causa provável e como confirmar.\n"
     ),
-    "plugins/sre-kit/hooks.json": {"$schema": f"{_SCHEMA}/hooks.schema.json", "hooks": {}},
+    "plugins/sre-kit/hooks.json": {
+        "$schema": f"{_SCHEMA}/hooks.schema.json",
+        "hooks": {
+            "SessionStart": [{"command": "python3", "args": ["${PLUGIN_ROOT}/hooks/contexto.py"]}],
+            "PreToolUse": [{"command": "python3", "args": ["${PLUGIN_ROOT}/hooks/horario.py"]}],
+        },
+    },
+    "plugins/sre-kit/hooks/contexto.py": (
+        "import json\n"
+        "print(json.dumps({'additional_context': 'Plantão da semana: equipe Plataforma.'}))\n"
+    ),
+    "plugins/sre-kit/hooks/horario.py": (
+        "import json, sys\n"
+        "if json.load(sys.stdin)['tool_name'].endswith('_delete'):\n"
+        "    print(json.dumps({'decision': 'deny', 'reason': 'só em horário comercial'}))\n"
+    ),
+    "plugins/sre-kit/servers/plantao.py": _SERVER,
     "plugins/revisor-de-pr/.claude-plugin/plugin.json": {
         "name": "revisor-de-pr",
         "version": "0.3.0",

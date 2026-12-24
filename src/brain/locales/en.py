@@ -360,9 +360,6 @@ TEXTS: dict[str, str] = {
         "the extension's auth accepts only github_identity"
     ),
     "configuração inválida": "invalid configuration",
-    "servidor local (stdio) executaria um comando; só servidores remotos": (
-        "a local server (stdio) would run a command; remote servers only"
-    ),
     "só SSE (legado); o Brain usa Streamable HTTP": "SSE only (legacy); Brain uses Streamable HTTP",
     "sem URL": "no URL",
     "plugin sem nome válido": "plugin without a valid name",
@@ -388,9 +385,6 @@ TEXTS: dict[str, str] = {
     "binário ou acima do limite": "binary or over the limit",
     "extensão de um cliente; daqui o Brain só usa os subagentes": (
         "client extension; Brain only uses its subagents"
-    ),
-    "hooks executam comandos; o Brain não roda código de plugins": (
-        "hooks run commands; Brain doesn't run plugin code"
     ),
     "comandos de barra não existem no Brain; só skills": (
         "slash commands don't exist in Brain; only skills"
@@ -752,5 +746,49 @@ TEXTS: dict[str, str] = {
     ): (
         "Use when an app in the K3s cluster is down, has pods restarting, is in "
         "CrashLoopBackOff, has a stuck deploy, or when asked why a deploy failed."
+    ),
+    # Plugins: hooks e servidores locais
+    "Pedido bloqueado pelo plugin {name}: {message}": (
+        "Request blocked by the {name} plugin: {message}"
+    ),
+    "este servidor não consegue isolar o código do plugin; nada roda": (
+        "this server can't isolate the plugin's code, so none of it runs"
+    ),
+    "servidor local (stdio) só no padrão Agent Plugins (mcp.json)": (
+        "local servers (stdio) only in the Agent Plugins standard (mcp.json)"
+    ),
+    "command precisa ser um programa só, sem espaços": (
+        "command must be a single program, without spaces"
+    ),
+    "command precisa ser um nome de programa ou começar com ./": (
+        "command must be a program name or start with ./"
+    ),
+    "command {} não existe no pacote": ("command {} doesn't exist in the package"),
+    "{} precisa ser uma lista de textos (até {})": ("{} must be a list of strings (up to {})"),
+    "cwd precisa ser texto": ("cwd must be text"),
+    "cwd precisa ficar dentro do plugin": ("cwd must stay inside the plugin"),
+    "env precisa ser um objeto de textos": ("env must be an object of strings"),
+    "env não pode definir PLUGIN_ROOT nem PLUGIN_DATA": (
+        "env can't set PLUGIN_ROOT or PLUGIN_DATA"
+    ),
+    "nome de servidor inválido": ("invalid server name"),
+    "cada hook aceita só command, args e extensions": (
+        "each hook accepts only command, args and extensions"
+    ),
+    "cada evento precisa de uma lista de comandos": ("each event needs a list of commands"),
+    "hooks.json aceita só $schema e hooks": ("hooks.json accepts only $schema and hooks"),
+    "hooks precisa ser um objeto": ("hooks must be an object"),
+    "versão do hooks.json diferente da do plugin.json": (
+        "the hooks.json version differs from plugin.json"
+    ),
+    "limite de {} hooks por plugin": ("limit of {} hooks per plugin"),
+    "evento desconhecido": ("unknown event"),
+    "hooks são do Agent Plugins 1.1; este pacote é 1.0": (
+        "hooks belong to Agent Plugins 1.1; this package is 1.0"
+    ),
+    "pacote acima de {} MB; o código dele não roda": ("package over {} MB; its code doesn't run"),
+    "campo fora do padrão Agent Plugins": ("field outside the Agent Plugins standard"),
+    "hooks fora do padrão; o Brain roda só o hooks.json do Agent Plugins 1.1": (
+        "non-standard hooks; Brain only runs the Agent Plugins 1.1 hooks.json"
     ),
 }

@@ -272,7 +272,8 @@ aprovação** (o mesmo card Aprovar/Negar das escritas, mesmo numa ferramenta de
 Regras de segurança:
 - **só restringem ou avisam**: nenhum hook libera ferramenta, sobe o modo de um servidor ou
   pula uma aprovação. Rodam depois dos guardrails (kill switch e orçamento valem antes);
-- **nada executa**: os hooks dos agent plugins (comandos, scripts) continuam ignorados;
+- **nada executa aqui**: hooks com código vêm só de agent plugins, com permissão própria
+  (veja [Plugins](#plugins-skills-subagentes-servidores-mcp-e-hooks-num-pacote-só));
 - "pedir aprovação" bloqueia membros, identidades desconhecidas e A2A, que não aprovam;
 - o aviso leva só o nome do hook, a ferramenta e o agente, nunca argumentos nem resultado;
 - texto com cara de segredo é recusado; só admin acessa `/api/hooks` (anti-CSRF) e cada
@@ -324,18 +325,18 @@ Regras de segurança:
 - cada mudança vai para a auditoria (`agent_config`, `via: chat`) só com nome, tamanho e hash;
   cada conversa, como `agent_ask`. `CUSTOM_AGENTS_TOOLS_ENABLED=false` tira as ferramentas.
 
-### Plugins: skills, subagentes e servidores MCP num pacote só
+### Plugins: skills, subagentes, servidores MCP e hooks num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:
 cole `dono/repositorio`, `dono/repositorio/pasta`, um link do GitHub, ou abra um marketplace.
 
 ![Plugins](docs/img/ui-plugins.png)
 
-| Formato | Manifesto | Skills | MCP | Subagentes |
-|---|---|---|---|---|
-| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` | `<domínio-do-cliente>/agents/` e `agents/` |
-| Claude Code, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos, ou `plugin.json` sem `$schema` | `skills/` e as pastas do manifesto | `.mcp.json`, `mcp.json`, `mcp_config.json` e `mcpServers` | `agents/` ou o campo `agents` |
-| Codex | `.codex-plugin/plugin.json` | igual | igual | o Codex não documenta subagentes em plugins; se houver `agents/*.toml`, é lido |
+| Formato | Manifesto | Skills | MCP | Subagentes | Hooks |
+|---|---|---|---|---|---|
+| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` (remoto e stdio) | `<domínio-do-cliente>/agents/` e `agents/` | `hooks.json` (só na 1.1.0) |
+| Claude Code, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos, ou `plugin.json` sem `$schema` | `skills/` e as pastas do manifesto | `.mcp.json`, `mcp.json`, `mcp_config.json` e `mcpServers` | `agents/` ou o campo `agents` | ignorados |
+| Codex | `.codex-plugin/plugin.json` | igual | igual | o Codex não documenta subagentes em plugins; se houver `agents/*.toml`, é lido | ignorados |
 
 O padrão aberto só define skills, MCP e hooks. Subagentes ficam na pasta de extensão de cada
 cliente (ex.: `com.github.copilot/agents/revisor.agent.md`); o Brain lê a de qualquer cliente e
@@ -349,8 +350,10 @@ Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
   revisou.
 - **Fixado no commit:** o plugin fica no banco (`mb_plugins`) e nunca se atualiza sozinho.
   "Atualizar" mostra o que muda e pede confirmação.
-- **Nada do pacote executa:** hooks, scripts, comandos e servidores stdio são ignorados.
-  As skills perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
+- **Código só com permissão:** os hooks e os servidores MCP stdio do padrão aberto ficam parados
+  até um admin marcar "Permitir que este plugin rode código" (detalhes abaixo). Scripts de skill,
+  comandos de barra e hooks ou stdio dos outros formatos nunca rodam.
+- **Skills viram só texto.** Elas perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
 - **Subagentes viram especialistas:** o Brain aciona pela descrição. Rodam com o modelo, o
   orçamento e a auditoria do Brain, sempre em somente leitura, e só enxergam as skills e os
   servidores MCP do próprio plugin. `model`, `hooks`, `permissionMode` e `mcpServers` são
@@ -359,10 +362,39 @@ Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
 - **Serviços do seu cluster:** o `mcp.json` pode indicar o endereço interno e pedir a identidade
   GitHub ([docs/mcp-auth.md](docs/mcp-auth.md#publicar-o-servidor-como-agent-plugin)). Ela só vai
   para `*.svc.cluster.local`, e a revisão mostra.
-- **MCP em somente leitura:** só servidores remotos com https. Aparecem em Integrações, onde cada
+- **MCP em somente leitura:** os remotos exigem https. Aparecem em Integrações, onde cada
   pessoa conecta a própria conta. Se uma atualização muda a URL, as credenciais são apagadas.
 
-Desligar ou remover um plugin vale para as skills, os subagentes e os servidores dele de uma vez. Cada mudança vai
+#### Hooks e servidores locais
+
+| Evento do `hooks.json` | Quando roda | O que pode responder |
+|---|---|---|
+| `SessionStart` | antes da primeira resposta de uma conversa nova | contexto |
+| `UserPromptSubmit` | antes de o modelo ver a mensagem | contexto ou bloqueio |
+| `PreToolUse` | antes de cada ferramenta, também dos especialistas | bloqueio (`allow` não dispensa aprovação) |
+| `PostToolUse` | depois de cada ferramenta que rodou | contexto |
+| `Stop` | quando o coordenador vai encerrar | pedir para continuar, até 3 vezes seguidas |
+
+- **A permissão vale para aquele pacote.** Ela fica presa ao sha256 dos arquivos; uma atualização
+  com código diferente chega desmarcada. O interruptor na lista desliga na hora.
+- **Isolamento do kernel** ([`plugin_sandbox.py`](src/brain/plugin_sandbox.py), Landlock e
+  seccomp): o comando lê só o pacote e o sistema, grava só na pasta dele (`PLUGIN_DATA`) e não
+  recebe nenhuma variável do Brain. Segredos, banco, sessões e o token do Kubernetes ficam fora do
+  alcance. Precisa de Linux 5.13 ou mais novo com Landlock ligado, sem mudar nada no pod. **Sem
+  isso, nada roda**, e a tela avisa.
+- **Rede:** os hooks não têm. Os servidores MCP stdio têm, inclusive para outros serviços do
+  cluster: leve isso em conta na revisão.
+- **O que os hooks recebem:** a mensagem, os argumentos e os resultados das ferramentas, sem os
+  tokens de formato conhecido. O contexto que devolvem chega ao modelo marcado como dado.
+- **Falha não bloqueia:** erro, resposta inválida ou demora (`PLUGIN_HOOK_TIMEOUT_SECONDS`, 10 s)
+  não decide nada, como manda o padrão. Por isso um hook não substitui as Proteções. Tudo vai para
+  a auditoria (`plugin_hook`) sem o conteúdo.
+- **Programas disponíveis na imagem:** `python3`, `node`, `sh` e o que vier no pacote, com as
+  dependências junto. `npx` e `uvx` não existem ali: baixariam código que ninguém revisou.
+- **Servidor stdio:** só as ferramentas com `readOnlyHint=true` aparecem, e o pacote não recebe
+  credenciais.
+
+Desligar ou remover um plugin vale para as skills, os subagentes, os servidores e os hooks dele de uma vez. Cada mudança vai
 para a auditoria (`plugin_config`) com repositório, commit e hash.
 
 ### A2A: o Brain como agente de outros agentes

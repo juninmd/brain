@@ -31,6 +31,7 @@ def settings(tmp_path: Path) -> Settings:
         session_db_url=f"sqlite+aiosqlite:///{tmp_path / 'sessions.db'}",
         custom_mcp_file=tmp_path / "mcp_servers.custom.yaml",
         custom_skills_dir=tmp_path / "skills.custom",
+        plugin_code_dir=tmp_path / "plugins",
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{tmp_path / 'memory.db'}"),
         # Sem rede nos testes: a busca usa só texto, a não ser que o teste injete um Embedder.
         memory_embedding_model="",

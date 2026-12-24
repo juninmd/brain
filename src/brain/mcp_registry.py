@@ -556,7 +556,17 @@ def enabled_specs(settings: Settings, env: Mapping[str, str] | None = None) -> l
     gitops = gitops_specs(settings, env)
     taken = {s.name for s in gitops}
     custom = [s for s in McpStore(settings).runtime_specs() if s.name not in taken]
-    return [s for s in gitops if s.enabled] + custom
+    active = [s for s in gitops if s.enabled] + custom
+    # Servidores stdio dos agent plugins, na cerca. O cadastrado com o mesmo nome vence.
+    from brain.plugin_code import local_specs
+
+    try:
+        local = local_specs(settings)
+    except Exception:
+        _log.exception("servidores locais dos plugins indisponíveis")
+        local = []
+    taken |= {s.name for s in custom}
+    return active + [s for s in local if s.name not in taken]
 
 
 def gitops_specs(settings: Settings, env: Mapping[str, str] | None = None) -> list[ServerSpec]:

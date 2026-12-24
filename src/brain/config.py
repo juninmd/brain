@@ -85,6 +85,10 @@ class Settings(BaseSettings):
     # --- Agent plugins (agent-plugins.org, ver plugins.py) ---
     # Marketplaces sugeridos na tela Plugins (a tela aceita qualquer repositório do GitHub).
     plugin_marketplaces_file: Path = _REPO_ROOT / "config" / "plugin_marketplaces.yaml"
+    # Pacote aberto e pasta de dados (PLUGIN_DATA) dos plugins que rodam código. No cluster: PVC.
+    plugin_code_dir: Path = Path("./data/plugins")
+    # Tempo de cada comando de hook; passou disso, conta como falha e a conversa segue.
+    plugin_hook_timeout_seconds: float = 10.0
 
     # --- Segurança / operação ---
     audit_dir: Path = Path("./data/audit")

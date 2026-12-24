@@ -31,6 +31,7 @@ SAME_EVERYWHERE = {"Argo CD", "Context7", "AWS", "cluster", "docs", "edge", "git
 # Só aparecem ao subir o servidor ou na linha de comando, para quem faz o deploy.
 STARTUP_ERRORS = {
     "RenameError",
+    "SandboxError",
     "CloudAuthError",
     "UserConfigError",
     "RegistryError",
