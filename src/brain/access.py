@@ -56,6 +56,8 @@ _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"GET"}), re.compile(r"^/api/mcp/marketplace$")),
     # Rastro da conversa: a rota só abre sessões do próprio login (admin pode ver outras).
     (frozenset({"GET"}), re.compile(r"^/api/trace/[A-Za-z0-9_-]{1,128}$")),
+    # Nomes para o @ e a / do campo de mensagem: o que o coordenador já chama por esta pessoa.
+    (frozenset({"GET"}), re.compile(r"^/api/mentions$")),
     # Renomear conversa: a rota só acha sessões do próprio login.
     (frozenset({"PATCH"}), re.compile(r"^/api/sessions/[A-Za-z0-9_-]{1,128}$")),
     (frozenset({"GET"}), re.compile(r"^/list-apps$")),

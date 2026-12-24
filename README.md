@@ -333,6 +333,21 @@ Regras de segurança:
 - cada mudança vai para a auditoria (`agent_config`, `via: chat`) só com nome, tamanho e hash;
   cada conversa, como `agent_ask`. `CUSTOM_AGENTS_TOOLS_ENABLED=false` tira as ferramentas.
 
+### Menções: `@agente` e `/skill` no campo de mensagem
+
+Sem menção, o Brain escolhe o especialista pela descrição. Para escolher você mesmo, comece a
+mensagem com `@` (qualquer agente: integração, tela Agentes ou plugin) ou `/` (uma skill). A lista
+abre enquanto você digita; setas e Enter escolhem, Esc fecha. O botão **Conversar** da tela Agentes
+abre uma conversa já endereçada.
+
+![Lista de agentes aberta pelo @](docs/img/ui-mencoes.png)
+
+- O encaminhamento é do servidor, não do modelo: o coordenador chama o agente direto e só depois
+  escreve a resposta. O agente recebe o pedido e as últimas falas da conversa, como dado.
+- Vale também no Telegram e no pedido de uma rotina (`@plantonista algo caiu esta noite?`).
+- Nada muda nas permissões: orçamento, limites, hooks e aprovação de escrita valem igual.
+- `@nome` que não existe, sozinho ou junto de um anexo segue para o modelo decidir.
+
 ### Plugins: skills, subagentes, servidores MCP e hooks num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:

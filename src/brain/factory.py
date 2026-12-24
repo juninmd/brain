@@ -37,6 +37,7 @@ from brain.mcp_registry import (
 )
 from brain.memory import BrainMemoryService, Embedder
 from brain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
+from brain.mentions import MENTIONS_INSTRUCTION, MentionPlugin, agent_targets, skill_targets
 from brain.plugin_agents import PLUGIN_AGENTS_INSTRUCTION, make_plugin_agents
 from brain.plugin_hooks import (
     HookedRoot,
@@ -360,7 +361,7 @@ def build_app(
     if skill_toolset is not None:
         tools.append(skill_toolset)
         instruction += SKILLS_INSTRUCTION
-    instruction += ATTACHMENTS_INSTRUCTION
+    instruction += ATTACHMENTS_INSTRUCTION + MENTIONS_INSTRUCTION
     full = instruction + ROOT_A2UI_INSTRUCTION
 
     def root_instruction(ctx: ReadonlyContext) -> str:
@@ -397,4 +398,8 @@ def build_app(
     plugins.append(A2uiRetryGuard())
     if plugin_hooks is not None:
         plugins.append(PluginHooksPlugin(plugin_hooks))
+    # Por último: quem bloqueia uma chamada ao modelo bloqueia antes de a menção virar chamada.
+    plugins.append(
+        MentionPlugin(APP_NAME, agent_targets(root.sub_agents), skill_targets(active_skills))
+    )
     return App(name=APP_NAME, root_agent=root, plugins=plugins)
