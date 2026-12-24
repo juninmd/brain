@@ -102,3 +102,30 @@ Regras de segurança:
 - **Memória só leitura.** Via A2A o Brain usa o que lembra, mas não grava fatos nem conversas.
 - Sessões A2A rodam como `a2a:<login>`, separadas da UI e do Telegram. Orçamento diário, kill
   switch e auditoria valem igual. O token e o cookie nunca chegam ao agente.
+
+## O Brain como servidor MCP
+
+Com `MCP_SERVER_ENABLED=true`, o Claude Code e outros clientes MCP consultam o Brain em `/mcp`
+(Streamable HTTP). Três ferramentas, todas só de leitura:
+
+| Ferramenta | O que faz | Gasta modelo? |
+|---|---|---|
+| `search_docs` | busca na documentação indexada dos seus repositórios | não |
+| `search_memory` | busca nos fatos e conversas que o Brain lembra de quem chama | não |
+| `ask_brain` | pergunta ao agente, que lê o GitHub, o cluster e os projetos na hora | sim |
+
+```bash
+claude mcp add --transport http brain https://brain.example.com/mcp \
+  --header "Authorization: Bearer <token GitHub>"
+```
+
+- **Mesma autenticação da API.** O token é o de um login liberado em `BRAIN_USERS` ou `BRAIN_GROUPS`; um
+  PAT sem permissão de repositório basta. Sem ele, 401.
+- **Ninguém escreve por aqui.** `ask_brain` segue as regras do A2A: ferramenta que pede aprovação é
+  recusada, mesmo para admin, e nada vira memória.
+- **Cada um com a sua memória.** Não há parâmetro para ver a de outra pessoa.
+- **`ask_brain` devolve um `conversation`.** Mande de volta para continuar o assunto.
+- **Com oauth2-proxy na frente**, libere a rota (`--skip-auth-route=^/mcp$`) para o token chegar ao
+  Brain, que confere tudo, ou use o endereço interno do cluster.
+
+A auditoria (`mcp_call`) guarda quem chamou e qual ferramenta, nunca o texto.

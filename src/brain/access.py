@@ -72,12 +72,15 @@ _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"GET", "POST", "PATCH", "DELETE"}), re.compile(r"^/apps/[^/]+/users/[^/]+/")),
     (frozenset({"POST"}), re.compile(r"^/run(?:_sse)?$")),
     (frozenset({"GET", "POST"}), re.compile(r"^/a2a/")),
+    # Servidor MCP: só leitura e só a memória de quem chama (mcp_server.py).
+    (frozenset({"GET", "POST", "DELETE"}), re.compile(r"^/mcp$")),
 )
 _API_PREFIXES = (
     "/api/",
     "/apps/",
     "/run",
     "/a2a/",
+    "/mcp",
     "/debug",
     "/dev",
     "/builder",
