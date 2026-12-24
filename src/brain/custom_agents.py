@@ -266,9 +266,11 @@ class AgentStore:
             if exists is None:
                 conn.execute(insert(agents_table).values(name=agent.name, **values))
             else:
-                conn.execute(
+                done = conn.execute(
                     update(agents_table).where(agents_table.c.name == agent.name).values(**values)
                 )
+                if not done.rowcount:  # apagado por outra pessoa entre a leitura e a escrita
+                    raise KeyError(agent.name)
             versions.record(
                 conn,
                 KIND,

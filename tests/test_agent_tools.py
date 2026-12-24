@@ -200,3 +200,17 @@ async def test_update_keeps_writes_and_ask_agent_runs_read_only(
     assert "Somente leitura" in seen["prompt"]
     assert final_texts(events)[-1] == "O revisor disse que pode."
     assert ("agent_ask", "revisor") in {(k, d.get("agent")) for k, d in audit_kinds(s)}
+
+
+async def test_enabled_as_text_is_refused_before_the_card(s: Settings) -> None:
+    """O ADK não confere tipos, e bool("false") ligaria o agente."""
+    store = AgentStore(s)
+    store.save(CustomAgent.validate({**NEW, "enabled": False}), login="juninmd", create=True)
+    script = [call("update_agent", name="revisor", enabled="false"), text("não deu")]
+    runner = InMemoryRunner(app=build_app(s, {}, model=ScriptedLlm(script=script, requests=[])))
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
+    events = await _run(runner, "juninmd", session.id, user("deixe desligado"))
+    await runner.close()
+    [got] = _responses(events, "update_agent")
+    assert _asks(events) == [] and "true ou false" in got["error"]
+    assert [a.enabled for a in store.load()] == [False]

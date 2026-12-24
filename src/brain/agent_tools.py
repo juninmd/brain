@@ -226,6 +226,8 @@ def make_agent_tools(
         current = store().get(name)
         if current is None:
             raise KeyError(name)
+        if enabled is not None and not isinstance(enabled, bool):
+            raise AgentError("enabled precisa ser true ou false")  # bool("false") ligaria o agente
         agent = CustomAgent.validate(
             {
                 "name": current.name,

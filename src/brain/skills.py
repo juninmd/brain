@@ -374,7 +374,9 @@ class SkillLibrary:
             values = {"markdown": text, "updated_by": login, "updated_at": _now()}
             old = conn.execute(select(skills_table).where(where)).first()
             if old is not None:
-                conn.execute(update(skills_table).where(where).values(**values))
+                done = conn.execute(update(skills_table).where(where).values(**values))
+                if not done.rowcount:  # apagada por outra pessoa entre a leitura e a escrita
+                    raise KeyError(skill.name)
             else:
                 conn.execute(insert(skills_table).values(name=skill.name, **values))
             versions.record(

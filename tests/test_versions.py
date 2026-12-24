@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import delete
+from sqlalchemy import delete, event
 
 from brain import versions
 from brain.config import Settings
@@ -146,6 +146,23 @@ def test_agent_from_before_the_history_keeps_its_first_text(s: Settings) -> None
     new, old = versions.history(s, "agent", "revisor")
     assert (new["by"], new["via"], old["by"]) == ("carla", "chat", "juninmd")
     assert AGENT["instruction"] in old["data"]
+
+
+def test_saving_what_someone_just_deleted_is_not_a_success(s: Settings) -> None:
+    store = AgentStore(s)
+    store.save(CustomAgent.validate(AGENT), login="juninmd", create=True)
+    engine = get_engine(s)
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def delete_first(conn: Any, _c: Any, sql: str, *_: Any) -> None:
+        if sql.startswith("UPDATE mb_agents"):
+            conn.exec_driver_sql("DELETE FROM mb_agents")
+
+    try:
+        with pytest.raises(KeyError):
+            store.save(CustomAgent.validate(AGENT), login="juninmd", create=False)
+    finally:
+        event.remove(engine, "before_cursor_execute", delete_first)
 
 
 def test_only_the_newest_versions_stay(s: Settings) -> None:

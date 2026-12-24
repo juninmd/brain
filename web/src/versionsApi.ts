@@ -17,10 +17,11 @@ export type AgentText = Pick<AgentInput, 'description' | 'instruction' | 'server
 /** O agente como texto, um campo por linha, para comparar versões. */
 export const agentText = (a: AgentText): string =>
   [
-    `${tr('Quando usar')}: ${a.description}`,
+    // Numa linha só, como o servidor guarda: uma quebra poderia imitar os campos de baixo.
+    `${tr('Quando usar')}: ${a.description.replace(/\s+/g, ' ').trim()}`,
     `${tr('Integrações')}: ${a.servers.join(', ') || '—'}`,
     `Skills: ${a.skills.join(', ') || '—'}`,
-    `${tr('Modelo')}: ${a.model || tr('padrão')}`,
+    `${tr('Modelo')}: ${a.model.replace(/\s+/g, ' ').trim() || tr('padrão')}`,
     `${tr('Escrita com aprovação')}: ${a.writes ? tr('sim') : tr('não')}`,
     '',
     a.instruction,

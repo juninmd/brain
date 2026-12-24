@@ -90,6 +90,7 @@ TEXTS: dict[str, str] = {
     "o texto parece conter um segredo (token, senha ou chave); remova": (
         "the text seems to contain a secret (token, password or key); remove it"
     ),
+    "enabled precisa ser true ou false": "enabled must be true or false",
     "já existe um agente chamado {}": "there is already an agent called {}",
     "nome de agente inválido": "invalid agent name",
     "teto de agente inválido": "invalid agent cap",

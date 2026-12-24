@@ -836,7 +836,7 @@ function AgentTurn({
                   <div className="approval-tool mono">{i.tool}</div>
                   <p>{hintText(i.hint, i.tool)}</p>
                   {AGENT_TOOLS.includes(i.tool) ? (
-                    <AgentChange tool={i.tool} args={i.args} pending={i.state === 'pending'} />
+                    <AgentChange tool={i.tool} args={i.args} pending={i.state === 'pending'} busy={busy} />
                   ) : (
                     <pre className="mono">{JSON.stringify(i.args, null, 2)}</pre>
                   )}
