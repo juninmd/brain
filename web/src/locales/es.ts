@@ -780,6 +780,11 @@ const es: Record<string, string> = {
   'Antes de cada ferramenta': 'Antes de cada herramienta',
   'Depois de cada ferramenta': 'Después de cada herramienta',
   'Quando o Brain vai encerrar a resposta': 'Cuando Brain va a terminar la respuesta',
+  'Não deu para abrir esta tela': 'No se pudo abrir esta pantalla',
+  'Pode ter saído uma versão nova do Brain, ou a conexão caiu. Recarregar costuma resolver.': 'Puede haber salido una versión nueva de Brain, o se cayó la conexión. Recargar suele resolverlo.',
+  'Esta tela deu erro': 'Esta pantalla dio un error',
+  'Recarregar': 'Recargar',
+  'Este painel não pôde ser desenhado.': 'No se pudo dibujar este panel.',
 };
 
 export default es;
