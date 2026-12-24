@@ -35,6 +35,7 @@ from brain.limits import LimitsStore, make_limits_router, status_for
 from brain.mcp_registry import enabled_specs
 from brain.memory import memory_service_factory
 from brain.memory_api import make_memory_router
+from brain.mentions import make_mentions_router
 from brain.platform_settings import make_platform_router
 from brain.plugins_api import make_plugins_router
 from brain.policies import make_guardrails_router
@@ -288,6 +289,7 @@ def create_server(
             ),
         )
     )
+    api.include_router(make_mentions_router(lambda: runtime.app))
     api.include_router(make_approvals_router(sessions, runtime.app.name))
     api.include_router(make_sessions_router(sessions, runtime.app.name, require_same_origin))
     api.include_router(

@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {BookMarked, Bot, Check, CircleAlert, Cpu, Crown, Lock, Pencil, Plus, Server, ShieldCheck, Trash2, TriangleAlert, Wrench, X} from 'lucide-react';
+import {BookMarked, Bot, Check, CircleAlert, Cpu, Crown, Lock, MessageSquare, Pencil, Plus, Server, ShieldCheck, Trash2, TriangleAlert, Wrench, X} from 'lucide-react';
 import {
   EMPTY_AGENT,
   createAgent,
@@ -19,7 +19,7 @@ import {locale, tr} from './i18n';
 
 const EMPTY_LIST: AgentsList = {agents: [], servers: [], skills: [], default_model: ''};
 
-export function AgentsPage({onChanged}: {onChanged: () => void}) {
+export function AgentsPage({onChanged, onTalk}: {onChanged: () => void; onTalk: (agent: string) => void}) {
   const [data, setData] = useState<AgentsList>(EMPTY_LIST);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,6 +126,7 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
                 key={a.name}
                 agent={a}
                 onToggle={() => void act(() => setAgentEnabled(a.name, !a.enabled), tr(a.enabled ? '{name} desligado.' : '{name} ligado.', {name: a.name}))}
+                onTalk={() => onTalk(a.agent_name)}
                 onEdit={() => setEditing({input: a, name: a.name})}
                 onDelete={() => setConfirmDelete(a.name)}
                 confirming={confirmDelete === a.name}
@@ -157,6 +158,7 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
 function AgentCard({
   agent: a,
   onToggle,
+  onTalk,
   onEdit,
   onDelete,
   confirming,
@@ -165,6 +167,7 @@ function AgentCard({
 }: {
   agent: AgentInfo;
   onToggle: () => void;
+  onTalk: () => void;
   onEdit: () => void;
   onDelete: () => void;
   confirming: boolean;
@@ -210,6 +213,7 @@ function AgentCard({
               <span className="small">{a.enabled ? tr('Ligado') : tr('Desligado')}</span>
             </label>
             <span className="grow" />
+            {a.enabled && <button className="btn ghost" onClick={onTalk} aria-label={tr('Conversar com {name}', {name: a.name})}><MessageSquare size={14} /> {tr('Conversar')}</button>}
             <button className="btn ghost" onClick={onEdit} aria-label={tr('Editar {name}', {name: a.name})}><Pencil size={14} /> {tr('Editar')}</button>
             <button className="btn ghost" onClick={onDelete} aria-label={tr('Remover {name}', {name: a.name})}><Trash2 size={14} /></button>
           </>

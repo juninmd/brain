@@ -280,7 +280,9 @@ class DemoLlm(BaseLlm):
                 return _text(ATTACHMENT_ANSWER)
             if text.startswith("[Rotina agendada"):
                 return _text(ROUTINE_ANSWER)
-            if fr and fr.name == "cluster_agent":
+            if fr and fr.name == "load_skill":
+                return _text(SKILL_ANSWER)
+            if fr and fr.name in ("cluster_agent", "custom_plantonista"):
                 data = _json_in(fr.response)
                 if "pods" not in data:
                     result = _mcp_text(fr.response)
@@ -296,7 +298,7 @@ class DemoLlm(BaseLlm):
                     "CrashLoopBackOff (7 reinícios). Montei o painel abaixo:",
                     a2ui_payload=cluster_ui(data),
                 )
-            if fr and fr.name == "github_agent":
+            if fr and fr.name in ("github_agent", "custom_revisor_de_prs"):
                 return _call(
                     A2UI_TOOL_NAME,
                     "Achei 4 PRs abertos. Três estão com CI verde e prontos para revisão:",
@@ -369,6 +371,12 @@ ATTACHMENT_ANSWER = (
     "2. O último deploy foi às 21:40, pouco antes do primeiro erro.\n"
     "3. A memória do nó passou de 80%.\n\n"
     "Quer que eu confira o estado atual no cluster?"
+)
+SKILL_ANSWER = (
+    "Resumo dos PRs abertos, pela receita **resumo-de-prs**:\n\n"
+    "- **Prontos**: 3, todos com CI verde.\n"
+    "- **Travado**: 1, esperando o CI do app-charts.\n"
+    "- **Primeiro da fila**: o do meu-blog, aberto há mais tempo."
 )
 ROUTINE_ANSWER = (
     "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **fila-worker** "

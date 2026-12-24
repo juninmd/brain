@@ -314,6 +314,19 @@ a { color: var(--accent); }
 .send:not(:disabled):hover { background: var(--accent-hover); }
 .send.stop { background: var(--surface-3); color: var(--text); }
 
+/* Lista do @ e da /: abre para cima, colada no campo; no início, para baixo (cabe no celular). */
+.composer { position: relative; }
+.mention-list { position: absolute; inset: auto -1px calc(100% + 8px); z-index: 20; display: grid; gap: 1px; max-height: min(340px, 45dvh); margin: 0; padding: 6px; overflow-y: auto; scrollbar-width: thin; list-style: none; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface-2); box-shadow: var(--shadow); }
+.welcome .mention-list { inset: calc(100% + 8px) -1px auto; }
+.mention-list li { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 10px; min-height: 38px; padding: 0 11px; border-radius: 9px; font-size: 13.5px; cursor: pointer; }
+.mention-list li[aria-selected='true'] { background: var(--accent-soft); }
+.mention-list svg { color: var(--accent); }
+.mention-list strong { font-weight: 500; white-space: nowrap; }
+.mention-list span { overflow: hidden; color: var(--muted); font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+.welcome > .composer-hint { margin: 10px 2px 0; font-size: 12.5px; }
+.composer-hint code { padding: 1px 6px; border-radius: 5px; background: var(--surface-3); color: var(--text-2); }
+.mention { font-weight: 500; color: var(--accent); }
+
 /* ---------- atividade (painel recolhível) ---------- */
 .activity {
   width: 304px; margin: 8px 8px 8px 0; padding: 8px 18px 18px; min-height: 0; overflow: auto; scrollbar-width: thin;
@@ -618,6 +631,7 @@ a.badge:hover { color: var(--text); text-decoration: underline; }
 .server-card > .badges { grid-column: 1; padding-left: 31px; }
 .server-card > .server-actions { grid-column: 2; grid-row: 1 / span 3; padding: 0; border: 0; justify-content: flex-end; flex-wrap: wrap; max-width: 330px; }
 .server-card > .server-actions .grow, .server-card > .server-actions .spacer { display: none; }
+@media (min-width: 761px) { .agents .server-card > .server-actions { max-width: 420px; } }
 .server-card > .hint, .server-card > .server-desc, .server-card > .field-row { margin-left: 31px; }
 .server-top { gap: 13px; }
 .server-id { flex: 0 1 auto; grid-auto-flow: column; justify-content: start; align-items: baseline; gap: 10px; }
@@ -913,6 +927,8 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
   .file-chip { height: 44px; }
   .file-chip button { width: 36px; height: 36px; }
   .welcome { padding: 20px 16px 48px; }
+  .mention-list li { grid-template-columns: auto minmax(0, 1fr); row-gap: 0; padding: 7px 11px; }
+  .mention-list li span { grid-column: 2; }
   .starters { grid-template-columns: minmax(0, 1fr); }
   .server-card { grid-template-columns: minmax(0, 1fr); }
   .server-card > .server-actions { grid-column: 1; grid-row: auto; justify-content: flex-start; max-width: none; margin-left: 31px; }

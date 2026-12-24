@@ -69,6 +69,8 @@ import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
 import {CopyButton} from './CopyButton';
 import {Recent} from './Recent';
+import {Rich} from './Rich';
+import {getMentions, splitMention, type Mentions} from './mentionsApi';
 import {locale, tr} from './i18n';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
@@ -202,6 +204,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
+  const [mentions, setMentions] = useState<Mentions>({agents: [], skills: []});
   const abortRef = useRef<AbortController | null>(null);
   const sendRef = useRef<(c: Content, label?: string) => void>(() => {});
   const listRef = useRef<HTMLDivElement>(null);
@@ -243,6 +246,11 @@ export default function App() {
       clearInterval(t);
     };
   }, [busy, overviewTick]);
+
+  // Nomes do @ e da /: mudam quando uma tela muda agentes, skills ou integrações.
+  useEffect(() => {
+    if (user) getMentions().then(setMentions).catch(() => {});
+  }, [user, overviewTick]);
 
   // Links diretos e voltar/avançar do navegador (ex.: #integracoes/contas).
   useEffect(() => {
@@ -405,6 +413,13 @@ export default function App() {
     setConversation(c => c + 1);
   };
 
+  /** Conversa nova já endereçada ao agente (botão da tela Agentes). */
+  const talkTo = (agent: string) => {
+    newChat();
+    setDraft(`@${mentions.agents.find(a => a.agent === agent)?.mention ?? agent} `);
+    go('chat');
+  };
+
   const openConversation = (id: string) => {
     setApprovalsOpen(false);
     go('chat');
@@ -478,6 +493,7 @@ export default function App() {
       onDraft={setDraft}
       files={files}
       onFiles={setFiles}
+      mentions={mentions}
       busy={busy}
       ready={Boolean(user)}
       onSubmit={submit}
@@ -598,7 +614,7 @@ export default function App() {
             </div>
           ) : shown === 'agents' ? (
             <div className="page">
-              <AgentsPage onChanged={changed} />
+              <AgentsPage onChanged={changed} onTalk={talkTo} />
             </div>
           ) : shown === 'skills' ? (
             <div className="page">
@@ -750,6 +766,7 @@ function Welcome({
       <h1>{greeting()}{login ? `, ${login}` : ''}</h1>
       <p>{tr('Por onde começamos?')}</p>
       {composer}
+      <p className="composer-hint muted small"><Rich text="<code>@</code> chama um agente e <code>/</code> usa uma skill." /></p>
       <div className="starters">
         {suggestionsFor(integrations).map(s => (
           <button key={s.title} onClick={() => onPick(s.text)}>
@@ -773,6 +790,7 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
       </div>
     );
   }
+  const mention = splitMention(turn.text);
   return (
     <div className="row user">
       <div className="user-turn">
@@ -783,7 +801,7 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
             ))}
           </ul>
         )}
-        {turn.text && <div className="bubble">{turn.text}</div>}
+        {turn.text && <div className="bubble">{mention ? <><strong className="mention">{mention[0]}</strong>{mention[1]}</> : turn.text}</div>}
         {turn.text && (
           <div className="turn-tools">
             <CopyButton label={tr('Copiar mensagem')} text={() => turn.text} />
