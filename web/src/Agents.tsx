@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {BookMarked, Bot, Check, CircleAlert, Cpu, Crown, Lock, Pencil, Plus, Server, ShieldCheck, Trash2, TriangleAlert, Wrench, X} from 'lucide-react';
+import {BookMarked, Bot, Check, CircleAlert, Cpu, Crown, History, Lock, MessageSquare, Pencil, Plus, Server, ShieldCheck, Trash2, TriangleAlert, Wrench, X} from 'lucide-react';
 import {
   EMPTY_AGENT,
   createAgent,
@@ -15,15 +15,18 @@ import {
   type AgentInput,
   type AgentsList,
 } from './agentsApi';
+import {RemovedList, VersionsDrawer} from './Versions';
+import {agentText, type AgentText} from './versionsApi';
 import {locale, tr} from './i18n';
 
-const EMPTY_LIST: AgentsList = {agents: [], servers: [], skills: [], default_model: ''};
+const EMPTY_LIST: AgentsList = {agents: [], servers: [], skills: [], default_model: '', removed: []};
 
-export function AgentsPage({onChanged}: {onChanged: () => void}) {
+export function AgentsPage({onChanged, onTalk}: {onChanged: () => void; onTalk: (agent: string) => void}) {
   const [data, setData] = useState<AgentsList>(EMPTY_LIST);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<{input: AgentInput; name: string | null} | null>(null);
+  const [history, setHistory] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -47,6 +50,7 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
 
   const done = (msg: string) => {
     setEditing(null);
+    setHistory(null);
     setConfirmDelete(null);
     setToast(msg);
     load();
@@ -126,6 +130,8 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
                 key={a.name}
                 agent={a}
                 onToggle={() => void act(() => setAgentEnabled(a.name, !a.enabled), tr(a.enabled ? '{name} desligado.' : '{name} ligado.', {name: a.name}))}
+                onHistory={() => setHistory(a.name)}
+                onTalk={() => onTalk(a.agent_name)}
                 onEdit={() => setEditing({input: a, name: a.name})}
                 onDelete={() => setConfirmDelete(a.name)}
                 confirming={confirmDelete === a.name}
@@ -137,6 +143,19 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
         )}
       </section>
 
+      <RemovedList
+        kind="agents"
+        items={data.removed}
+        onRestored={n => done(tr('{name} restaurado.', {name: n}))}
+        onPurged={n => done(tr('Histórico de {name} apagado.', {name: n}))}
+        onError={setError}
+      />
+
+      {history &&
+        createPortal(
+          <VersionsDrawer<AgentText> kind="agents" name={history} toText={agentText} onClose={() => setHistory(null)} onRestored={() => done(tr('{name} restaurado.', {name: history}))} />,
+          document.body,
+        )}
       {editing &&
         createPortal(
           <AgentForm
@@ -157,6 +176,8 @@ export function AgentsPage({onChanged}: {onChanged: () => void}) {
 function AgentCard({
   agent: a,
   onToggle,
+  onHistory,
+  onTalk,
   onEdit,
   onDelete,
   confirming,
@@ -165,6 +186,8 @@ function AgentCard({
 }: {
   agent: AgentInfo;
   onToggle: () => void;
+  onHistory: () => void;
+  onTalk: () => void;
   onEdit: () => void;
   onDelete: () => void;
   confirming: boolean;
@@ -210,6 +233,8 @@ function AgentCard({
               <span className="small">{a.enabled ? tr('Ligado') : tr('Desligado')}</span>
             </label>
             <span className="grow" />
+            <button className="btn ghost" onClick={onHistory} aria-label={tr('Histórico de {name}', {name: a.name})} title={tr('Histórico de {name}', {name: a.name})}><History size={14} /></button>
+            {a.enabled && <button className="btn ghost" onClick={onTalk} aria-label={tr('Conversar com {name}', {name: a.name})}><MessageSquare size={14} /> {tr('Conversar')}</button>}
             <button className="btn ghost" onClick={onEdit} aria-label={tr('Editar {name}', {name: a.name})}><Pencil size={14} /> {tr('Editar')}</button>
             <button className="btn ghost" onClick={onDelete} aria-label={tr('Remover {name}', {name: a.name})}><Trash2 size={14} /></button>
           </>

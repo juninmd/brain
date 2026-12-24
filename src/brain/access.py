@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections import Counter
 from collections.abc import Iterable
 from typing import Any
 from urllib.parse import quote
@@ -34,6 +35,8 @@ from brain.users import User, UserDirectory
 
 _USER_PATH = re.compile(r"^/apps/[^/]+/users/(?P<user>[^/]+)(?:/|$)")
 _RUN_PATHS = frozenset({"/run", "/run_sse"})
+# Respostas em andamento, por (login, conversa): voltar a conversa espera elas acabarem.
+RUNNING: Counter[tuple[str, str]] = Counter()
 # Cabe a mensagem com anexos (7 MB em base64, o teto da UI) com folga.
 MAX_RUN_BODY = 10_000_000
 
@@ -56,8 +59,14 @@ _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"GET"}), re.compile(r"^/api/mcp/marketplace$")),
     # Rastro da conversa: a rota só abre sessões do próprio login (admin pode ver outras).
     (frozenset({"GET"}), re.compile(r"^/api/trace/[A-Za-z0-9_-]{1,128}$")),
+    # Nomes para o @ e a / do campo de mensagem: o que o coordenador já chama por esta pessoa.
+    (frozenset({"GET"}), re.compile(r"^/api/mentions$")),
     # Renomear conversa: a rota só acha sessões do próprio login.
     (frozenset({"PATCH"}), re.compile(r"^/api/sessions/[A-Za-z0-9_-]{1,128}$")),
+    # Refazer ou editar uma pergunta: idem.
+    (frozenset({"POST"}), re.compile(r"^/api/sessions/[A-Za-z0-9_-]{1,128}/rewind$")),
+    # Votar na resposta da própria conversa. A lista (/api/feedback/review) é só de admin.
+    (frozenset({"GET", "PUT"}), re.compile(r"^/api/feedback$")),
     (frozenset({"GET"}), re.compile(r"^/list-apps$")),
     (frozenset({"GET"}), re.compile(r"^/apps/[^/]+/app-info$")),
     (frozenset({"GET", "POST", "PATCH", "DELETE"}), re.compile(r"^/apps/[^/]+/users/[^/]+/")),
@@ -216,4 +225,11 @@ class AccessMiddleware:
                 return {"type": "http.request", "body": raw, "more_body": False}
             return await receive()
 
-        await self.app(scope, replay, send)
+        key = (user.login, str(data.get("session_id", data.get("sessionId"))))
+        RUNNING[key] += 1
+        try:
+            await self.app(scope, replay, send)
+        finally:
+            RUNNING[key] -= 1
+            if RUNNING[key] <= 0:
+                del RUNNING[key]

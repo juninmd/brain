@@ -63,6 +63,8 @@ TEXTS: dict[str, str] = {
     "cabeçalho X-Brain-Request ausente": "falta el encabezado X-Brain-Request",
     "origem não permitida": "origen no permitido",
     # Agentes
+    "versão não encontrada": "versión no encontrada",
+    "nada removido com esse nome": "nada eliminado con ese nombre",
     "agente não encontrado": "agente no encontrado",
     "integrações que não existem: {} (disponíveis: {})": (
         "integraciones que no existen: {} (disponibles: {})"
@@ -87,9 +89,13 @@ TEXTS: dict[str, str] = {
         "las instrucciones no pueden contener la marca de fin de bloque"
     ),
     "nome de modelo inválido (ex.: cloud/auto)": "nombre de modelo inválido (ej.: cloud/auto)",
+    "use 0 (nunca resumir) ou 20.000 tokens ou mais": (
+        "usa 0 (nunca resumir) o 20.000 tokens o más"
+    ),
     "o texto parece conter um segredo (token, senha ou chave); remova": (
         "el texto parece contener un secreto (token, contraseña o clave); quítalo"
     ),
+    "enabled precisa ser true ou false": "enabled debe ser true o false",
     "já existe um agente chamado {}": "ya existe un agente llamado {}",
     "nome de agente inválido": "nombre de agente inválido",
     "teto de agente inválido": "tope de agente inválido",
@@ -146,6 +152,8 @@ TEXTS: dict[str, str] = {
     "essa avaliação já está rodando": "esa evaluación ya se está ejecutando",
     "espere a avaliação terminar": "espera a que termine la evaluación",
     "avaliação não encontrada": "evaluación no encontrada",
+    "resposta não encontrada nesta conversa": "respuesta no encontrada en esta conversación",
+    "voto não encontrado": "voto no encontrado",
     "já existe uma avaliação chamada {}": "ya existe una evaluación llamada {}",
     # Hooks
     "{}: '{}' inválido (use letras, números, _, -, . e *)": (
@@ -403,6 +411,8 @@ TEXTS: dict[str, str] = {
     "quem criou a rotina não é mais admin": "quien creó la rutina ya no es admin",
     "o nome precisa ter de 1 a {} caracteres": "el nombre debe tener de 1 a {} caracteres",
     "conversa não encontrada": "conversación no encontrada",
+    "espere a resposta em andamento terminar": "espera a que termine la respuesta en curso",
+    "mensagem não encontrada nesta conversa": "mensaje no encontrado en esta conversación",
     "a conversa está sendo atualizada, tente de novo": (
         "la conversación se está actualizando, inténtalo de nuevo"
     ),

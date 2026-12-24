@@ -1,3 +1,4 @@
+import {call} from './mcpApi';
 import {tr} from './i18n';
 
 // Cliente mínimo da API HTTP do Google ADK (get_fast_api_app) usada pelo Brain.
@@ -29,6 +30,7 @@ export type AdkEvent = {
   errorMessage?: string;
   errorCode?: string;
   timestamp?: number;
+  actions?: {rewindBeforeInvocationId?: string | null};
 };
 
 export type Integration = {
@@ -135,6 +137,10 @@ export async function renameSession(session: string, title: string): Promise<str
   });
   return (await json<{title: string}>(res)).title;
 }
+
+/** Volta a conversa para antes de uma mensagem e devolve a mensagem, com os anexos, para mandar de novo. */
+export const rewindSession = (session: string, invocation: string) =>
+  call<{message: Content}>('POST', `/api/sessions/${encodeURIComponent(session)}/rewind`, {invocation_id: invocation}).then(r => r.message);
 
 export async function deleteSession(user: string, session: string): Promise<void> {
   const res = await fetch(`/apps/${APP}/users/${encodeURIComponent(user)}/sessions/${encodeURIComponent(session)}`, {

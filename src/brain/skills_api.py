@@ -13,9 +13,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from brain import versions
 from brain.audit import AuditLog
 from brain.settings_api import require_same_origin
-from brain.skills import MAX_SKILL_CHARS, SkillError, SkillLibrary, sha256
+from brain.skills import KIND, MAX_SKILL_CHARS, SkillError, SkillLibrary, sha256
 
 
 class SkillBody(BaseModel):
@@ -43,16 +44,22 @@ def make_skills_router(
     router = APIRouter(prefix="/api/skills", include_in_schema=False)
     csrf = [Depends(require_same_origin)]
 
-    def changed(action: str, request: Request, name: str, markdown: str | None = None) -> None:
-        extra: dict[str, Any] = {}
+    def changed(
+        action: str, request: Request, name: str, markdown: str | None = None, **more: Any
+    ) -> None:
+        extra: dict[str, Any] = dict(more)
         if markdown is not None:
-            extra = {"chars": len(markdown), "sha256": sha256(markdown)}
+            extra |= {"chars": len(markdown), "sha256": sha256(markdown)}
         audit.append("skill_config", action=action, skill=name, by=_login(request), **extra)
         reload()
 
     @router.get("")
     async def list_skills() -> dict[str, Any]:
-        return {"enabled": enabled, "skills": [s.public() for s in library.catalog()]}
+        return {
+            "enabled": enabled,
+            "skills": [s.public() for s in library.catalog()],
+            "removed": versions.removed(library.settings, KIND),
+        }
 
     @router.post("", dependencies=csrf, status_code=201)
     async def create(body: SkillBody, request: Request) -> dict[str, Any]:
@@ -86,12 +93,40 @@ def make_skills_router(
     @router.delete("/{name}", dependencies=csrf)
     async def delete(name: str, request: Request) -> dict[str, Any]:
         try:
-            library.delete(name)
+            library.delete(name, login=_login(request))
         except KeyError as e:
             raise HTTPException(404, "skill não encontrada") from e
         except SkillError as e:
             raise HTTPException(409, str(e)) from e
         changed("delete", request, name)
         return {"deleted": name}
+
+    @router.get("/{name}/versions")
+    async def list_versions(name: str) -> dict[str, Any]:
+        return {"versions": versions.history(library.settings, KIND, name)}
+
+    @router.post("/{name}/versions/{version}/restore", dependencies=csrf)
+    async def restore(name: str, version: int, request: Request) -> dict[str, Any]:
+        try:
+            markdown = versions.get(library.settings, KIND, name, version)
+            create = library.get(name) is None
+            library.save(
+                markdown, login=_login(request), create=create, name=name, action="restore"
+            )
+        except KeyError as e:
+            raise HTTPException(404, "versão não encontrada") from e
+        except SkillError as e:
+            raise HTTPException(422, str(e)) from e
+        changed("restore", request, name, markdown, version=version)
+        return _public(library, name)
+
+    @router.delete("/{name}/versions", dependencies=csrf)
+    async def purge(name: str, request: Request) -> dict[str, Any]:
+        try:
+            versions.purge(library.settings, KIND, name)
+        except KeyError as e:
+            raise HTTPException(404, "nada removido com esse nome") from e
+        audit.append("skill_config", action="purge", skill=name, by=_login(request))
+        return {"purged": name}
 
     return router

@@ -26,6 +26,7 @@ from brain.config import Settings
 from brain.credentials_api import make_credentials_router
 from brain.custom_agents import set_reloader
 from brain.evals import make_evals_router
+from brain.feedback import ForgetDeletedSessions, make_feedback_router
 from brain.github_auth import GitHubTokenVerifier
 from brain.hooks import set_notifier
 from brain.hooks_api import make_hooks_router
@@ -35,6 +36,7 @@ from brain.limits import LimitsStore, make_limits_router, status_for
 from brain.mcp_registry import enabled_specs
 from brain.memory import memory_service_factory
 from brain.memory_api import make_memory_router
+from brain.mentions import make_mentions_router
 from brain.platform_settings import make_platform_router
 from brain.plugins_api import make_plugins_router
 from brain.policies import make_guardrails_router
@@ -288,10 +290,24 @@ def create_server(
             ),
         )
     )
+    api.include_router(make_mentions_router(lambda: runtime.app))
     api.include_router(make_approvals_router(sessions, runtime.app.name))
-    api.include_router(make_sessions_router(sessions, runtime.app.name, require_same_origin))
+    api.include_router(
+        make_sessions_router(
+            sessions, runtime.app.name, require_same_origin, guard.audit, runtime.memory_plugin
+        )
+    )
     api.include_router(
         make_evals_router(lambda: runtime.settings, lambda: runtime.app, guard.audit, directory)
+    )
+    api.include_router(
+        make_feedback_router(
+            lambda: runtime.settings,
+            sessions,
+            runtime.app.name,
+            guard.audit,
+            require_same_origin,
+        )
     )
     api.include_router(
         make_trace_router(sessions, runtime.app.name, usage_store, directory, guard.audit)
@@ -385,6 +401,7 @@ def create_server(
     else:
         log.info("UI web não encontrada em %s (rode o build em web/)", settings.webui_dir)
 
+    api.add_middleware(ForgetDeletedSessions, settings=lambda: runtime.settings)
     # ASGI puro: cobre HTTP e WebSocket (o antigo BaseHTTPMiddleware deixava /run_live aberto).
     api.add_middleware(
         AccessMiddleware,

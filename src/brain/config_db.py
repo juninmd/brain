@@ -22,12 +22,14 @@ from sqlalchemy import (
     Column,
     Engine,
     Float,
+    Index,
     Integer,
     LargeBinary,
     MetaData,
     String,
     Table,
     Text,
+    UniqueConstraint,
     create_engine,
 )
 from sqlalchemy.engine import make_url
@@ -111,6 +113,21 @@ custom_agents = Table(
     Column("updated_at", String(32), nullable=False, default=""),
 )
 
+# Cópias de cada agente e skill da tela a cada gravação, para ver o que mudou e voltar.
+versions = Table(
+    "mb_versions",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("kind", String(16), nullable=False),  # agent | skill
+    Column("name", String(64), nullable=False),
+    Column("data", Text, nullable=False),  # o mesmo conteúdo da tabela de origem
+    Column("by", String(64), nullable=False, default=""),
+    Column("at", String(32), nullable=False, default=""),
+    Column("action", String(16), nullable=False),  # create | update | restore | delete
+    Column("via", String(16), nullable=False, default="ui"),  # ui | chat
+    Index("ix_mb_versions_kind_name", "kind", "name"),
+)
+
 # Avaliações de agentes: conjuntos de perguntas com o que a resposta deve ter (tela Avaliações).
 eval_suites = Table(
     "mb_evals",
@@ -134,6 +151,25 @@ eval_runs = Table(
     Column("passed", Integer, nullable=False, default=0),
     Column("total", Integer, nullable=False, default=0),
     Column("results", Text, nullable=False, default="[]"),
+)
+
+# Votos nas respostas: o negativo guarda a pergunta e a resposta até um admin tratar (feedback.py).
+feedback = Table(
+    "mb_feedback",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("login", String(64), nullable=False),
+    Column("session_id", String(128), nullable=False),
+    Column("invocation_id", String(128), nullable=False),
+    Column("vote", String(8), nullable=False),  # up | down
+    Column("note", Text, nullable=False, default=""),
+    Column("question", Text, nullable=False, default=""),
+    Column("answer", Text, nullable=False, default=""),
+    Column("agents", Text, nullable=False, default="[]"),
+    Column("at", String(32), nullable=False, default=""),
+    Column("done", Boolean, nullable=False, default=False),
+    UniqueConstraint("login", "session_id", "invocation_id", name="uq_mb_feedback_vote"),
+    sqlite_autoincrement=True,  # sem reaproveitar o id de um voto apagado
 )
 
 # Ajustes da plataforma editáveis pela tela (modelo, orçamento, repositórios...).

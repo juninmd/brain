@@ -14,7 +14,7 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools.function_tool import FunctionTool
 from google.genai import types
 
-from brain import custom_agents
+from brain import custom_agents, versions
 from brain.config import Settings
 from brain.custom_agents import AgentError, AgentStore, CustomAgent
 from brain.factory import build_app, current_time
@@ -248,4 +248,6 @@ def test_agents_api_is_admin_only_audited_and_reloads(s: Settings) -> None:
     assert all(c["by"] == "juninmd" for c in changes)
     assert all("acompanha releases" not in json.dumps(c) for c in changes)
     assert changes[0]["sha256"] and json.loads(changes[0]["servers"]) == ["deploys", "logs"]
-    assert "release" not in dump_config_db(s)  # removido de verdade
+    # A última cópia fica no histórico (dá para desfazer); some quando ele é apagado.
+    versions.purge(s, "agent", "release")
+    assert "release" not in dump_config_db(s)

@@ -61,6 +61,8 @@ TEXTS: dict[str, str] = {
     "cabeçalho X-Brain-Request ausente": "missing X-Brain-Request header",
     "origem não permitida": "origin not allowed",
     # Agentes
+    "versão não encontrada": "version not found",
+    "nada removido com esse nome": "nothing removed with that name",
     "agente não encontrado": "agent not found",
     "integrações que não existem: {} (disponíveis: {})": (
         "integrations that don't exist: {} (available: {})"
@@ -85,9 +87,13 @@ TEXTS: dict[str, str] = {
         "the instructions can't contain the end-of-block mark"
     ),
     "nome de modelo inválido (ex.: cloud/auto)": "invalid model name (e.g. cloud/auto)",
+    "use 0 (nunca resumir) ou 20.000 tokens ou mais": (
+        "use 0 (never summarize) or 20,000 tokens or more"
+    ),
     "o texto parece conter um segredo (token, senha ou chave); remova": (
         "the text seems to contain a secret (token, password or key); remove it"
     ),
+    "enabled precisa ser true ou false": "enabled must be true or false",
     "já existe um agente chamado {}": "there is already an agent called {}",
     "nome de agente inválido": "invalid agent name",
     "teto de agente inválido": "invalid agent cap",
@@ -148,6 +154,8 @@ TEXTS: dict[str, str] = {
     "essa avaliação já está rodando": "that eval is already running",
     "espere a avaliação terminar": "wait for the eval to finish",
     "avaliação não encontrada": "eval not found",
+    "resposta não encontrada nesta conversa": "answer not found in this conversation",
+    "voto não encontrado": "vote not found",
     "já existe uma avaliação chamada {}": "there is already an eval called {}",
     # Hooks
     "{}: '{}' inválido (use letras, números, _, -, . e *)": (
@@ -407,6 +415,8 @@ TEXTS: dict[str, str] = {
     "quem criou a rotina não é mais admin": "whoever created the routine is no longer an admin",
     "o nome precisa ter de 1 a {} caracteres": "the name must have 1 to {} characters",
     "conversa não encontrada": "conversation not found",
+    "espere a resposta em andamento terminar": "wait for the current answer to finish",
+    "mensagem não encontrada nesta conversa": "message not found in this conversation",
     "a conversa está sendo atualizada, tente de novo": (
         "the conversation is being updated, try again"
     ),

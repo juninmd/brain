@@ -74,7 +74,7 @@ _SECRET_PATTERNS = [
     re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:[^\s@/]+@", re.I),  # usuário:senha@ em URL
     re.compile(
         r"(?i)\b(password|passwd|senha|secret|segredo|token|api[_\-]?key|client[_\-]?secret)"
-        r"(\s*[:=]\s*)(\S+)"
+        r"(\s*[:=]\s*)(?!\[segredo removido\](?:\s|$))(\S+)"  # `redact` duas vezes dá o mesmo
     ),
 ]
 
@@ -707,6 +707,24 @@ class BrainMemoryService(BaseMemoryService):
         if deleted:
             self._audit("memory_delete", id=memory_id, owner=owner, reason=reason or "tool")
         return deleted
+
+    async def forget_sources(self, *, app_name: str, user_id: str, sources: Sequence[str]) -> int:
+        """Apaga os episódios de perguntas refeitas (`source_id` = evento da pergunta)."""
+        owner = self._owner(user_id)
+        engine = await self._engine_ready()
+        t = self.table
+        async with engine.begin() as conn:
+            result = await conn.execute(
+                sa.delete(t).where(
+                    t.c.app == app_name,
+                    t.c.owner == owner,
+                    t.c.kind == EPISODE,
+                    t.c.source_id.in_(sources),
+                )
+            )
+        if result.rowcount:
+            self._audit("memory_delete", owner=owner, count=result.rowcount, reason="rewind")
+        return int(result.rowcount or 0)
 
     # ---- leitura
 

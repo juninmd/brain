@@ -12,6 +12,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 
+from brain import versions
 from brain.config import Settings
 from brain.factory import build_app
 from brain.runtime import AppRuntime
@@ -133,6 +134,7 @@ def test_custom_skill_lifecycle(lib_settings: Settings) -> None:
         lib.delete("triagem")
     lib.delete("checar-backup")
     assert lib.get("checar-backup") is None
+    versions.purge(lib_settings, "skill", "checar-backup")  # sem o histórico, some de vez
     assert "checar-backup" not in dump_config_db(lib_settings)
 
 

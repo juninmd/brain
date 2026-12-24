@@ -163,6 +163,14 @@ O Brain não espera só você perguntar:
   skill ou o modelo. Cada rodada gasta tokens de verdade e entra no uso de quem rodou.
 
   ![Avaliações](docs/img/ui-avaliacoes.png)
+- **Voto na resposta**: os polegares embaixo de cada resposta dizem se ela serviu. O 👍 guarda só
+  o voto. O 👎 abre um campo para dizer o que faltou e, quando a pessoa envia, um admin vê em
+  *Avaliações → Respostas para melhorar* a pergunta, a resposta (com segredos tirados) e o
+  comentário; a tela avisa isso antes. *Virar teste* leva a pergunta para o conjunto
+  `respostas-ruins`: falta só dizer o que uma resposta boa precisa ter. O texto é apagado quando a
+  resposta é tratada, quando a pessoa tira o voto ou quando apaga a conversa.
+
+  ![Respostas para melhorar](docs/img/ui-votos.png)
 - **Rastro da conversa**: o botão de rota no topo da conversa abre o passo a passo dela: o que
   cada agente pensou (modelo, tokens e tempo), as ferramentas chamadas com os argumentos e um
   trecho da resposta (verde deu certo, vermelho deu erro), aprovações humanas e a resposta. No
@@ -185,6 +193,16 @@ O Brain não espera só você perguntar:
   de Skills para você revisar. Nada é salvo sem o admin, e as regras de skills continuam valendo.
 
 ![Rotinas](docs/img/ui-rotinas.png)
+
+### Refazer uma resposta ou editar a pergunta
+
+A seta circular da última resposta pede outra; o lápis de qualquer mensagem sua abre o texto para
+corrigir e mandar de novo. A conversa volta para antes daquela mensagem: o que veio depois sai da
+tela, do que o modelo lê, das aprovações pendentes e das lembranças de conversa. Os anexos vão junto.
+O que já foi feito fora do Brain (uma escrita aprovada) não se desfaz, e por isso uma resposta com
+ação aprovada não tem o botão de refazer. O rastro continua mostrando tudo, com o que custou.
+
+![Editando uma pergunta já enviada](docs/img/ui-refazer.png)
 
 ### Memória de longo prazo
 
@@ -300,6 +318,14 @@ Regras de segurança (instruções são tratadas como código, igual às skills 
 - só admin acessa `/api/agents`, com o cabeçalho anti-CSRF; cada mudança vai para a auditoria
   (`agent_config`) só com nome, tamanho, hash, integrações e skills.
 
+**Histórico.** Cada gravação de um agente ou de uma skill da tela, inclusive as que o agente principal
+faz pela conversa, guarda uma cópia (as 30 últimas). O botão de relógio mostra o que cada versão
+mudou, quem mudou e restaura a que você escolher; restaurar passa pelas mesmas validações de
+salvar. O que foi removido fica em **Removidos** até alguém restaurar ou apagar de vez, que some
+também com o histórico.
+
+![Histórico de um agente, com a diferença entre as versões](docs/img/ui-historico.png)
+
 ### Agente principal: cria, edita e conversa com os outros agentes
 
 O coordenador (`brain`) é o agente principal: existe sempre, não fica no banco e não pode
@@ -324,6 +350,21 @@ Regras de segurança:
   leitura, porque uma aprovação dentro da conversa aninhada não teria onde aparecer;
 - cada mudança vai para a auditoria (`agent_config`, `via: chat`) só com nome, tamanho e hash;
   cada conversa, como `agent_ask`. `CUSTOM_AGENTS_TOOLS_ENABLED=false` tira as ferramentas.
+
+### Menções: `@agente` e `/skill` no campo de mensagem
+
+Sem menção, o Brain escolhe o especialista pela descrição. Para escolher você mesmo, comece a
+mensagem com `@` (qualquer agente: integração, tela Agentes ou plugin) ou `/` (uma skill). A lista
+abre enquanto você digita; setas e Enter escolhem, Esc fecha. O botão **Conversar** da tela Agentes
+abre uma conversa já endereçada.
+
+![Lista de agentes aberta pelo @](docs/img/ui-mencoes.png)
+
+- O encaminhamento é do servidor, não do modelo: o coordenador chama o agente direto e só depois
+  escreve a resposta. O agente recebe o pedido e as últimas falas da conversa, como dado.
+- Vale também no Telegram e no pedido de uma rotina (`@plantonista algo caiu esta noite?`).
+- Nada muda nas permissões: orçamento, limites, hooks e aprovação de escrita valem igual.
+- `@nome` que não existe, sozinho ou junto de um anexo segue para o modelo decidir.
 
 ### Plugins: skills, subagentes, servidores MCP e hooks num pacote só
 
@@ -469,6 +510,11 @@ A auditoria (`guardrail`, `guardrail_config`) guarda só o tipo e a quantidade, 
 - **Auditoria imutável.** Toda mensagem (só o hash), chamada e resultado de tool vão para
   `data/audit/audit.jsonl` com hash-chain. `brain audit-verify` detecta adulteração.
 - **Kill switch.** Arquivo `data/KILL` ou `/kill` no Telegram param modelo e tools na hora.
+- **Conversas longas.** Passou de `CONTEXT_SUMMARY_TOKENS` tokens de entrada (padrão 80.000, ajustável
+  em Configurações, 0 desliga), as mensagens antigas viram um resumo só para o modelo: a conversa
+  não estoura o limite dele nem fica mais cara a cada pergunta. Na tela nada some, e o rastro
+  mostra o resumo e o que ele custou. O resumo respeita kill switch e orçamento, conta no uso da
+  pessoa e, se falhar, a conversa segue inteira.
 - **Orçamento.** `DAILY_LLM_CALL_CAP` por dia (persistido no banco) e `MAX_LLM_CALLS_PER_RUN` por
   pedido; teto opcional em dólar por dia (`DAILY_SPEND_CAP_USD`, lido do LiteLLM).
 - **API autenticada com GitHub.** Toda rota (menos `/healthz`) exige token GitHub de um login em

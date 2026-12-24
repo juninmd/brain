@@ -2,6 +2,7 @@
 import {ApiError} from './mcpApi';
 import {errorText} from './httpError';
 import {tr} from './i18n';
+import type {Removed} from './versionsApi';
 
 export type AgentInfo = {
   name: string;
@@ -22,7 +23,7 @@ export type AgentInput = Pick<AgentInfo, 'name' | 'description' | 'instruction' 
 export type ServerOption = {name: string; description: string; mode: 'read_only' | 'confirm_writes'};
 export type SkillOption = {name: string; description: string; source: string};
 export type Principal = {name: string; model: string; tools: string[]};
-export type AgentsList = {agents: AgentInfo[]; servers: ServerOption[]; skills: SkillOption[]; default_model: string; principal?: Principal};
+export type AgentsList = {agents: AgentInfo[]; servers: ServerOption[]; skills: SkillOption[]; default_model: string; principal?: Principal; removed: Removed[]};
 
 const headers = {'Content-Type': 'application/json', 'X-Brain-Request': '1'};
 

@@ -11,6 +11,8 @@ export type PlatformValues = {
   max_llm_calls_per_run: number;
   /** Teto de gasto por dia em dólar (0 = sem teto). */
   daily_spend_cap_usd: number;
+  /** Tokens de entrada a partir dos quais a conversa é resumida para o modelo (0 = nunca). */
+  context_summary_tokens: number;
   knowledge_repos: string[];
 };
 

@@ -19,6 +19,7 @@ from brain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a2ui_
 from brain.agent_tools import AGENT_TOOLS_INSTRUCTION, make_agent_tools
 from brain.attachments import ATTACHMENTS_INSTRUCTION, AttachmentsPlugin
 from brain.audit import AuditLog
+from brain.compaction import make_compaction
 from brain.config import Settings
 from brain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
 from brain.guardrails import DailyBudget, GuardrailsPlugin
@@ -37,6 +38,7 @@ from brain.mcp_registry import (
 )
 from brain.memory import BrainMemoryService, Embedder
 from brain.memory_tools import MEMORY_INSTRUCTION, MemoryPlugin, memory_tools
+from brain.mentions import MENTIONS_INSTRUCTION, MentionPlugin, agent_targets, skill_targets
 from brain.plugin_agents import PLUGIN_AGENTS_INSTRUCTION, make_plugin_agents
 from brain.plugin_hooks import (
     HookedRoot,
@@ -360,7 +362,7 @@ def build_app(
     if skill_toolset is not None:
         tools.append(skill_toolset)
         instruction += SKILLS_INSTRUCTION
-    instruction += ATTACHMENTS_INSTRUCTION
+    instruction += ATTACHMENTS_INSTRUCTION + MENTIONS_INSTRUCTION
     full = instruction + ROOT_A2UI_INSTRUCTION
 
     def root_instruction(ctx: ReadonlyContext) -> str:
@@ -397,4 +399,15 @@ def build_app(
     plugins.append(A2uiRetryGuard())
     if plugin_hooks is not None:
         plugins.append(PluginHooksPlugin(plugin_hooks))
-    return App(name=APP_NAME, root_agent=root, plugins=plugins)
+    # Por último: quem bloqueia uma chamada ao modelo bloqueia antes de a menção virar chamada.
+    plugins.append(
+        MentionPlugin(APP_NAME, agent_targets(root.sub_agents), skill_targets(active_skills))
+    )
+    return App(
+        name=APP_NAME,
+        root_agent=root,
+        plugins=plugins,
+        events_compaction_config=make_compaction(
+            settings.context_summary_tokens, model or make_model(settings), guard, limits
+        ),
+    )

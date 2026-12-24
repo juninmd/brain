@@ -17,6 +17,7 @@ import {
   Cpu,
   GitPullRequest,
   Newspaper,
+  Pencil,
   Puzzle,
   MessageSquare,
   Blocks,
@@ -32,6 +33,7 @@ import {
   BookOpen,
   BookMarked,
   Bot,
+  RefreshCw,
   ShieldAlert,
   Sun,
   TriangleAlert,
@@ -50,6 +52,7 @@ import {
   listSessions,
   getSessionEvents,
   renameSession,
+  rewindSession,
   runSse,
   userText,
   type AuditEvent,
@@ -58,9 +61,12 @@ import {
   type Overview,
   type SessionMeta,
 } from './adk';
+import {AGENT_TOOLS, AgentChange} from './AgentChange';
 import {getApprovals, type PendingApproval} from './approvalsApi';
+import {getVotes, sendVote, type Vote} from './feedbackApi';
+import {VoteButtons} from './VoteButtons';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
-import {answerText, applyEvent, closeTurns, conversationText, hideLeakedCall, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
+import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, type Theme} from './theme';
@@ -69,6 +75,8 @@ import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
 import {CopyButton} from './CopyButton';
 import {Recent} from './Recent';
+import {Rich} from './Rich';
+import {getMentions, splitMention, type Mentions} from './mentionsApi';
 import {locale, tr} from './i18n';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
@@ -202,6 +210,7 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
+  const [mentions, setMentions] = useState<Mentions>({agents: [], skills: []});
   const abortRef = useRef<AbortController | null>(null);
   const sendRef = useRef<(c: Content, label?: string) => void>(() => {});
   const listRef = useRef<HTMLDivElement>(null);
@@ -209,6 +218,16 @@ export default function App() {
   const isAdmin = overview?.user?.role === 'admin';
   // Membro que abrir #agentes, #skills, #plugins, #hooks, #rotinas ou #avaliacoes cai na conversa (o servidor também recusa a API).
   const shown: View = (view === 'agents' || view === 'skills' || view === 'plugins' || view === 'hooks' || view === 'routines' || view === 'evals') && overview && !isAdmin ? 'chat' : view;
+  const [votes, setVotes] = useState<Record<string, Vote | undefined>>({});
+  useEffect(() => {
+    setVotes({});
+    if (!session) return;
+    let current = true;
+    getVotes(session)
+      .then(v => current && setVotes(v))
+      .catch(() => undefined);
+    return () => void (current = false);
+  }, [session]);
   const [sessions, setSessions] = useState<SessionMeta[]>([]);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [approvalsOpen, setApprovalsOpen] = useState(false);
@@ -243,6 +262,11 @@ export default function App() {
       clearInterval(t);
     };
   }, [busy, overviewTick]);
+
+  // Nomes do @ e da /: mudam quando uma tela muda agentes, skills ou integrações.
+  useEffect(() => {
+    if (user) getMentions().then(setMentions).catch(() => {});
+  }, [user, overviewTick]);
 
   // Links diretos e voltar/avançar do navegador (ex.: #integracoes/contas).
   useEffect(() => {
@@ -392,6 +416,32 @@ export default function App() {
     void send(userText(text, files.map(toInlineData)), text);
   };
 
+  const redoing = useRef(false);
+  /** Manda de novo uma pergunta, igual ou com outro texto: a conversa volta para antes dela. */
+  const redo = async (index: number, text?: string) => {
+    const turn = turns[index];
+    if (busy || redoing.current || !session || turn?.role !== 'user') return;
+    redoing.current = true;
+    try {
+      const invocation = turn.invocation ?? lostInvocation(turns, turn.text, await getSessionEvents(user, session));
+      if (!invocation) {
+        // A pergunta nem chegou ao servidor: é só mandar.
+        if (turn.files) throw new Error(tr('os anexos não chegaram; anexe de novo'));
+        setTurns(t => t.slice(0, index));
+        void send(userText(text ?? turn.text), text ?? turn.text);
+        return;
+      }
+      const message = await rewindSession(session, invocation);
+      const files = (message.parts ?? []).flatMap(p => (p.inlineData ? [p.inlineData] : []));
+      setTurns(t => t.slice(0, index));
+      void send(userText(text ?? turn.text, files), text ?? turn.text);
+    } catch (e) {
+      setToast(tr('Não consegui refazer: {error}', {error: e instanceof Error ? e.message : String(e)}));
+    } finally {
+      redoing.current = false;
+    }
+  };
+
   const answer = (callId: string, ok: boolean) => {
     setTurns(t => resolveApproval(t, callId, ok));
     void send(confirmation(callId, ok));
@@ -403,6 +453,13 @@ export default function App() {
     setSession(null);
     setTurns([]);
     setConversation(c => c + 1);
+  };
+
+  /** Conversa nova já endereçada ao agente (botão da tela Agentes). */
+  const talkTo = (agent: string) => {
+    newChat();
+    setDraft(`@${mentions.agents.find(a => a.agent === agent)?.mention ?? agent} `);
+    go('chat');
   };
 
   const openConversation = (id: string) => {
@@ -463,6 +520,17 @@ export default function App() {
     }
   };
 
+  const vote = async (invocation: string, value: Vote | 'none', note?: string) => {
+    if (!session) return;
+    try {
+      await sendVote(session, invocation, value, note);
+      setVotes(v => ({...v, [invocation]: value === 'none' ? undefined : value}));
+      if (value === 'down') setToast(tr('Enviado. Obrigado por avisar.'));
+    } catch (e) {
+      setToast(tr('Não consegui guardar o voto: {error}', {error: e instanceof Error ? e.message : String(e)}));
+    }
+  };
+
   const saveAsSkill = (turnId: string) => {
     const ctx = turnContext(turns, turnId);
     if (!ctx) return;
@@ -478,6 +546,7 @@ export default function App() {
       onDraft={setDraft}
       files={files}
       onFiles={setFiles}
+      mentions={mentions}
       busy={busy}
       ready={Boolean(user)}
       onSubmit={submit}
@@ -598,7 +667,7 @@ export default function App() {
             </div>
           ) : shown === 'agents' ? (
             <div className="page">
-              <AgentsPage onChanged={changed} />
+              <AgentsPage onChanged={changed} onTalk={talkTo} />
             </div>
           ) : shown === 'skills' ? (
             <div className="page">
@@ -622,9 +691,9 @@ export default function App() {
           ) : (
             <>
               <div className="thread" ref={listRef}>
-                {turns.map(t =>
+                {turns.map((t, index) =>
                   t.role === 'user' ? (
-                    <UserBubble key={t.id} turn={t} />
+                    <UserBubble key={t.id} turn={t} onEdit={busy ? undefined : text => void redo(index, text)} />
                   ) : (
                     <AgentTurn
                       key={t.id}
@@ -633,7 +702,10 @@ export default function App() {
                       processor={processor}
                       onAnswer={answer}
                       busy={busy}
+                      vote={t.answered ? votes[t.answered] : undefined}
+                      onVote={t.answered ? (v, note) => void vote(t.answered!, v, note) : undefined}
                       onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
+                      onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
                     />
                   ),
                 )}
@@ -750,6 +822,7 @@ function Welcome({
       <h1>{greeting()}{login ? `, ${login}` : ''}</h1>
       <p>{tr('Por onde começamos?')}</p>
       {composer}
+      <p className="composer-hint muted small"><Rich text="<code>@</code> chama um agente e <code>/</code> usa uma skill." /></p>
       <div className="starters">
         {suggestionsFor(integrations).map(s => (
           <button key={s.title} onClick={() => onPick(s.text)}>
@@ -765,7 +838,8 @@ function Welcome({
   );
 }
 
-function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
+function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; onEdit?: (text: string) => void}) {
+  const [editing, setEditing] = useState(false);
   if (turn.action) {
     return (
       <div className="row user">
@@ -773,6 +847,8 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
       </div>
     );
   }
+  const mention = splitMention(turn.text);
+  if (editing) return <EditBubble text={turn.text} onCancel={() => setEditing(false)} onSend={text => (setEditing(false), onEdit?.(text))} />;
   return (
     <div className="row user">
       <div className="user-turn">
@@ -783,13 +859,58 @@ function UserBubble({turn}: {turn: Extract<Turn, {role: 'user'}>}) {
             ))}
           </ul>
         )}
-        {turn.text && <div className="bubble">{turn.text}</div>}
+        {turn.text && <div className="bubble">{mention ? <><strong className="mention">{mention[0]}</strong>{mention[1]}</> : turn.text}</div>}
         {turn.text && (
           <div className="turn-tools">
+            {onEdit && (
+              <button className="copy-btn" onClick={() => setEditing(true)} aria-label={tr('Editar e mandar de novo')} title={tr('Editar e mandar de novo')}><Pencil size={15} /></button>
+            )}
             <CopyButton label={tr('Copiar mensagem')} text={() => turn.text} />
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/** A pergunta aberta para editar. Enter manda, Shift+Enter quebra a linha, Esc desiste. */
+function EditBubble({text, onCancel, onSend}: {text: string; onCancel: () => void; onSend: (text: string) => void}) {
+  const [value, setValue] = useState(text);
+  const ready = value.trim() !== '';
+  const send = () => ready && onSend(value.trim());
+  return (
+    <div className="row user">
+      <form
+        className="edit-bubble"
+        onSubmit={e => {
+          e.preventDefault();
+          send();
+        }}
+      >
+        <textarea
+          autoFocus
+          value={value}
+          rows={2}
+          aria-label={tr('Editar mensagem')}
+          onFocus={e => e.target.setSelectionRange(text.length, text.length)}
+          onChange={e => setValue(e.target.value)}
+          onKeyDown={e => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.key === 'Escape') {
+              e.stopPropagation();
+              onCancel();
+            }
+            if (e.key !== 'Enter' || e.shiftKey) return;
+            e.preventDefault();
+            send();
+          }}
+        />
+        <div className="edit-foot">
+          <small className="muted">{tr('O que veio depois sai da conversa. Ações já aprovadas não se desfazem.')}</small>
+          <button type="button" className="btn ghost" onClick={onCancel}>{tr('Cancelar')}</button>
+          <button className="btn primary" disabled={!ready}>{tr('Mandar de novo')}</button>
+        </div>
+      </form>
     </div>
   );
 }
@@ -800,14 +921,20 @@ function AgentTurn({
   processor,
   onAnswer,
   busy,
+  vote,
+  onVote,
   onSaveSkill,
+  onRedo,
 }: {
   items: Item[];
   done: boolean;
   processor: Processor;
   onAnswer: (callId: string, ok: boolean) => void;
   busy: boolean;
+  vote?: Vote;
+  onVote?: (vote: Vote | 'none', note?: string) => void;
   onSaveSkill?: () => void;
+  onRedo?: () => void;
 }) {
   const tools = items.filter((i): i is ToolStep => i.type === 'tool');
   const rest = items.filter(i => i.type !== 'tool');
@@ -834,7 +961,11 @@ function AgentTurn({
                   <div className="approval-head"><ShieldAlert size={16} /> {tr('Aprovação necessária')}</div>
                   <div className="approval-tool mono">{i.tool}</div>
                   <p>{hintText(i.hint, i.tool)}</p>
-                  <pre className="mono">{JSON.stringify(i.args, null, 2)}</pre>
+                  {AGENT_TOOLS.includes(i.tool) ? (
+                    <AgentChange tool={i.tool} args={i.args} pending={i.state === 'pending'} busy={busy} />
+                  ) : (
+                    <pre className="mono">{JSON.stringify(i.args, null, 2)}</pre>
+                  )}
                   {i.state === 'pending' ? (
                     <div className="approval-actions">
                       <button className="btn ok" disabled={busy} onClick={() => onAnswer(i.callId, true)}><Check size={15} /> {tr('Aprovar')}</button>
@@ -851,9 +982,13 @@ function AgentTurn({
               return null;
           }
         })}
-        {done && (copyable || (onSaveSkill && tools.length > 0)) && (
+        {done && (copyable || onRedo || (onSaveSkill && tools.length > 0)) && (
           <div className="turn-tools">
             {copyable && <CopyButton label={tr('Copiar resposta')} text={() => answerText(items)} />}
+            {onRedo && (
+              <button className="copy-btn" onClick={onRedo} aria-label={tr('Refazer resposta')} title={tr('Refazer resposta')}><RefreshCw size={15} /></button>
+            )}
+            {copyable && onVote && <VoteButtons vote={vote} onVote={onVote} />}
             {onSaveSkill && tools.length > 0 && (
               <button className="turn-action" onClick={onSaveSkill} title={tr('Transforma os passos desta resposta num rascunho de skill para você revisar')}>
                 <BookmarkPlus size={14} /> {tr('Salvar como skill')}
@@ -965,16 +1100,21 @@ const AUDIT_LABEL: Record<string, string> = {
   knowledge_index: tr('conhecimento'),
   skill_config: 'skill',
   plugin_config: 'plugin',
+  agent_config: tr('agente'),
   routine_run: tr('rotina'),
   routine_config: tr('rotina'),
   credential_config: tr('credenciais'),
   attachment: tr('anexo'),
+  context_summary: tr('conversa resumida'),
+  session_rewind: tr('pergunta refeita'),
+  feedback: tr('voto numa resposta'),
+  feedback_done: tr('resposta ruim tratada'),
 };
 
 const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};
 
 const CONFIG_ACTION: Record<string, string> = {create: tr('conectou'), update: tr('alterou'), delete: tr('removeu'), test: tr('testou')};
-const SKILL_ACTION: Record<string, string> = {create: tr('criou'), install: tr('instalou'), update: tr('editou'), delete: tr('removeu'), enable: tr('ligou'), disable: tr('desligou')};
+const SKILL_ACTION: Record<string, string> = {create: tr('criou'), install: tr('instalou'), update: tr('editou'), delete: tr('removeu'), enable: tr('ligou'), disable: tr('desligou'), restore: tr('restaurou'), purge: tr('apagou o histórico de')};
 
 function Activity({overview, onClose}: {overview: Overview | null; onClose: () => void}) {
   const events = useMemo(() => (overview?.audit ?? []).slice(0, 40), [overview]);
@@ -1016,6 +1156,7 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
                 {e.kind === 'tool_result' && `${String(e.data.tool ?? '')} ${e.data.ok ? '✓' : '✗'}`}
                 {e.kind === 'user_message' && `${tr('{n} caracteres', {n: e.data.chars ?? '?'})} · ${String(e.data.sha256 ?? '').slice(0, 10)}…`}
                 {e.kind === 'attachment' && `${String(e.data.count ?? '?')} · ${Math.ceil(Number(e.data.bytes ?? 0) / 1024)} KB`}
+                {e.kind === 'context_summary' && `${String(e.data.events ?? '?')} → ${tr('{n} caracteres', {n: e.data.chars ?? '?'})}`}
                 {e.kind === 'blocked' && String(e.data.reason ?? '')}
                 {(e.kind === 'memory_write' || e.kind === 'memory_delete') &&
                   `${MEMORY_REASON[String(e.data.reason)] ?? (e.kind === 'memory_delete' ? tr('apagada') : String(e.data.reason ?? ''))}${e.data.chars ? ` · ${tr('{n} caracteres', {n: e.data.chars})}` : ''}`}
@@ -1027,6 +1168,8 @@ function Activity({overview, onClose}: {overview: Overview | null; onClose: () =
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')} · ${String(e.data.sha ?? '').slice(0, 7)}`}
                 {e.kind === 'skill_config' &&
                   `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.skill ?? '')}`}
+                {e.kind === 'agent_config' &&
+                  `${String(e.data.by ?? '')} ${SKILL_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.agent ?? '')}`}
                 {e.kind === 'mcp_config' &&
                   `${String(e.data.by ?? '')} ${CONFIG_ACTION[String(e.data.action)] ?? String(e.data.action ?? '')} ${String(e.data.name ?? '')}${e.data.ok === false ? ' ✗' : ''}`}
               </div>

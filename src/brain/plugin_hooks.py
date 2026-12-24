@@ -36,6 +36,7 @@ from google.adk.agents import LlmAgent
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.invocation_context import InvocationContext
 from google.adk.events import Event
+from google.adk.events._rewind_events import get_active_events
 from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from google.adk.plugins.base_plugin import BasePlugin
@@ -375,7 +376,7 @@ class PluginHooksPlugin(BasePlugin):
         if saved is None:
             answered = any(
                 e.author == self.hooks.root and e.invocation_id != ctx.invocation_id
-                for e in invocation.session.events
+                for e in get_active_events(invocation.session.events)
             )
             found = [] if answered else await self.hooks.fire("SessionStart", invocation.session.id)
             saved = [{"plugin": r.plugin, "text": r.text} for r in found]

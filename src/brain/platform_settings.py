@@ -38,6 +38,7 @@ from brain.memory import redact
 log = logging.getLogger("brain.platform_settings")
 
 MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,119}")
+MIN_SUMMARY_TOKENS = 20_000
 REPO_RE = re.compile(r"[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}")
 
 
@@ -52,6 +53,7 @@ class PlatformSettings(BaseModel):
     daily_llm_call_cap: int = Field(2000, ge=1, le=1_000_000)
     max_llm_calls_per_run: int = Field(40, ge=1, le=500)
     daily_spend_cap_usd: float = Field(0.0, ge=0, le=100_000)
+    context_summary_tokens: int = Field(80_000, ge=0, le=2_000_000)
     knowledge_repos: list[str] = Field(default_factory=list, max_length=200)
 
     @field_validator("owner_name")
@@ -86,6 +88,14 @@ class PlatformSettings(BaseModel):
             raise ValueError("nome de modelo inválido (ex.: cloud/auto)")
         return v
 
+    @field_validator("context_summary_tokens")
+    @classmethod
+    def _summary(cls, v: int) -> int:
+        # Só as instruções e as ferramentas já passam de alguns milhares de tokens.
+        if 0 < v < MIN_SUMMARY_TOKENS:
+            raise ValueError("use 0 (nunca resumir) ou 20.000 tokens ou mais")
+        return v
+
     @field_validator("knowledge_repos", mode="before")
     @classmethod
     def _repos(cls, v: object) -> object:
@@ -115,6 +125,7 @@ FIELD_MAP: dict[str, str] = {
     "daily_llm_call_cap": "daily_llm_call_cap",
     "max_llm_calls_per_run": "max_llm_calls_per_run",
     "daily_spend_cap_usd": "daily_spend_cap_usd",
+    "context_summary_tokens": "context_summary_tokens",
     "knowledge_repos": "knowledge_repos",
 }
 

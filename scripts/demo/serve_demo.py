@@ -231,8 +231,13 @@ def _json_in(value: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _size(part: types.Part) -> int:
+    data = part.function_call or part.function_response
+    return len(part.text or "") + (len(data.model_dump_json()) if data else 0)
+
+
 def _metered(llm_request: LlmRequest, response: LlmResponse) -> LlmResponse:
-    size = sum(len(p.text or "") for c in llm_request.contents for p in c.parts or [])
+    size = sum(_size(p) for c in llm_request.contents for p in c.parts or [])
     response.usage_metadata = types.GenerateContentResponseUsageMetadata(
         prompt_token_count=1800 + size // 3, candidates_token_count=60
     )
@@ -268,6 +273,9 @@ class DemoLlm(BaseLlm):
                 ),
             )
             return
+        if text.startswith("Resuma a conversa abaixo"):
+            yield _metered(llm_request, _text(SUMMARY_ANSWER))
+            return
         # Um pouco de espera e tokens plausíveis, para o rastro da conversa ter o que mostrar.
         await asyncio.sleep(0.35)
         yield _metered(llm_request, self._step(tools, last))
@@ -280,7 +288,9 @@ class DemoLlm(BaseLlm):
                 return _text(ATTACHMENT_ANSWER)
             if text.startswith("[Rotina agendada"):
                 return _text(ROUTINE_ANSWER)
-            if fr and fr.name == "cluster_agent":
+            if fr and fr.name == "load_skill":
+                return _text(SKILL_ANSWER)
+            if fr and fr.name in ("cluster_agent", "custom_plantonista"):
                 data = _json_in(fr.response)
                 if "pods" not in data:
                     result = _mcp_text(fr.response)
@@ -296,7 +306,7 @@ class DemoLlm(BaseLlm):
                     "CrashLoopBackOff (7 reinícios). Montei o painel abaixo:",
                     a2ui_payload=cluster_ui(data),
                 )
-            if fr and fr.name == "github_agent":
+            if fr and fr.name in ("github_agent", "custom_revisor_de_prs"):
                 return _call(
                     A2UI_TOOL_NAME,
                     "Achei 4 PRs abertos. Três estão com CI verde e prontos para revisão:",
@@ -330,6 +340,21 @@ class DemoLlm(BaseLlm):
                         "`ask_agent` e vira especialista na próxima mensagem."
                     )
                 return _text(f"Não criei: {data.get('error') or 'aprovação negada'}.")
+            if fr and fr.name == "update_agent":
+                data = _json_in(fr.response)
+                return _text(
+                    f"Pronto: mudei o agente **{data['updated']}**. A versão de antes ficou no "
+                    "histórico, na tela Agentes."
+                    if data.get("updated")
+                    else f"Não mudei: {data.get('error') or 'aprovação negada'}."
+                )
+            if "update_agent" in tools and "agente" in low and "mude" in low:
+                return _call(
+                    "update_agent",
+                    "Vou mudar só as instruções do **revisor_de_prs**:",
+                    name="revisor_de_prs",
+                    instruction=REVIEWER_V3,
+                )
             if "create_agent" in tools and "agente" in low and ("crie" in low or "cria" in low):
                 return _call(
                     "create_agent",
@@ -369,6 +394,23 @@ ATTACHMENT_ANSWER = (
     "2. O último deploy foi às 21:40, pouco antes do primeiro erro.\n"
     "3. A memória do nó passou de 80%.\n\n"
     "Quer que eu confira o estado atual no cluster?"
+)
+REVIEWER_V3 = (
+    "Você revisa PRs.\n1. Leia o diff, os checks e os comentários.\n"
+    "2. Liste os riscos em ordem de gravidade e diga se dá para mergear.\n"
+    "3. Se mexer em banco ou autenticação, peça uma segunda revisão."
+)
+SKILL_ANSWER = (
+    "Resumo dos PRs abertos, pela receita **resumo-de-prs**:\n\n"
+    "- **Prontos**: 3, todos com CI verde.\n"
+    "- **Travado**: 1, esperando o CI do app-charts.\n"
+    "- **Primeiro da fila**: o do meu-blog, aberto há mais tempo."
+)
+SUMMARY_ANSWER = (
+    "- Antonio acompanha o cluster k3s-main e pediu o estado várias vezes.\n"
+    "- cluster_agent: 5 pods; fila-worker (namespace fila) em CrashLoopBackOff, 7 reinícios; "
+    "nó com CPU 41% e memória 68%.\n"
+    "- Em aberto: decidir se reinicia o fila-worker. Nada foi aprovado ainda."
 )
 ROUTINE_ANSWER = (
     "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **fila-worker** "
@@ -414,6 +456,25 @@ async def seed_extras(runtime: AppRuntime) -> None:
         async for _ in runner.run_async(user_id="juninmd", session_id=session.id, new_message=msg):
             pass
     await runner.close()
+
+    from brain.feedback import FeedbackStore, VoteBody
+
+    votes = FeedbackStore(settings)
+    for i, vote in enumerate(["up"] * 11 + ["down"]):
+        votes.save(
+            "maria",
+            VoteBody(
+                session_id="demo",
+                invocation_id=f"demo-{i}",
+                vote=vote,  # type: ignore[arg-type]
+                note="não olhou o log do pod, só o status" if vote == "down" else "",
+            ),
+            {
+                "question": "Por que o fila-worker está reiniciando?",
+                "answer": "O fila-worker está em CrashLoopBackOff. Reinicie o deployment.",
+                "agents": ["cluster_agent"],
+            },
+        )
 
     from brain.evals import EvalCase, EvalStore, EvalSuite
 
@@ -543,6 +604,9 @@ async def seed_extras(runtime: AppRuntime) -> None:
         },
     ):
         hook_store.save(Hook.validate(data), login="juninmd", create=True)
+    from dataclasses import replace
+
+    from brain import versions
     from brain.custom_agents import AgentStore, CustomAgent
 
     agents = AgentStore(settings)
@@ -573,6 +637,19 @@ async def seed_extras(runtime: AppRuntime) -> None:
         },
     ):
         agents.save(CustomAgent.validate(data), login="juninmd", create=True)
+    # Histórico: o revisor nasceu mais curto e foi melhorado; um agente antigo foi removido.
+    reviewer = agents.get("revisor_de_prs")
+    assert reviewer is not None
+    agents.delete("revisor_de_prs")
+    versions.purge(settings, "agent", "revisor_de_prs")
+    draft = replace(
+        reviewer, instruction="Você revisa PRs.\n1. Leia o diff.\n2. Liste os riscos.", skills=()
+    )
+    agents.save(draft, login="juninmd", create=True)
+    agents.save(reviewer, login="carla", create=False)
+    old = replace(reviewer, name="resumo_do_dia", description="Use para o resumo da manhã.")
+    agents.save(old, login="juninmd", create=True)
+    agents.delete("resumo_do_dia", login="juninmd")
     runtime.reload()
 
     from brain.policies import GuardrailConfig, GuardrailStore
@@ -881,6 +958,7 @@ servers:
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{data / 'memory.db'}"),
         memory_embedding_model="",  # demo sem LiteLLM: busca só por texto
         knowledge_refresh_hours=0,
+        context_summary_tokens=20_000,  # baixo, para o resumo aparecer em poucas perguntas
         github_token=SecretStr("demo-sem-rede"),  # só para a tela mostrar o indexador ativo
         knowledge_repos=[
             "juninmd/brain",

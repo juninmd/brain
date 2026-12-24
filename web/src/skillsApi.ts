@@ -2,6 +2,7 @@
 import {ApiError} from './mcpApi';
 import {errorText} from './httpError';
 import {tr} from './i18n';
+import type {Removed} from './versionsApi';
 
 export type SkillSource = 'gitops' | 'custom' | 'plugin';
 export type SkillInfo = {
@@ -31,7 +32,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return (await res.json()) as T;
 }
 
-export const listSkills = () => call<{enabled: boolean; skills: SkillInfo[]}>('GET', '/api/skills');
+export const listSkills = () => call<{enabled: boolean; skills: SkillInfo[]; removed: Removed[]}>('GET', '/api/skills');
 export const createSkill = (markdown: string) => call<SkillInfo>('POST', '/api/skills', {markdown});
 export const updateSkill = (name: string, markdown: string) =>
   call<SkillInfo>('PUT', `/api/skills/${encodeURIComponent(name)}`, {markdown});

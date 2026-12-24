@@ -37,8 +37,8 @@ export type Item =
 export type SentFile = {name: string; image?: string};
 
 export type Turn =
-  | {id: string; role: 'user'; text: string; files?: SentFile[]; action?: {name: string; context: unknown}}
-  | {id: string; role: 'agent'; items: Item[]; done: boolean};
+  | {id: string; role: 'user'; text: string; /** Mensagem na sessão do ADK (para refazer ou editar). */ invocation?: string; files?: SentFile[]; action?: {name: string; context: unknown}}
+  | {id: string; role: 'agent'; items: Item[]; done: boolean; /** Mensagem na sessão do ADK (para votar). */ answered?: string};
 
 let seq = 0;
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
@@ -68,9 +68,12 @@ export function userTurn(text: string, files: SentFile[] = []): Turn {
   return {id: uid('u'), role: 'user', text, ...(files.length > 0 && {files})};
 }
 
-function currentAgentTurn(turns: Turn[]): [Turn[], Extract<Turn, {role: 'agent'}>] {
+function currentAgentTurn(turns: Turn[], invocation?: string): [Turn[], Extract<Turn, {role: 'agent'}>] {
   const last = turns.at(-1);
-  if (last?.role === 'agent' && !last.done) {
+  // Uma aprovação dada depois de outra pergunta responde com o id da mensagem antiga.
+  const other = last?.role === 'agent' && last.answered && invocation && last.answered !== invocation;
+  if (other) turns = closeTurns(turns);
+  if (last?.role === 'agent' && !last.done && !other) {
     const copy = {...last, items: [...last.items]};
     return [[...turns.slice(0, -1), copy], copy];
   }
@@ -80,6 +83,13 @@ function currentAgentTurn(turns: Turn[]): [Turn[], Extract<Turn, {role: 'agent'}
 
 /** Aplica um evento do ADK. Retorna novos turnos (imutável, pronto para setState). */
 export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
+  const next = reduceEvent(turns, ev);
+  const last = next.at(-1);
+  if (next === turns || !ev.invocationId || last?.role !== 'agent' || last.answered === ev.invocationId) return next;
+  return next.with(-1, {...last, answered: ev.invocationId});
+}
+
+function reduceEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   const parts = ev.content?.parts ?? [];
   const author = ev.author ?? APP;
 
@@ -96,17 +106,18 @@ export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
       }
       return turns;
     }
-    return [...closeTurns(turns), userTurn(text, files)];
+    return [...closeTurns(turns), {...userTurn(text, files), ...(ev.invocationId && {invocation: ev.invocationId})}];
   }
+  turns = markInvocation(turns, ev.invocationId);
 
   if (ev.errorMessage && !parts.length) {
-    const [next, turn] = currentAgentTurn(turns);
+    const [next, turn] = currentAgentTurn(turns, ev.invocationId);
     turn.items.push({type: 'error', key: uid('e'), text: ev.errorMessage});
     return next;
   }
   if (!parts.length) return turns;
 
-  const [next, turn] = currentAgentTurn(turns);
+  const [next, turn] = currentAgentTurn(turns, ev.invocationId);
   if (!ev.partial && author === APP && !parts.some(p => !p.thought && p.text)) {
     // A resposta final manda: se ela não tem texto (ex.: o servidor converteu uma chamada
     // "vazada" como texto em chamada de ferramenta), o texto parcial do streaming sai.
@@ -209,8 +220,54 @@ export function resolveApproval(turns: Turn[], callId: string, approved: boolean
   );
 }
 
+/** Ao vivo, o id da mensagem só chega com o primeiro evento da resposta. */
+function markInvocation(turns: Turn[], invocation?: string): Turn[] {
+  const i = turns.findLastIndex(t => t.role === 'user');
+  const last = turns[i];
+  if (!invocation || last?.role !== 'user' || last.invocation) return turns;
+  return turns.with(i, {...last, invocation});
+}
+
+/** Os eventos que ainda valem: o que foi refeito ou editado sai da conversa (igual ao ADK). */
+export function activeEvents(events: AdkEvent[]): AdkEvent[] {
+  const kept: AdkEvent[] = [];
+  for (let i = events.length - 1; i >= 0; i--) {
+    const cut = events[i].actions?.rewindBeforeInvocationId;
+    if (!cut) {
+      kept.push(events[i]);
+      continue;
+    }
+    const start = events.findIndex(e => e.invocationId === cut);
+    if (start >= 0 && start < i) i = start;
+  }
+  return kept.reverse();
+}
+
+/**
+ * O id de uma pergunta que ficou sem resposta (ex.: a conexão caiu). Só vale a última da conversa, e
+ * só se nenhum outro balão já for ela: um texto repetido não pode cortar a conversa mais atrás.
+ */
+export function lostInvocation(turns: Turn[], text: string, events: AdkEvent[]): string | undefined {
+  const last = activeEvents(events).findLast(e => e.author === 'user' && e.content?.parts?.some(p => p.text || p.inlineData));
+  if (!last?.content?.parts?.some(p => p.text === text)) return undefined;
+  return turns.some(t => t.role === 'user' && t.invocation === last.invocationId) ? undefined : last.invocationId;
+}
+
+/** Só a última resposta, e só se nada foi aprovado nela: refazer pediria a mesma ação outra vez. */
+export function canRedo(turns: Turn[], index: number): boolean {
+  const turn = turns[index];
+  const before = turns[index - 1];
+  return (
+    index === turns.length - 1 &&
+    turn?.role === 'agent' &&
+    before?.role === 'user' &&
+    !before.action &&
+    !turn.items.some(i => i.type === 'approval' && i.state === 'approved')
+  );
+}
+
 export const replay = (events: AdkEvent[]): Turn[] =>
-  closeTurns(events.reduce<Turn[]>((acc, e) => applyEvent(acc, {...e, partial: false}), []));
+  closeTurns(activeEvents(events).reduce<Turn[]>((acc, e) => applyEvent(acc, {...e, partial: false}), []));
 
 /** Texto (markdown) de uma resposta, sem painéis nem passos de ferramenta. */
 export const answerText = (items: Item[]): string =>

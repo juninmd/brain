@@ -38,6 +38,7 @@ from google.adk.tools.skill_toolset import SkillDiscoveryMode, SkillToolset
 from pydantic import ValidationError
 from sqlalchemy import delete, insert, select, update
 
+from brain import versions
 from brain.config import Settings
 from brain.config_db import config_url, get_engine, platform_settings
 from brain.config_db import skills as skills_table
@@ -51,6 +52,7 @@ _NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _FORBIDDEN_METADATA = ("adk_additional_tools", "adk_inject_state")
 STATE_FILE = "_state.json"  # formato antigo (pasta no volume), só para migrar
 DISABLED_KEY = "skills:disabled"
+KIND = "skill"  # em `mb_versions`
 SKILL_TOOLS = ("load_skill", "load_skill_resource")
 
 SKILLS_INSTRUCTION = """
@@ -344,7 +346,15 @@ class SkillLibrary:
 
     # ---- escrita (só skills da tela)
 
-    def save(self, markdown: str, *, login: str, create: bool, name: str | None = None) -> Skill:
+    def save(
+        self,
+        markdown: str,
+        *,
+        login: str,
+        create: bool,
+        name: str | None = None,
+        action: str = "",
+    ) -> Skill:
         skill = parse_custom(markdown)
         current = self.get(skill.name)
         if current and current.source == "gitops":
@@ -362,13 +372,26 @@ class SkillLibrary:
         with get_engine(self.settings).begin() as conn:
             where = skills_table.c.name == skill.name
             values = {"markdown": text, "updated_by": login, "updated_at": _now()}
-            if conn.execute(select(skills_table.c.name).where(where)).first():
-                conn.execute(update(skills_table).where(where).values(**values))
+            old = conn.execute(select(skills_table).where(where)).first()
+            if old is not None:
+                done = conn.execute(update(skills_table).where(where).values(**values))
+                if not done.rowcount:  # apagada por outra pessoa entre a leitura e a escrita
+                    raise KeyError(skill.name)
             else:
                 conn.execute(insert(skills_table).values(name=skill.name, **values))
+            versions.record(
+                conn,
+                KIND,
+                skill.name,
+                text,
+                by=login,
+                at=values["updated_at"],
+                action=action or ("create" if old is None else "update"),
+                before=old and (old.markdown, old.updated_by, old.updated_at),
+            )
         return skill
 
-    def delete(self, name: str) -> None:
+    def delete(self, name: str, *, login: str = "") -> None:
         info = self.get(name)
         if info is None:
             raise KeyError(name)
@@ -377,7 +400,11 @@ class SkillLibrary:
         if info.source == "plugin":
             raise SkillError(f"vem do plugin {info.plugin}; desligue aqui ou remova o plugin")
         with get_engine(self.settings).begin() as conn:
-            conn.execute(delete(skills_table).where(skills_table.c.name == name))
+            where = skills_table.c.name == name
+            markdown = conn.execute(select(skills_table.c.markdown).where(where)).scalar()
+            conn.execute(delete(skills_table).where(where))
+            if markdown is not None:
+                versions.record(conn, KIND, name, markdown, by=login, at=_now(), action="delete")
         self._save_disabled([n for n in self._disabled() if n != name])
 
     def forget(self, names: set[str]) -> None:

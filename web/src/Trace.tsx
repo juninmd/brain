@@ -1,4 +1,4 @@
-import {ArrowRightLeft, Bot, CircleAlert, CircleCheck, CircleX, Clock, Hand, Loader2, MessageSquare, RefreshCw, Sparkles, Wrench, X} from 'lucide-react';
+import {ArrowRightLeft, Bot, CircleAlert, CircleCheck, CircleX, Clock, FoldVertical, Hand, Loader2, MessageSquare, RefreshCw, Sparkles, Undo2, Wrench, X} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {duration, getTrace, toolState, who, type Trace, type TraceStep} from './traceApi';
 import {tokens, usd} from './usageApi';
@@ -30,6 +30,24 @@ function StepRow({s}: {s: TraceStep}) {
             </span>
             <span className="muted small">{tr('{model} · {tokens_in} entrada · {tokens_out} saída', {model: s.model || tr('modelo'), tokens_in: tokens(s.tokens_in), tokens_out: tokens(s.tokens_out)})}</span>
           </div>
+        </li>
+      );
+    case 'summary':
+      return (
+        <li className="tstep tstep--summary">
+          <span className="tstep-icon"><FoldVertical size={14} /></span>
+          <div>
+            <span className="tstep-top">{tr('Mensagens antigas resumidas para o modelo')}</span>
+            <p>{s.text}</p>
+            <span className="muted small">{tr('{tokens_in} entrada · {tokens_out} saída', {tokens_in: tokens(s.tokens_in), tokens_out: tokens(s.tokens_out)})}</span>
+          </div>
+        </li>
+      );
+    case 'rewind':
+      return (
+        <li className="tstep tstep--rewind">
+          <span className="tstep-icon"><Undo2 size={14} /></span>
+          <div><span className="tstep-top">{tr('Pergunta refeita')}</span><span className="muted small">{tr('A partir daqui, a conversa recomeça antes dela.')}</span></div>
         </li>
       );
     case 'transfer':

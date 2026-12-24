@@ -34,6 +34,7 @@ from google.adk.models.base_llm import BaseLlm
 from google.adk.skills import Skill
 from sqlalchemy import delete, insert, select, update
 
+from brain import versions
 from brain.config import Settings
 from brain.config_db import custom_agents as agents_table
 from brain.config_db import get_engine
@@ -49,6 +50,7 @@ MAX_DESCRIPTION = 400
 MAX_INSTRUCTION = 16_000
 MAX_ITEMS = 20
 PREFIX = "custom_"
+KIND = "agent"  # em `mb_versions`
 
 CUSTOM_AGENTS_INSTRUCTION = """
 Agentes cadastrados pelo admin (tela Agentes): delegue quando a tarefa combinar com a descrição.
@@ -237,7 +239,15 @@ class AgentStore:
     def get(self, name: str) -> CustomAgent | None:
         return next((a for a in self.load() if a.name == name), None)
 
-    def save(self, agent: CustomAgent, *, login: str, create: bool) -> CustomAgent:
+    def save(
+        self,
+        agent: CustomAgent,
+        *,
+        login: str,
+        create: bool,
+        action: str = "",
+        via: str = "ui",
+    ) -> CustomAgent:
         agent = replace(agent, updated_by=login, updated_at=_now())
         values = {
             "data": _payload(agent),
@@ -247,7 +257,7 @@ class AgentStore:
         }
         with self._lock, get_engine(self.settings).begin() as conn:
             exists = conn.execute(
-                select(agents_table.c.name).where(agents_table.c.name == agent.name)
+                select(agents_table).where(agents_table.c.name == agent.name)
             ).first()
             if create and exists is not None:
                 raise AgentError(f"já existe um agente chamado {agent.name}")
@@ -256,10 +266,30 @@ class AgentStore:
             if exists is None:
                 conn.execute(insert(agents_table).values(name=agent.name, **values))
             else:
-                conn.execute(
+                done = conn.execute(
                     update(agents_table).where(agents_table.c.name == agent.name).values(**values)
                 )
+                if not done.rowcount:  # apagado por outra pessoa entre a leitura e a escrita
+                    raise KeyError(agent.name)
+            versions.record(
+                conn,
+                KIND,
+                agent.name,
+                _payload(agent),
+                by=login,
+                at=agent.updated_at,
+                action=action or ("create" if exists is None else "update"),
+                via=via,
+                before=exists and (exists.data, exists.updated_by, exists.updated_at),
+            )
         return agent
+
+    def from_version(self, name: str, version: int) -> CustomAgent:
+        """Uma versão guardada, conferida de novo pelas regras de hoje."""
+        data = json.loads(versions.get(self.settings, KIND, name, version))
+        current = self.get(name)
+        enabled = current.enabled if current else True
+        return CustomAgent.validate({**data, "name": name, "enabled": enabled})
 
     def set_enabled(self, name: str, enabled: bool) -> CustomAgent:
         with get_engine(self.settings).begin() as conn:
@@ -275,11 +305,14 @@ class AgentStore:
             raise KeyError(name)
         return agent
 
-    def delete(self, name: str) -> None:
-        with get_engine(self.settings).begin() as conn:
-            done = conn.execute(delete(agents_table).where(agents_table.c.name == name))
-        if not done.rowcount:
-            raise KeyError(name)
+    def delete(self, name: str, *, login: str = "") -> None:
+        with self._lock, get_engine(self.settings).begin() as conn:
+            where = agents_table.c.name == name
+            row = conn.execute(select(agents_table).where(where)).first()
+            if row is None:
+                raise KeyError(name)
+            conn.execute(delete(agents_table).where(where))
+            versions.record(conn, KIND, name, row.data, by=login, at=_now(), action="delete")
 
 
 def make_custom_agents(

@@ -96,6 +96,9 @@ class Settings(BaseSettings):
     # Build da UI web (Vite). Se o diretório não existir, a UI não é servida.
     webui_dir: Path = Path("./web/dist")
     max_llm_calls_per_run: int = 40
+    # Acima disso (tokens de entrada), as mensagens antigas de uma conversa viram um resumo para
+    # o modelo (ver compaction.py). 0 = nunca: a conversa vai sempre inteira.
+    context_summary_tokens: int = 80_000
     daily_llm_call_cap: int = 2000
     # Teto de gasto por dia (US$), lido do LiteLLM (`/key/info` da chave do Brain).
     # 0 = sem teto em dólar (vale só o de chamadas).
