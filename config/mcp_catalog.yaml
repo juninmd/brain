@@ -40,14 +40,14 @@ servers:
     description: Status de sync, saúde, drift, árvore de recursos e eventos das Applications.
     homepage: https://github.com/argoproj-labs/mcp-for-argocd
     repository: https://github.com/argoproj-labs/mcp-for-argocd
-    reason: liga com o token da conta megabrain no Secret
+    reason: liga com o token da conta brain no Secret
     deploy:
       kind: npm
       identifier: argocd-mcp
       note: >-
         Já incluso na imagem com MCP_READ_ONLY=true e lista explícita de tools de leitura.
-        A conta `megabrain` (role portal-ro, só get) precisa existir no Argo CD; gere o token com
-        `argocd account generate-token --account megabrain` e defina ARGOCD_API_TOKEN.
+        A conta `brain` (role portal-ro, só get) precisa existir no Argo CD; gere o token com
+        `argocd account generate-token --account brain` e defina ARGOCD_API_TOKEN.
     tags: [cluster, gitops, somente leitura]
 
   - id: datadog

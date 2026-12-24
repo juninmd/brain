@@ -492,7 +492,7 @@ curl -s localhost:8080/run -H "Authorization: Bearer $(gh auth token)" -H 'conte
 
 No cluster: imagem `ghcr.io/juninmd/brain`, um Deployment com o ServiceAccount de leitura,
 Postgres com pgvector e um oauth2-proxy com login GitHub na frente (exemplo de manifests com
-Argo CD + External Secrets em `juninmd/app-charts`, pasta `megabrain/`).
+Argo CD + External Secrets em `juninmd/app-charts`, pasta `brain/`).
 
 ## Configuração no banco
 
@@ -519,14 +519,14 @@ a partir do repositório de cada um. Para um servidor que não tem plugin, use a
 o terminal (o segredo vem de variável de ambiente):
 
 ```bash
-cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- brain mcp import - --login <seu-login>
+cat <<'YAML' | kubectl -n brain exec -i deploy/brain -- brain mcp import - --login <seu-login>
 servers:
   - name: meu_app
     description: "meu-app: o que ele sabe responder"
     url: http://meu-app.meu-ns.svc.cluster.local:3000/mcp
     auth: github_identity        # none | github_identity | secret (com secret_env: VAR)
 YAML
-kubectl -n megabrain exec deploy/megabrain -- brain mcp list
+kubectl -n brain exec deploy/brain -- brain mcp list
 ```
 
 ## Integrações MCP

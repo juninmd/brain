@@ -569,17 +569,17 @@ TEXTS: dict[str, str] = {
     "Status de sync, saúde, drift, árvore de recursos e eventos das Applications.": (
         "Estado de sync, salud, drift, árbol de recursos y eventos de las Applications."
     ),
-    "liga com o token da conta megabrain no Secret": (
-        "se activa con el token de la cuenta megabrain en el Secret"
+    "liga com o token da conta brain no Secret": (
+        "se activa con el token de la cuenta brain en el Secret"
     ),
     (
         "Já incluso na imagem com MCP_READ_ONLY=true e lista explícita de tools de leitura. A "
-        "conta `megabrain` (role portal-ro, só get) precisa existir no Argo CD; gere o token "
-        "com `argocd account generate-token --account megabrain` e defina ARGOCD_API_TOKEN."
+        "conta `brain` (role portal-ro, só get) precisa existir no Argo CD; gere o token "
+        "com `argocd account generate-token --account brain` e defina ARGOCD_API_TOKEN."
     ): (
         "Ya incluido en la imagen con MCP_READ_ONLY=true y una lista explícita de tools de "
-        "lectura. La cuenta `megabrain` (role portal-ro, solo get) debe existir en Argo CD; "
-        "genera el token con `argocd account generate-token --account megabrain` y define "
+        "lectura. La cuenta `brain` (role portal-ro, solo get) debe existir en Argo CD; "
+        "genera el token con `argocd account generate-token --account brain` y define "
         "ARGOCD_API_TOKEN."
     ),
     "Datadog (oficial)": "Datadog (oficial)",
