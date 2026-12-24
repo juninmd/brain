@@ -415,6 +415,25 @@ async def seed_extras(runtime: AppRuntime) -> None:
             pass
     await runner.close()
 
+    from brain.feedback import FeedbackStore, VoteBody
+
+    votes = FeedbackStore(settings)
+    for i, vote in enumerate(["up"] * 11 + ["down"]):
+        votes.save(
+            "maria",
+            VoteBody(
+                session_id="demo",
+                invocation_id=f"demo-{i}",
+                vote=vote,  # type: ignore[arg-type]
+                note="não olhou o log do pod, só o status" if vote == "down" else "",
+            ),
+            {
+                "question": "Por que o fila-worker está reiniciando?",
+                "answer": "O fila-worker está em CrashLoopBackOff. Reinicie o deployment.",
+                "agents": ["cluster_agent"],
+            },
+        )
+
     from brain.evals import EvalCase, EvalStore, EvalSuite
 
     evals = EvalStore(settings)

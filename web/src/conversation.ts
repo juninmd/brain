@@ -38,7 +38,7 @@ export type SentFile = {name: string; image?: string};
 
 export type Turn =
   | {id: string; role: 'user'; text: string; files?: SentFile[]; action?: {name: string; context: unknown}}
-  | {id: string; role: 'agent'; items: Item[]; done: boolean};
+  | {id: string; role: 'agent'; items: Item[]; done: boolean; /** Mensagem na sessão do ADK (para votar). */ answered?: string};
 
 let seq = 0;
 const uid = (p: string) => `${p}-${Date.now().toString(36)}-${(seq++).toString(36)}`;
@@ -80,6 +80,13 @@ function currentAgentTurn(turns: Turn[]): [Turn[], Extract<Turn, {role: 'agent'}
 
 /** Aplica um evento do ADK. Retorna novos turnos (imutável, pronto para setState). */
 export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
+  const next = reduceEvent(turns, ev);
+  const last = next.at(-1);
+  if (next === turns || !ev.invocationId || last?.role !== 'agent' || last.answered === ev.invocationId) return next;
+  return next.with(-1, {...last, answered: ev.invocationId});
+}
+
+function reduceEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   const parts = ev.content?.parts ?? [];
   const author = ev.author ?? APP;
 

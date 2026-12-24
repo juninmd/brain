@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {Check, CircleAlert, CircleCheck, CircleX, FlaskConical, Loader2, Pencil, Play, Plus, ShieldCheck, Trash2, X} from 'lucide-react';
+import {Check, CircleAlert, CircleCheck, CircleX, FlaskConical, Loader2, Pencil, Play, Plus, ShieldCheck, ThumbsDown, Trash2, X} from 'lucide-react';
 import {
   EMPTY_CASE,
   checkLabel,
@@ -19,6 +19,7 @@ import {
   type EvalSuite,
   type SuiteInfo,
 } from './evalsApi';
+import {finishReview, getReview, type BadAnswer, type Review} from './feedbackApi';
 import {locale, tr} from './i18n';
 
 const STARTER: EvalSuite = {
@@ -36,7 +37,8 @@ export function EvalsPage() {
   const [suites, setSuites] = useState<SuiteInfo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [editing, setEditing] = useState<{suite: EvalSuite; name: string | null} | null>(null);
+  const [editing, setEditing] = useState<{suite: EvalSuite; name: string | null; from?: BadAnswer} | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [runs, setRuns] = useState<Record<string, EvalRun[]>>({});
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -47,6 +49,9 @@ export function EvalsPage() {
       .then(r => (setSuites(r.suites), setError(null)))
       .catch(e => setError(e instanceof Error ? e.message : String(e)))
       .finally(() => setLoading(false));
+    getReview()
+      .then(setReview)
+      .catch(() => undefined);
   }, []);
   useEffect(load, [load]);
 
@@ -88,6 +93,17 @@ export function EvalsPage() {
   const toggle = (name: string) => {
     setOpen(cur => (cur === name ? null : name));
     loadRuns(name);
+  };
+
+  /** A pergunta entra no conjunto das respostas ruins; o que conferir, quem revisa é que diz. */
+  const toCase = (from: BadAnswer) => {
+    const added: EvalCase = {...EMPTY_CASE, prompt: from.question};
+    const current = suites.find(s => s.name === tr('respostas-ruins'));
+    setEditing(
+      current && current.cases.length < 30
+        ? {suite: {...current, cases: [...current.cases, added]}, name: current.name, from}
+        : {suite: {name: current ? '' : tr('respostas-ruins'), description: tr('Perguntas que receberam uma resposta ruim.'), cases: [added]}, name: null, from},
+    );
   };
 
   const totalCases = suites.reduce((a, s) => a + s.cases.length, 0);
@@ -175,19 +191,55 @@ export function EvalsPage() {
         )}
       </section>
 
+      {review && review.totals.up + review.totals.down + review.items.length > 0 && (
+        <BadAnswers review={review} onCase={toCase} onDone={id => void act(() => finishReview(id), tr('Marcada como tratada.'))} />
+      )}
+
       {editing &&
         createPortal(
           <EvalForm
-            key={editing.name ?? 'new'}
+            key={`${editing.name ?? 'new'}-${editing.from?.id ?? ''}`}
             initial={editing.suite}
             name={editing.name}
+            from={editing.from}
             onClose={() => setEditing(null)}
-            onSave={suite => act(() => (editing.name ? updateEval(editing.name, suite) : createEval(suite)), editing.name ? tr('{name} atualizada.', {name: suite.name}) : tr('{name} criada. Clique em Rodar para ver o placar.', {name: suite.name}))}
+            onSave={suite => act(async () => {
+              await (editing.name ? updateEval(editing.name, suite) : createEval(suite));
+              if (editing.from) await finishReview(editing.from.id);
+            }, editing.name ? tr('{name} atualizada.', {name: suite.name}) : tr('{name} criada. Clique em Rodar para ver o placar.', {name: suite.name}))}
           />,
           document.body,
         )}
       {toast && createPortal(<div className="toast" role="status"><Check size={16} /> {toast}</div>, document.body)}
     </div>
+  );
+}
+
+function BadAnswers({review, onCase, onDone}: {review: Review; onCase: (a: BadAnswer) => void; onDone: (id: number) => void}) {
+  const {items, totals} = review;
+  return (
+    <section>
+      <h2 className="section-title">{tr('Respostas para melhorar')} <span className="count">{items.length}</span></h2>
+      <p className="muted small">{tr('Nos últimos {days} dias: {up} votos bons e {down} ruins. O texto guardado some quando você trata a resposta ou quando a pessoa tira o voto ou apaga a conversa.', totals)}</p>
+      <div className="eval-list">
+        {items.map(a => (
+          <article key={a.id} className="eval-card glass">
+            <div className="eval-top">
+              <span className="eval-score bad"><ThumbsDown size={16} /></span>
+              <div className="eval-id">
+                <strong className="bad-question">{a.question || tr('(só anexo)')}</strong>
+                <span className="muted small">@{a.login} · {when(a.at)}{a.agents.length > 0 && ` · ${a.agents.join(', ')}`}</span>
+              </div>
+              <span className="grow" />
+              <button className="btn ghost" onClick={() => onDone(a.id)}>{tr('Já tratei')}</button>
+              <button className="btn primary" disabled={!a.question} onClick={() => onCase(a)}><FlaskConical size={14} /> {tr('Virar teste')}</button>
+            </div>
+            {a.note && <p className="bad-note">“{a.note}”</p>}
+            {a.answer && <details className="bad-answer"><summary>{tr('Ver a resposta')}</summary><p>{a.answer}</p></details>}
+          </article>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -259,7 +311,7 @@ const fromDraft = (d: CaseDraft): EvalCase => ({
   max_tokens: Math.max(0, Math.floor(Number(d.max_tokens) || 0)),
 });
 
-function EvalForm({initial, name, onClose, onSave}: {initial: EvalSuite; name: string | null; onClose: () => void; onSave: (s: EvalSuite) => Promise<void>}) {
+function EvalForm({initial, name, from, onClose, onSave}: {initial: EvalSuite; name: string | null; from?: BadAnswer; onClose: () => void; onSave: (s: EvalSuite) => Promise<void>}) {
   const [title, setTitle] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
   const [cases, setCases] = useState<CaseDraft[]>(initial.cases.map(toDraft));
@@ -286,6 +338,13 @@ function EvalForm({initial, name, onClose, onSave}: {initial: EvalSuite; name: s
           <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Fechar')}><X size={18} /></button>
         </header>
         <div className="drawer-body">
+          {from && (
+            <div className="bad-hint">
+              <strong>{tr('A pergunta já está no conjunto. Diga o que uma resposta boa precisa ter.')}</strong>
+              {from.note && <span>@{from.login}: “{from.note}”</span>}
+              {from.answer && <span className="eval-answer">{tr('Resposta ruim:')} {from.answer}</span>}
+            </div>
+          )}
           <div className="field-row">
             <label className="field">
               <span>{tr('Nome')}</span>

@@ -28,6 +28,7 @@ from sqlalchemy import (
     String,
     Table,
     Text,
+    UniqueConstraint,
     create_engine,
 )
 from sqlalchemy.engine import make_url
@@ -134,6 +135,24 @@ eval_runs = Table(
     Column("passed", Integer, nullable=False, default=0),
     Column("total", Integer, nullable=False, default=0),
     Column("results", Text, nullable=False, default="[]"),
+)
+
+# Votos nas respostas: o negativo guarda a pergunta e a resposta até um admin tratar (feedback.py).
+feedback = Table(
+    "mb_feedback",
+    metadata,
+    Column("id", Integer, primary_key=True, autoincrement=True),
+    Column("login", String(64), nullable=False),
+    Column("session_id", String(128), nullable=False),
+    Column("invocation_id", String(128), nullable=False),
+    Column("vote", String(8), nullable=False),  # up | down
+    Column("note", Text, nullable=False, default=""),
+    Column("question", Text, nullable=False, default=""),
+    Column("answer", Text, nullable=False, default=""),
+    Column("agents", Text, nullable=False, default="[]"),
+    Column("at", String(32), nullable=False, default=""),
+    Column("done", Boolean, nullable=False, default=False),
+    UniqueConstraint("login", "session_id", "invocation_id", name="uq_mb_feedback_vote"),
 )
 
 # Ajustes da plataforma editáveis pela tela (modelo, orçamento, repositórios...).
