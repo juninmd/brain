@@ -2,6 +2,7 @@ import {CircleAlert, DollarSign, Loader2, TriangleAlert, UserRound} from 'lucide
 import {useEffect, useState} from 'react';
 import {meterText, ownWarning} from './limitsApi';
 import {agentLabel, getUsage, tokens, usd, type Usage} from './usageApi';
+import {tr} from './i18n';
 
 const dayLabel = (d: string) => {
   const [, m, day] = d.split('-');
@@ -28,7 +29,7 @@ export function UsageSection({tick = 0}: {tick?: number}) {
     return error ? (
       <div className="error"><CircleAlert size={15} /> {error}</div>
     ) : (
-      <p className="muted"><Loader2 size={15} className="spin" /> carregando uso…</p>
+      <p className="muted"><Loader2 size={15} className="spin" /> {tr('carregando uso…')}</p>
     );
   }
 
@@ -48,9 +49,9 @@ export function UsageSection({tick = 0}: {tick?: number}) {
   return (
     <div className="usage-panel">
       {warning && <div className={`limit-warning ${data.me?.day.blocked || data.me?.month.blocked ? 'blocked' : ''}`} role="status"><TriangleAlert size={15} /> {warning}</div>}
-      <div className="segmented" role="group" aria-label="Período">
-        <button type="button" className={period === 1 ? 'on' : ''} aria-pressed={period === 1} onClick={() => setPeriod(1)}>Hoje</button>
-        <button type="button" className={period === 7 ? 'on' : ''} aria-pressed={period === 7} onClick={() => setPeriod(7)}>7 dias</button>
+      <div className="segmented" role="group" aria-label={tr('Período')}>
+        <button type="button" className={period === 1 ? 'on' : ''} aria-pressed={period === 1} onClick={() => setPeriod(1)}>{tr('Hoje')}</button>
+        <button type="button" className={period === 7 ? 'on' : ''} aria-pressed={period === 7} onClick={() => setPeriod(7)}>{tr('7 dias')}</button>
       </div>
       <div className="config-grid">
         <div className="stat glass">
@@ -59,12 +60,12 @@ export function UsageSection({tick = 0}: {tick?: number}) {
             <strong>{period === 1 ? usd(t.spend) : hasWeekSpend ? usd(weekSpend) : '—'}</strong>
             <span>
               {t.spend === null && period === 1
-                ? `gasto indisponível${t.spend_error ? ` (${t.spend_error})` : ''}`
+                ? tr('gasto indisponível{spend_error}', {spend_error: t.spend_error ? ` (${t.spend_error})` : ''})
                 : period === 1
                   ? t.spend_cap > 0
-                    ? `de ${usd(t.spend_cap)} por dia`
-                    : 'gasto no LiteLLM hoje · sem teto em dólar'
-                  : 'gasto no LiteLLM em 7 dias'}
+                    ? tr('de {spend_cap} por dia', {spend_cap: usd(t.spend_cap)})
+                    : tr('gasto no LiteLLM hoje · sem teto em dólar')
+                  : tr('gasto no LiteLLM em 7 dias')}
             </span>
             {period === 1 && t.spend_cap > 0 && <div className="meter"><div style={{width: `${spendPct}%`}} /></div>}
           </div>
@@ -74,7 +75,7 @@ export function UsageSection({tick = 0}: {tick?: number}) {
             <UserRound size={18} />
             <div>
               <strong>{tokens(period === 1 ? me.day.used : me.month.used)}</strong>
-              <span>seu uso {period === 1 ? 'hoje' : 'no mês'} · {meterText(period === 1 ? me.day : me.month, tokens)}</span>
+              <span>{tr('seu uso {period} · {usage}', {period: period === 1 ? tr('hoje') : tr('no mês'), usage: meterText(period === 1 ? me.day : me.month, tokens)})}</span>
               {(period === 1 ? me.day : me.month).cap > 0 && (
                 <div className="meter"><div style={{width: `${Math.min(100, (period === 1 ? me.day : me.month).percent ?? 0)}%`}} /></div>
               )}
@@ -83,8 +84,8 @@ export function UsageSection({tick = 0}: {tick?: number}) {
         )}
       </div>
       {period === 7 && (
-        <div className="usage-bars glass" aria-label={hasWeekSpend ? 'Gasto por dia' : 'Chamadas por dia'}>
-          <h3 className="small">{hasWeekSpend ? 'Gasto por dia' : 'Chamadas ao modelo por dia'}</h3>
+        <div className="usage-bars glass" aria-label={hasWeekSpend ? tr('Gasto por dia') : tr('Chamadas por dia')}>
+          <h3 className="small">{hasWeekSpend ? tr('Gasto por dia') : tr('Chamadas ao modelo por dia')}</h3>
           {week.map(d => {
             const v = hasWeekSpend ? (d.spend ?? 0) : d.llm_calls;
             return (
@@ -98,8 +99,8 @@ export function UsageSection({tick = 0}: {tick?: number}) {
         </div>
       )}
       {period === 7 && agents && agents.length > 0 && (
-        <div className="usage-bars glass" aria-label="Tokens por especialista">
-          <h3 className="small">Tokens por especialista (7 dias)</h3>
+        <div className="usage-bars glass" aria-label={tr('Tokens por especialista')}>
+          <h3 className="small">{tr('Tokens por especialista (7 dias)')}</h3>
           {agents.map(a => (
             <div className="ubar" key={a.agent}>
               <span title={a.agent}>{agentLabel(a.agent)}</span>
@@ -111,7 +112,7 @@ export function UsageSection({tick = 0}: {tick?: number}) {
       )}
       {period === 1 && (
         <p className="muted small">
-          O gasto vem do próprio LiteLLM (chave do Brain). Veja "7 dias" para o histórico e os tokens por especialista.
+          {tr('O gasto vem do próprio LiteLLM (chave do Brain). Veja "7 dias" para o histórico e os tokens por especialista.')}
         </p>
       )}
     </div>

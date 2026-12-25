@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useState, type FormEvent} from 'react';
 import {createPortal} from 'react-dom';
-import {BookMarked, Check, CircleAlert, FileText, Lock, Pencil, Plus, Puzzle, ShieldCheck, Sparkles, Trash2, TriangleAlert, X} from 'lucide-react';
+import {BookMarked, Check, CircleAlert, FileText, History, Lock, Pencil, Plus, Puzzle, ShieldCheck, Sparkles, Trash2, TriangleAlert, X} from 'lucide-react';
 import {
   SKILL_TEMPLATE,
   createSkill,
@@ -13,9 +13,15 @@ import {
   type SkillInfo,
 } from './skillsApi';
 import {takeDraft} from './skillDraft';
+import {RemovedList, VersionsDrawer} from './Versions';
+import type {Removed} from './versionsApi';
+import {locale, tr} from './i18n';
+import {Rich} from './Rich';
 
 export function SkillsPage({onChanged}: {onChanged: () => void}) {
   const [skills, setSkills] = useState<SkillInfo[]>([]);
+  const [removed, setRemoved] = useState<Removed[]>([]);
+  const [history, setHistory] = useState<string | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +35,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
     listSkills()
       .then(r => {
         setSkills(r.skills);
+        setRemoved(r.removed);
         setEnabled(r.enabled);
         setError(null);
       })
@@ -50,6 +57,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
 
   const done = (msg: string) => {
     setEditing(null);
+    setHistory(null);
     setToast(msg);
     load();
     onChanged();
@@ -75,11 +83,12 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
       key={`${s.source}-${s.name}`}
       skill={s}
       onView={() => setViewing(s)}
-      onToggle={() => void act(() => setSkillEnabled(s.name, !s.enabled), `${s.name} ${s.enabled ? 'desligada' : 'ligada'}.`)}
+      onToggle={() => void act(() => setSkillEnabled(s.name, !s.enabled), tr(s.enabled ? '{name} desligada.' : '{name} ligada.', {name: s.name}))}
+      onHistory={s.source === 'custom' ? () => setHistory(s.name) : undefined}
       onEdit={s.source === 'custom' ? () => setEditing({markdown: s.markdown, name: s.name}) : undefined}
       onDelete={s.source === 'custom' ? () => setConfirmDelete(s.name) : undefined}
       confirming={confirmDelete === s.name}
-      onConfirm={() => void act(() => deleteSkill(s.name), `${s.name} removida.`)}
+      onConfirm={() => void act(() => deleteSkill(s.name), tr('{name} removida.', {name: s.name}))}
       onCancel={() => setConfirmDelete(null)}
     />
   );
@@ -90,36 +99,35 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
         <div>
           <h1>Skills</h1>
           <p className="muted">
-            Receitas de como fazer tarefas recorrentes. O agente vê só o nome e a descrição de cada uma e carrega as instruções
-            quando a pergunta combina.
+            {tr('Receitas de como fazer tarefas recorrentes. O agente vê só o nome e a descrição de cada uma e carrega as instruções quando a pergunta combina.')}
           </p>
         </div>
         <button className="btn primary" onClick={() => setEditing({markdown: SKILL_TEMPLATE, name: null})}>
-          <Plus size={16} /> Nova skill
+          <Plus size={16} /> {tr('Nova skill')}
         </button>
       </header>
 
       {error && <div className="banner"><CircleAlert size={16} /> {error}</div>}
       {!enabled && !loading && (
-        <div className="banner info"><CircleAlert size={16} /> Skills desligadas (<code>SKILLS_ENABLED=false</code>): o agente não vê nenhuma.</div>
+        <div className="banner info"><CircleAlert size={16} /> <Rich text="Skills desligadas (<code>SKILLS_ENABLED=false</code>): o agente não vê nenhuma." /></div>
       )}
 
       <section className="memory-stats">
-        <div className="stat glass"><Sparkles size={18} /><div><strong>{loading ? '—' : active}</strong><span>ativas</span></div></div>
-        <div className="stat glass"><Lock size={18} /><div><strong>{loading ? '—' : gitops.length}</strong><span>do GitOps</span></div></div>
-        <div className="stat glass"><Pencil size={18} /><div><strong>{loading ? '—' : custom.length}</strong><span>criadas aqui</span></div></div>
-        <div className="stat glass"><ShieldCheck size={18} /><div><strong>0</strong><span>scripts executados, por design</span></div></div>
+        <div className="stat glass"><Sparkles size={18} /><div><strong>{loading ? '—' : active}</strong><span>{tr('ativas')}</span></div></div>
+        <div className="stat glass"><Lock size={18} /><div><strong>{loading ? '—' : gitops.length}</strong><span>{tr('do GitOps')}</span></div></div>
+        <div className="stat glass"><Pencil size={18} /><div><strong>{loading ? '—' : custom.length}</strong><span>{tr('criadas aqui')}</span></div></div>
+        <div className="stat glass"><ShieldCheck size={18} /><div><strong>0</strong><span>{tr('scripts executados, por design')}</span></div></div>
       </section>
 
       <section>
-        <h2 className="section-title">Criadas por você <span className="count">{custom.length}</span></h2>
+        <h2 className="section-title">{tr('Criadas por você')} <span className="count">{custom.length}</span></h2>
         {loading ? (
           <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /></div>
         ) : custom.length === 0 ? (
           <button className="empty-card glass" onClick={() => setEditing({markdown: SKILL_TEMPLATE, name: null})}>
             <BookMarked size={22} />
-            <strong>Nenhuma skill criada ainda</strong>
-            <span>Escreva um SKILL.md com o passo a passo de algo que você pede sempre. Vale na próxima mensagem.</span>
+            <strong>{tr('Nenhuma skill criada ainda')}</strong>
+            <span>{tr('Escreva um SKILL.md com o passo a passo de algo que você pede sempre. Vale na próxima mensagem.')}</span>
           </button>
         ) : (
           <div className="server-grid">{custom.map(card)}</div>
@@ -128,22 +136,38 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
 
       {fromPlugins.length > 0 && (
         <section>
-          <h2 className="section-title">De plugins <span className="count">{fromPlugins.length}</span></h2>
+          <h2 className="section-title">{tr('De plugins')} <span className="count">{fromPlugins.length}</span></h2>
           <p className="muted small section-sub">
-            Vieram de <a href="#plugins">plugins instalados</a>. Dá para desligar uma a uma; para tirar todas, remova o plugin.
+            <Rich
+              text="Vieram de <a>plugins instalados</a>. Dá para desligar uma a uma; para tirar todas, remova o plugin."
+              tags={{a: s => <a href="#plugins">{s}</a>}}
+            />
           </p>
           <div className="server-grid">{fromPlugins.map(card)}</div>
         </section>
       )}
 
       <section>
-        <h2 className="section-title">Do repositório (GitOps) <span className="count">{gitops.length}</span></h2>
+        <h2 className="section-title">{tr('Do repositório (GitOps)')} <span className="count">{gitops.length}</span></h2>
         <p className="muted small section-sub">
-          Pastas em <code>skills/</code> no repositório do Brain. Para mudar, abra um PR; aqui dá para ligar e desligar.
+          <Rich text="Pastas em <code>skills/</code> no repositório do Brain. Para mudar, abra um PR; aqui dá para ligar e desligar." />
         </p>
         <div className="server-grid">{gitops.map(card)}</div>
       </section>
 
+      <RemovedList
+        kind="skills"
+        items={removed}
+        onRestored={n => done(tr('{name} restaurada.', {name: n}))}
+        onPurged={n => done(tr('Histórico de {name} apagado.', {name: n}))}
+        onError={setError}
+      />
+
+      {history &&
+        createPortal(
+          <VersionsDrawer<string> kind="skills" name={history} toText={md => md.trimEnd()} onClose={() => setHistory(null)} onRestored={() => done(tr('{name} restaurada.', {name: history}))} />,
+          document.body,
+        )}
       {editing &&
         createPortal(
           <SkillForm
@@ -151,7 +175,7 @@ export function SkillsPage({onChanged}: {onChanged: () => void}) {
             initial={editing.markdown}
             name={editing.name}
             onClose={() => setEditing(null)}
-            onSaved={n => done(editing.name ? `${n} atualizada.` : `${n} criada. O agente já pode usar.`)}
+            onSaved={n => done(editing.name ? tr('{name} atualizada.', {name: n}) : tr('{n} criada. O agente já pode usar.', {n}))}
           />,
           document.body,
         )}
@@ -165,6 +189,7 @@ function SkillCard({
   skill: s,
   onView,
   onToggle,
+  onHistory,
   onEdit,
   onDelete,
   confirming,
@@ -174,6 +199,7 @@ function SkillCard({
   skill: SkillInfo;
   onView: () => void;
   onToggle: () => void;
+  onHistory?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
   confirming: boolean;
@@ -186,10 +212,10 @@ function SkillCard({
         <span className="int-icon skill"><BookMarked size={16} /></span>
         <div className="server-id">
           <strong>{s.name}</strong>
-          <span className="mono muted">{s.source === 'gitops' ? `skills/${s.name}` : s.plugin ? `plugin ${s.plugin}` : `por @${s.updated_by ?? '?'}`}</span>
+          <span className="mono muted">{s.source === 'gitops' ? `skills/${s.name}` : s.plugin ? `plugin ${s.plugin}` : tr('por @{updated_by}', {updated_by: s.updated_by ?? '?'})}</span>
         </div>
         {s.source === 'gitops' ? (
-          <span className="tag" title="Gerenciada pelo GitOps"><Lock size={12} /> GitOps</span>
+          <span className="tag" title={tr('Gerenciada pelo GitOps')}><Lock size={12} /> GitOps</span>
         ) : s.source === 'plugin' ? (
           <span className="tag ui"><Puzzle size={12} /> Plugin</span>
         ) : (
@@ -203,29 +229,30 @@ function SkillCard({
       )}
       <div className="badges">
         {s.resources.length > 0 && (
-          <span className="badge"><FileText size={13} /> {s.resources.length} anexo{s.resources.length > 1 ? 's' : ''}</span>
+          <span className="badge"><FileText size={13} /> {tr(s.resources.length === 1 ? '{n} anexo' : '{n} anexos', {n: s.resources.length})}</span>
         )}
-        <span className="badge read_only"><ShieldCheck size={13} /> Só instruções</span>
+        <span className="badge read_only"><ShieldCheck size={13} /> {tr('Só instruções')}</span>
       </div>
       <div className="server-actions">
         {confirming ? (
           <>
-            <span className="muted small">Remover {s.name}?</span>
+            <span className="muted small">{tr('Remover {name}?', {name: s.name})}</span>
             <span className="grow" />
-            <button className="btn ghost" onClick={onCancel}>Cancelar</button>
-            <button className="btn danger" onClick={onConfirm}><Trash2 size={14} /> Remover</button>
+            <button className="btn ghost" onClick={onCancel}>{tr('Cancelar')}</button>
+            <button className="btn danger" onClick={onConfirm}><Trash2 size={14} /> {tr('Remover')}</button>
           </>
         ) : (
           <>
-            <label className="switch" title={s.enabled ? 'Desligar' : 'Ligar'}>
+            <label className="switch" title={s.enabled ? tr('Desligar') : tr('Ligar')}>
               <input type="checkbox" checked={s.enabled} disabled={!!s.error} onChange={onToggle} />
               <span className="track" />
-              <span className="small">{s.enabled ? 'Ligada' : 'Desligada'}</span>
+              <span className="small">{s.enabled ? tr('Ligada') : tr('Desligada')}</span>
             </label>
             <span className="grow" />
-            <button className="btn ghost" onClick={onView}>Ver</button>
-            {onEdit && <button className="btn ghost" onClick={onEdit} aria-label={`Editar ${s.name}`}><Pencil size={14} /></button>}
-            {onDelete && <button className="btn ghost" onClick={onDelete} aria-label={`Remover ${s.name}`}><Trash2 size={14} /></button>}
+            <button className="btn ghost" onClick={onView}>{tr('Ver')}</button>
+            {onHistory && <button className="btn ghost" onClick={onHistory} aria-label={tr('Histórico de {name}', {name: s.name})} title={tr('Histórico de {name}', {name: s.name})}><History size={14} /></button>}
+            {onEdit && <button className="btn ghost" onClick={onEdit} aria-label={tr('Editar {name}', {name: s.name})}><Pencil size={14} /></button>}
+            {onDelete && <button className="btn ghost" onClick={onDelete} aria-label={tr('Remover {name}', {name: s.name})}><Trash2 size={14} /></button>}
           </>
         )}
       </div>
@@ -267,16 +294,18 @@ function SkillForm({
 
   return (
     <div className="drawer-backdrop" onMouseDown={e => e.target === e.currentTarget && onClose()}>
-      <form className="drawer wide" onSubmit={submit} aria-label={name ? `Editar ${name}` : 'Nova skill'}>
+      <form className="drawer wide" onSubmit={submit} aria-label={name ? tr('Editar {name}', {name}) : tr('Nova skill')}>
         <header className="drawer-head">
           <div>
-            <h2>{name ? `Editar ${name}` : 'Nova skill'}</h2>
+            <h2>{name ? tr('Editar {name}', {name}) : tr('Nova skill')}</h2>
             <p className="muted small">
-              Formato <a href="https://agentskills.io/specification" target="_blank" rel="noreferrer">Agent Skills</a>: frontmatter
-              com <code>name</code> e <code>description</code>, depois as instruções.
+              <Rich
+                text="Formato <a>Agent Skills</a>: frontmatter com <code>name</code> e <code>description</code>, depois as instruções."
+                tags={{a: s => <a href="https://agentskills.io/specification" target="_blank" rel="noreferrer">{s}</a>}}
+              />
             </p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Fechar')}><X size={18} /></button>
         </header>
 
         <div className="drawer-body">
@@ -285,35 +314,34 @@ function SkillForm({
             <textarea className="mono skill-editor" value={markdown} onChange={e => setMarkdown(e.target.value)} rows={20} spellCheck={false} autoFocus />
             <small>
               {!fm
-                ? 'Comece com o frontmatter entre linhas ---.'
+                ? tr('Comece com o frontmatter entre linhas ---.')
                 : renamed
-                  ? 'Não dá para renomear: crie outra skill.'
+                  ? tr('Não dá para renomear: crie outra skill.')
                   : !kebab
-                    ? 'name precisa ser kebab-case (a-z, 0-9 e hífens).'
-                    : `${markdown.length.toLocaleString('pt-BR')} / 32.000 caracteres`}
+                    ? tr('name precisa ser kebab-case (a-z, 0-9 e hífens).')
+                    : tr('{n} / 32.000 caracteres', {n: markdown.length.toLocaleString(locale())})}
             </small>
           </label>
 
           {fm && (
             <div className="skill-preview glass">
-              <span className="muted small">O agente vê no catálogo</span>
+              <span className="muted small">{tr('O agente vê no catálogo')}</span>
               <strong>{fm.name || '—'}</strong>
-              <span>{fm.description || 'sem descrição'}</span>
+              <span>{fm.description || tr('sem descrição')}</span>
             </div>
           )}
 
           <div className="banner info">
-            <ShieldCheck size={16} /> Skills são só instruções: não rodam scripts, não ganham ferramentas e não pulam aprovação. Texto
-            com cara de token ou senha é recusado.
+            <ShieldCheck size={16} /> {tr('Skills são só instruções: não rodam scripts, não ganham ferramentas e não pulam aprovação. Texto com cara de token ou senha é recusado.')}
           </div>
           {error && <div className="banner"><CircleAlert size={16} /> {error}</div>}
         </div>
 
         <footer className="drawer-foot">
           <span className="grow" />
-          <button type="button" className="btn ghost" onClick={onClose}>Cancelar</button>
+          <button type="button" className="btn ghost" onClick={onClose}>{tr('Cancelar')}</button>
           <button className="btn primary" disabled={saving || !fm || !kebab || renamed}>
-            <Check size={16} /> {saving ? 'Salvando…' : name ? 'Salvar' : 'Criar skill'}
+            <Check size={16} /> {saving ? tr('Salvando…') : name ? tr('Salvar') : tr('Criar skill')}
           </button>
         </footer>
       </form>
@@ -330,13 +358,13 @@ function SkillViewer({skill, onClose}: {skill: SkillInfo; onClose: () => void}) 
             <h2>{skill.name}</h2>
             <p className="muted small">{skill.description}</p>
           </div>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Fechar"><X size={18} /></button>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('Fechar')}><X size={18} /></button>
         </header>
         <div className="drawer-body">
           <pre className="skill-body">{skillBody(skill.markdown)}</pre>
           {skill.resources.length > 0 && (
             <div className="field">
-              <span>Anexos (carregados sob demanda)</span>
+              <span>{tr('Anexos (carregados sob demanda)')}</span>
               <div className="badges">{skill.resources.map(r => <span key={r} className="badge mono"><FileText size={13} /> {r}</span>)}</div>
             </div>
           )}

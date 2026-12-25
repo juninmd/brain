@@ -9,6 +9,7 @@ const values: PlatformValues = {
   model_long: 'cloud/auto-long',
   daily_llm_call_cap: 2000,
   max_llm_calls_per_run: 40,
+  context_summary_tokens: 80000,
   daily_spend_cap_usd: 0,
   knowledge_repos: ['org/a'],
 };
@@ -28,7 +29,7 @@ describe('platformApi', () => {
     const [getCall, putCall] = fetchMock.mock.calls as unknown as [string, RequestInit][];
     expect(getCall[1].headers).toBeUndefined();
     expect(putCall[1].method).toBe('PUT');
-    expect((putCall[1].headers as Record<string, string>)['X-Megabrain-Request']).toBe('1');
+    expect((putCall[1].headers as Record<string, string>)['X-Brain-Request']).toBe('1');
   });
 
   it('mostra o detalhe do erro da API', async () => {

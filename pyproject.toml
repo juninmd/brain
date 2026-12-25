@@ -1,5 +1,5 @@
 [project]
-name = "megabrain"
+name = "brain"
 version = "2.0.0"
 description = "Agente central de DevOps: Google ADK + LiteLLM do cluster, integrado via MCP ao GitHub, ao cluster Kubernetes e aos projetos."
 readme = "README.md"
@@ -20,7 +20,7 @@ dependencies = [
 ]
 
 [project.scripts]
-megabrain = "megabrain.__main__:main"
+brain = "brain.__main__:main"
 
 [dependency-groups]
 dev = [
@@ -44,7 +44,7 @@ requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/megabrain"]
+packages = ["src/brain"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -67,5 +67,5 @@ ignore = ["RUF001", "RUF002", "RUF003"]
 python_version = "3.13"
 strict = true
 mypy_path = "src"
-packages = ["megabrain"]
+packages = ["brain"]
 ignore_missing_imports = true

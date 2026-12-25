@@ -37,10 +37,10 @@ rode o sync. O ExternalSecret do Brain já as mapeia como opcionais.
 
 ### AWS
 ```bash
-aws iam create-user --user-name megabrain-readonly
-aws iam attach-user-policy --user-name megabrain-readonly \
+aws iam create-user --user-name brain-readonly
+aws iam attach-user-policy --user-name brain-readonly \
   --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess
-aws iam create-access-key --user-name megabrain-readonly
+aws iam create-access-key --user-name brain-readonly
 ```
 Chaves: `megabrain_aws_access_key_id`, `megabrain_aws_secret_access_key`,
 `megabrain_aws_region` (ex.: `us-east-1`).
@@ -52,7 +52,7 @@ Chaves: `megabrain_aws_access_key_id`, `megabrain_aws_secret_access_key`,
 
 ### Azure
 ```bash
-az ad sp create-for-rbac --name megabrain-readonly --role Reader \
+az ad sp create-for-rbac --name brain-readonly --role Reader \
   --scopes /subscriptions/<SUBSCRIPTION_ID>
 ```
 Chaves: `megabrain_azure_tenant_id`, `megabrain_azure_client_id`,
@@ -60,13 +60,13 @@ Chaves: `megabrain_azure_tenant_id`, `megabrain_azure_client_id`,
 
 ### Google Cloud
 ```bash
-gcloud iam service-accounts create megabrain-readonly
+gcloud iam service-accounts create brain-readonly
 for r in roles/viewer roles/logging.viewer roles/monitoring.viewer roles/mcp.toolUser; do
   gcloud projects add-iam-policy-binding <PROJECT_ID> \
-    --member=serviceAccount:megabrain-readonly@<PROJECT_ID>.iam.gserviceaccount.com --role=$r
+    --member=serviceAccount:brain-readonly@<PROJECT_ID>.iam.gserviceaccount.com --role=$r
 done
 gcloud iam service-accounts keys create key.json \
-  --iam-account=megabrain-readonly@<PROJECT_ID>.iam.gserviceaccount.com
+  --iam-account=brain-readonly@<PROJECT_ID>.iam.gserviceaccount.com
 ```
 As APIs dos produtos (container, compute, logging, monitoring) precisam estar
 habilitadas no projeto. Chave: `megabrain_gcp_service_account_json` (o conteúdo do

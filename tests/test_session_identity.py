@@ -10,17 +10,17 @@ import respx
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from megabrain.config import Settings
-from megabrain.github_auth import (
+from brain.config import Settings
+from brain.github_auth import (
     GITHUB_USER_URL,
     SESSION_IDENTITY,
     GitHubTokenVerifier,
     SessionIdentity,
     identity_only,
 )
-from megabrain.mcp_registry import ServerSpec, build_toolset, load_registry, uses_session_identity
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
+from brain.mcp_registry import ServerSpec, build_toolset, load_registry, uses_session_identity
+from brain.runtime import AppRuntime
+from brain.server import create_server
 from tests.conftest import ScriptedLlm
 
 

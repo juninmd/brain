@@ -13,18 +13,18 @@ from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
-from megabrain import __main__ as cli
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.mcp_store import McpStore
-from megabrain.platform_settings import SettingsStore, effective_settings
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.user_credentials import UserCredentialStore
+from brain import __main__ as cli
+from brain.config import Settings
+from brain.factory import build_app
+from brain.mcp_store import McpStore
+from brain.platform_settings import SettingsStore, effective_settings
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.user_credentials import UserCredentialStore
 from tests.conftest import ScriptedLlm, dump_config_db
 from tests.test_github_auth import StaticVerifier
 
-OK = {"Authorization": "Bearer good", "X-Megabrain-Request": "1"}
+OK = {"Authorization": "Bearer good", "X-Brain-Request": "1"}
 
 
 @pytest.fixture
@@ -71,7 +71,7 @@ def test_platform_settings_api_applies_live(psettings: Settings) -> None:
         assert "model" in data["changed"] and "model" in data["from_db"]
 
         # Vale na hora: App remontado, orçamento, modelo e prompt novos.
-        assert runtime.settings.megabrain_model == "cloud/fast"
+        assert runtime.settings.brain_model == "cloud/fast"
         assert runtime.guardrails.budget.cap == 123
         assert runtime.indexer is not None
         assert runtime.indexer.repos == ["minha-org/app-a", "minha-org/app-b"]
@@ -120,7 +120,7 @@ def test_prompt_uses_owner_and_context(psettings: Settings) -> None:
 def test_settings_store_survives_bad_rows(psettings: Settings) -> None:
     from sqlalchemy import insert
 
-    from megabrain.config_db import get_engine, platform_settings
+    from brain.config_db import get_engine, platform_settings
 
     with get_engine(psettings).begin() as conn:
         conn.execute(
@@ -195,8 +195,8 @@ def test_legacy_files_are_migrated_once(psettings: Settings, tmp_path: Path) -> 
 def test_broken_db_server_does_not_take_the_agent_down(
     psettings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from megabrain import mcp_registry
-    from megabrain.mcp_store import ServerInput
+    from brain import mcp_registry
+    from brain.mcp_store import ServerInput
 
     def broken(spec: Any, settings: Any) -> dict[str, str]:
         raise mcp_registry.RegistryError(f"{spec.name}: segredo não configurado")
@@ -228,8 +228,8 @@ def test_broken_db_server_does_not_take_the_agent_down(
 async def test_check_covers_db_servers_and_per_user(
     psettings: Settings, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    from megabrain.homologation import run_checks
-    from megabrain.mcp_store import ServerInput
+    from brain.homologation import run_checks
+    from brain.mcp_store import ServerInput
 
     registry = tmp_path / "gh.yaml"
     registry.write_text(
@@ -273,7 +273,7 @@ def test_current_time_is_preformatted_in_the_asked_zone() -> None:
     from datetime import UTC, datetime
     from zoneinfo import ZoneInfo
 
-    from megabrain.factory import current_time
+    from brain.factory import current_time
 
     out = current_time("America/Sao_Paulo")
     now = datetime.now(UTC).astimezone(ZoneInfo("America/Sao_Paulo"))

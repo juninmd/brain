@@ -1,7 +1,10 @@
-// Cliente mínimo da API HTTP do Google ADK (get_fast_api_app) usada pelo megabrain.
+import {call} from './mcpApi';
+import {tr} from './i18n';
+
+// Cliente mínimo da API HTTP do Google ADK (get_fast_api_app) usada pelo Brain.
 // A autenticação é feita fora daqui: em produção o oauth2-proxy põe o cookie/token.
 
-export const APP = 'megabrain';
+export const APP = 'brain';
 export const A2UI_TOOL = 'send_a2ui_json_to_client';
 export const A2UI_KEY = 'validated_a2ui_json';
 export const CONFIRM_TOOL = 'adk_request_confirmation';
@@ -27,6 +30,7 @@ export type AdkEvent = {
   errorMessage?: string;
   errorCode?: string;
   timestamp?: number;
+  actions?: {rewindBeforeInvocationId?: string | null};
 };
 
 export type Integration = {
@@ -39,15 +43,15 @@ export type Integration = {
 };
 export type AuditEvent = {ts: string; kind: string; data: Record<string, unknown>};
 export type Role = 'admin' | 'member';
-export type MegabrainUser = {login: string; role: Role; name: string; group?: string};
+export type BrainUser = {login: string; role: Role; name: string; group?: string};
 
 export type Overview = {
   app: string;
   version: string;
   login: string | null;
-  user: MegabrainUser | null;
+  user: BrainUser | null;
   /** Só vem preenchido para admins. */
-  users: MegabrainUser[];
+  users: BrainUser[];
   model: string;
   /** Nome de quem usa a instalação (tela Configurações); vazio = genérico. */
   owner?: string;
@@ -72,7 +76,7 @@ export class HttpError extends Error {
 
 /** Só caminhos locais: nunca segue um link para outro site. */
 export function reauthPath(res: Response): string | null {
-  const to = res.headers.get('X-Megabrain-Reauth');
+  const to = res.headers.get('X-Brain-Reauth');
   return res.status === 401 && to && to.startsWith('/') && !to.startsWith('//') ? to : null;
 }
 
@@ -128,11 +132,15 @@ export async function renameSession(session: string, title: string): Promise<str
   const res = await fetch(`/api/sessions/${encodeURIComponent(session)}`, {
     ...opts,
     method: 'PATCH',
-    headers: {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'},
+    headers: {'Content-Type': 'application/json', 'X-Brain-Request': '1'},
     body: JSON.stringify({title}),
   });
   return (await json<{title: string}>(res)).title;
 }
+
+/** Volta a conversa para antes de uma mensagem e devolve a mensagem, com os anexos, para mandar de novo. */
+export const rewindSession = (session: string, invocation: string) =>
+  call<{message: Content}>('POST', `/api/sessions/${encodeURIComponent(session)}/rewind`, {invocation_id: invocation}).then(r => r.message);
 
 export async function deleteSession(user: string, session: string): Promise<void> {
   const res = await fetch(`/apps/${APP}/users/${encodeURIComponent(user)}/sessions/${encodeURIComponent(session)}`, {
@@ -148,10 +156,10 @@ export function groupSessions(list: SessionMeta[], now = Date.now()): [string, S
   start.setHours(0, 0, 0, 0);
   const today = start.getTime() / 1000;
   const groups: [string, SessionMeta[]][] = [
-    ['Hoje', []],
-    ['Ontem', []],
-    ['Últimos 7 dias', []],
-    ['Mais antigas', []],
+    [tr('Hoje'), []],
+    [tr('Ontem'), []],
+    [tr('Últimos 7 dias'), []],
+    [tr('Mais antigas'), []],
   ];
   for (const s of list) {
     const i = s.updated >= today ? 0 : s.updated >= today - 86400 ? 1 : s.updated >= today - 6 * 86400 ? 2 : 3;

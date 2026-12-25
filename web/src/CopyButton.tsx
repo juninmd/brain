@@ -1,5 +1,6 @@
 import {useEffect, useState} from 'react';
 import {Check, Copy, X} from 'lucide-react';
+import {tr} from './i18n';
 
 export function CopyButton({text, label, className = 'copy-btn', size = 15}: {text: () => string; label: string; className?: string; size?: number}) {
   const [state, setState] = useState<{ok: boolean} | null>(null);
@@ -23,7 +24,7 @@ export function CopyButton({text, label, className = 'copy-btn', size = 15}: {te
         <Icon size={size} />
       </button>
       {/* Fora do botão: região viva dentro de botão não é lida por leitor de tela. */}
-      <span className={`copy-tip ${state ? 'show' : ''}`} role="status">{state ? (state.ok ? 'Copiado' : 'Não consegui copiar') : ''}</span>
+      <span className={`copy-tip ${state ? 'show' : ''}`} role="status">{state ? (state.ok ? tr('Copiado') : tr('Não consegui copiar')) : ''}</span>
     </span>
   );
 }

@@ -7,9 +7,9 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from pydantic import SecretStr
 
-from megabrain import cloud_auth
-from megabrain.cloud_auth import CloudAuthError, GcpTokenProvider, gcp_token_provider
-from megabrain.config import Settings
+from brain import cloud_auth
+from brain.cloud_auth import CloudAuthError, GcpTokenProvider, gcp_token_provider
+from brain.config import Settings
 
 
 def _sa_json() -> str:
@@ -25,7 +25,7 @@ def _sa_json() -> str:
             "project_id": "demo-proj",
             "private_key_id": "k1",
             "private_key": pem,
-            "client_email": "megabrain@demo-proj.iam.gserviceaccount.com",
+            "client_email": "brain@demo-proj.iam.gserviceaccount.com",
             "client_id": "1",
             "token_uri": "https://oauth2.googleapis.com/token",
         }

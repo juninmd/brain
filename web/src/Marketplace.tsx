@@ -3,11 +3,13 @@ import {BadgeCheck, Boxes, Check, CircleAlert, Container, Download, ExternalLink
 import {draftFromEntry, getMarketplace, setOffered, type CatalogEntry, type ServerDraft} from './mcpApi';
 import {listMyCredentials, type MyCredential, type MyCredentials} from './credentialsApi';
 import {ConnectionTag, CredentialControls} from './Credentials';
+import {tr} from './i18n';
+import {Rich} from './Rich';
 
 type Source = 'curated' | 'registry';
 
-const KIND_LABEL: Record<string, string> = {docker: 'imagem Docker', npm: 'pacote npm', pypi: 'pacote PyPI', oci: 'imagem OCI', project: 'endpoint no projeto'};
-const MODE_LABEL = {token: 'token pessoal', oauth: 'OAuth'} as const;
+const KIND_LABEL: Record<string, string> = {docker: tr('imagem Docker'), npm: tr('pacote npm'), pypi: tr('pacote PyPI'), oci: tr('imagem OCI'), project: tr('endpoint no projeto')};
+const MODE_LABEL = {token: tr('token pessoal'), oauth: 'OAuth'} as const;
 
 /**
  * Catálogo de MCPs. O admin instala (formulário) ou disponibiliza os servidores que aceitam
@@ -102,10 +104,10 @@ export function Marketplace({
         {isAdmin && (
           <div className="segmented two">
             <button type="button" className={source === 'curated' ? 'on' : ''} onClick={() => setSource('curated')}>
-              <Sparkles size={14} /> Recomendados
+              <Sparkles size={14} /> {tr('Recomendados')}
             </button>
             <button type="button" className={source === 'registry' ? 'on' : ''} onClick={() => setSource('registry')}>
-              <Globe size={14} /> Registro oficial
+              <Globe size={14} /> {tr('Registro oficial')}
             </button>
           </div>
         )}
@@ -114,14 +116,14 @@ export function Marketplace({
           <input
             value={query}
             onChange={e => setQuery(e.target.value)}
-            placeholder={source === 'curated' ? 'Filtrar recomendados…' : 'Buscar no registry.modelcontextprotocol.io…'}
+            placeholder={source === 'curated' ? tr('Filtrar recomendados…') : tr('Buscar no registry.modelcontextprotocol.io…')}
           />
         </label>
         {isAdmin && (
           <label className="switch">
             <input type="checkbox" checked={onlyInstallable} onChange={e => setOnlyInstallable(e.target.checked)} />
             <span className="track" />
-            <span className="small">Só instaláveis</span>
+            <span className="small">{tr('Só instaláveis')}</span>
           </label>
         )}
       </div>
@@ -130,31 +132,29 @@ export function Marketplace({
         {isAdmin ? (
           source === 'registry' ? (
             <>
-              Qualquer um publica no registro oficial: o nome mostra o domínio ou a conta GitHub verificada. Instalar só preenche o formulário; o
-              servidor passa pelo teste de conexão e entra em somente leitura.
+              {tr('Qualquer um publica no registro oficial: o nome mostra o domínio ou a conta GitHub verificada. Instalar só preenche o formulário; o servidor passa pelo teste de conexão e entra em somente leitura.')}
             </>
           ) : (
             <>
-              <Users size={13} /> <strong>Disponibilizar</strong> liga o servidor só com a conta de cada usuário: nada de credencial compartilhada,
-              e cada um vê apenas o que o próprio acesso no provedor permite.
+              <Users size={13} />{' '}
+              <Rich text="<strong>Disponibilizar</strong> liga o servidor só com a conta de cada usuário: nada de credencial compartilhada, e cada um vê apenas o que o próprio acesso no provedor permite." />
             </>
           )
         ) : (
           <>
-            <UserRound size={13} /> Conecte a sua própria conta. As suas perguntas passam a usar as suas permissões no provedor; a credencial fica
-            cifrada e só vale para você.
+            <UserRound size={13} /> {tr('Conecte a sua própria conta. As suas perguntas passam a usar as suas permissões no provedor; a credencial fica cifrada e só vale para você.')}
           </>
         )}
       </p>
       {error && <div className="banner"><CircleAlert size={16} /> {error}</div>}
       {creds && !creds.storage_enabled && (
-        <div className="banner"><CircleAlert size={16} /> O admin ainda não configurou a MCP_SECRETS_KEY: não dá para guardar credenciais.</div>
+        <div className="banner"><CircleAlert size={16} /> {tr('O admin ainda não configurou a MCP_SECRETS_KEY: não dá para guardar credenciais.')}</div>
       )}
 
       {entries === null ? (
         <div className="skeleton-grid"><div className="skeleton" /><div className="skeleton" /><div className="skeleton" /></div>
       ) : shown.length === 0 ? (
-        <p className="muted">{isAdmin ? 'Nada encontrado.' : 'Nenhum servidor aceita conta pessoal no catálogo.'}</p>
+        <p className="muted">{isAdmin ? tr('Nada encontrado.') : tr('Nenhum servidor aceita conta pessoal no catálogo.')}</p>
       ) : source === 'curated' ? (
         groups.map(([cat, list]) => (
           <div key={cat} className="market-group">
@@ -203,7 +203,7 @@ function EntryCard({
     setBusy(true);
     try {
       await setOffered(e.name, on);
-      onToast(on ? `${e.title} disponível: cada usuário conecta a própria conta.` : `${e.title} retirado.`);
+      onToast(on ? tr('{title} disponível: cada usuário conecta a própria conta.', {title: e.title}) : tr('{name} retirado.', {name: e.title}));
       onOffered();
     } catch (err) {
       onError((err as Error).message);
@@ -223,18 +223,18 @@ function EntryCard({
         {usable && mine ? (
           <ConnectionTag item={mine} />
         ) : e.installed ? (
-          <span className="tag ok"><BadgeCheck size={12} /> Instalado</span>
+          <span className="tag ok"><BadgeCheck size={12} /> {tr('Instalado')}</span>
         ) : e.source === 'curated' ? (
-          <span className="tag ui">Curado</span>
+          <span className="tag ui">{tr('Curado')}</span>
         ) : null}
       </div>
-      <p className="server-desc">{e.description || 'Sem descrição.'}</p>
+      <p className="server-desc">{e.description || tr('Sem descrição.')}</p>
       <div className="badges">
         {personal && (
-          <span className="badge"><UserRound size={13} /> conta de cada usuário · {e.per_user.map(m => MODE_LABEL[m]).join(' ou ')}</span>
+          <span className="badge"><UserRound size={13} /> {tr('conta de cada usuário · {per_user}', {per_user: e.per_user.map(m => MODE_LABEL[m]).join(tr(' ou '))})}</span>
         )}
         {e.installable && (
-          <span className="badge">{e.auth === 'secret' ? `token em ${e.secret_header}` : e.auth === 'github_identity' ? 'identidade GitHub' : 'sem auth'}</span>
+          <span className="badge">{e.auth === 'secret' ? tr('token em {secret_header}', {secret_header: e.secret_header}) : e.auth === 'github_identity' ? tr('identidade GitHub') : tr('sem auth')}</span>
         )}
         {e.deploy && !personal && <span className="badge"><Container size={13} /> {KIND_LABEL[e.deploy.kind] ?? e.deploy.kind}</span>}
         {e.tags.slice(0, 2).map(t => <span key={t} className="badge mono">{t}</span>)}
@@ -246,11 +246,12 @@ function EntryCard({
       ) : personal ? (
         <p className="muted small hint">
           {isAdmin ? (
-            <>
-              <strong>Disponibilize</strong> para cada usuário conectar a própria conta. Alternativa com credencial da organização: {e.deploy?.note}
-            </>
+            <Rich
+              text="<strong>Disponibilize</strong> para cada usuário conectar a própria conta. Alternativa com credencial da organização: {note}"
+              params={{note: e.deploy?.note}}
+            />
           ) : (
-            <>Ainda não disponível. Peça ao admin para disponibilizar no Marketplace.</>
+            <>{tr('Ainda não disponível. Peça ao admin para disponibilizar no Marketplace.')}</>
           )}
         </p>
       ) : (
@@ -265,23 +266,23 @@ function EntryCard({
       <div className="server-actions">
         {link && (
           <a className="btn ghost" href={link} target="_blank" rel="noreferrer noopener">
-            <ExternalLink size={14} /> Detalhes
+            <ExternalLink size={14} /> {tr('Detalhes')}
           </a>
         )}
         <span className="grow" />
         {isAdmin && personal && !e.installed && (
           <button className="btn primary small-btn" disabled={busy} onClick={() => void offer(true)}>
-            {busy ? <Loader2 className="spin" size={14} /> : <Users size={14} />} Disponibilizar
+            {busy ? <Loader2 className="spin" size={14} /> : <Users size={14} />} {tr('Disponibilizar')}
           </button>
         )}
         {isAdmin && personal && e.offered && (
           <button className="btn ghost small-btn" disabled={busy} onClick={() => void offer(false)}>
-            {busy ? <Loader2 className="spin" size={14} /> : <X size={14} />} Retirar
+            {busy ? <Loader2 className="spin" size={14} /> : <X size={14} />} {tr('Retirar')}
           </button>
         )}
         {isAdmin && !personal && onInstall && (
           <button className="btn primary small-btn" disabled={!e.installable || e.installed} onClick={() => onInstall(draftFromEntry(e))}>
-            {e.installed ? 'Instalado' : e.installable ? <><Download size={14} /> Instalar</> : 'Indisponível'}
+            {e.installed ? tr('Instalado') : e.installable ? <><Download size={14} /> {tr('Instalar')}</> : tr('Indisponível')}
           </button>
         )}
       </div>

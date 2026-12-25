@@ -1,12 +1,17 @@
-import {useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent} from 'react';
-import {ArrowUp, FileText, Paperclip, Square, X} from 'lucide-react';
+import {useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent} from 'react';
+import {ArrowUp, BookMarked, Bot, FileText, Paperclip, Puzzle, Server, Square, X} from 'lucide-react';
 import {addWithinLimits, readAttachment, type Attachment} from './attachments';
+import {suggest, type Mention, type Mentions} from './mentionsApi';
+import {tr} from './i18n';
+
+const MENTION_ICON = {integration: Server, custom: Bot, plugin: Puzzle, skill: BookMarked};
 
 export function Composer({
   draft,
   onDraft,
   files,
   onFiles,
+  mentions,
   busy,
   ready,
   onSubmit,
@@ -17,6 +22,7 @@ export function Composer({
   onDraft: (text: string) => void;
   files: Attachment[];
   onFiles: (update: (current: Attachment[]) => Attachment[]) => void;
+  mentions: Mentions;
   busy: boolean;
   ready: boolean;
   onSubmit: () => void;
@@ -43,9 +49,38 @@ export function Composer({
     input.current?.focus();
   };
 
+  // Lista do @ e da /: abre enquanto o nome é escrito; Esc fecha até o texto mudar.
+  const listId = useId();
+  const [picked, setPicked] = useState(0);
+  const [dismissed, setDismissed] = useState<string | null>(null);
+  const menu = dismissed === draft ? null : suggest(draft, mentions);
+  const selected = menu ? Math.min(picked, menu.options.length - 1) : 0;
+  useEffect(() => {
+    setPicked(0);
+    setDismissed(d => (d === draft ? d : null));
+  }, [draft]);
+  useEffect(() => {
+    if (menu) document.getElementById(`${listId}-${selected}`)?.scrollIntoView({block: 'nearest'});
+  }, [menu, selected, listId]);
+  const choose = (option: Mention) => {
+    onDraft(`${menu?.mark}${option.mention} `);
+    input.current?.focus();
+  };
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // keyCode 229: o Safari avisa o fim da composição (IME) antes do Enter que a confirma.
-    if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+    if (menu) {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (step) setPicked((selected + step + menu.options.length) % menu.options.length);
+      else if ((e.key === 'Enter' || e.key === 'Tab') && !e.shiftKey) choose(menu.options[selected]);
+      else if (e.key === 'Escape') setDismissed(draft);
+      else return;
+      e.preventDefault();
+      e.stopPropagation(); // Esc aqui fecha só a lista, não os painéis
+      return;
+    }
+    if (e.key !== 'Enter' || e.shiftKey) return;
     e.preventDefault();
     if (canSend) onSubmit();
   };
@@ -78,8 +113,32 @@ export function Composer({
         void add([...e.dataTransfer.files]);
       }}
     >
+      {menu && (
+        <ul className="mention-list" id={listId} role="listbox" aria-label={menu.mark === '@' ? tr('Agentes') : tr('Skills disponíveis')}>
+          {menu.options.map((o, i) => {
+            const Icon = MENTION_ICON[o.kind];
+            return (
+              <li
+                key={o.agent}
+                id={`${listId}-${i}`}
+                role="option"
+                aria-selected={i === selected}
+                onMouseMove={() => i !== selected && setPicked(i)}
+                onMouseDown={e => {
+                  e.preventDefault(); // o foco fica no texto
+                  choose(o);
+                }}
+              >
+                <Icon size={15} aria-hidden />
+                <strong>{menu.mark}{o.mention}</strong>
+                <span>{o.description}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
       {(files.length > 0 || reading > 0) && (
-        <ul className="composer-files" aria-label="Anexos desta mensagem">
+        <ul className="composer-files" aria-label={tr('Anexos desta mensagem')}>
           {files.map(f => (
             <li key={f.id} className="file-chip">
               {f.preview ? <img src={f.preview} alt="" /> : <FileText size={15} aria-hidden />}
@@ -90,13 +149,13 @@ export function Composer({
                   onFiles(current => current.filter(x => x.id !== f.id));
                   input.current?.focus();
                 }}
-                aria-label={`Remover ${f.name}`}
+                aria-label={tr('Remover {name}', {name: f.name})}
               >
                 <X size={14} />
               </button>
             </li>
           ))}
-          {reading > 0 && <li className="file-chip muted" role="status">lendo…</li>}
+          {reading > 0 && <li className="file-chip muted" role="status">{tr('lendo…')}</li>}
         </ul>
       )}
       <input
@@ -109,7 +168,7 @@ export function Composer({
           e.target.value = ''; // permite escolher o mesmo arquivo de novo
         }}
       />
-      <button type="button" className="attach" onClick={() => picker.current?.click()} aria-label="Anexar arquivos" title="Anexar imagem, PDF ou texto">
+      <button type="button" className="attach" onClick={() => picker.current?.click()} aria-label={tr('Anexar arquivos')} title={tr('Anexar imagem, PDF ou texto')}>
         <Paperclip size={18} />
       </button>
       <textarea
@@ -118,16 +177,19 @@ export function Composer({
         onChange={e => onDraft(e.target.value)}
         onKeyDown={onKey}
         onPaste={onPaste}
-        placeholder={dragging ? 'Solte para anexar' : 'Pergunte ao Brain'}
+        placeholder={dragging ? tr('Solte para anexar') : tr('Pergunte ao Brain')}
         rows={1}
-        aria-label="Mensagem para o Brain"
+        aria-autocomplete="list"
+        aria-controls={menu ? listId : undefined}
+        aria-activedescendant={menu ? `${listId}-${selected}` : undefined}
+        aria-label={tr('Mensagem para o Brain')}
       />
       {busy ? (
-        <button type="button" className="send stop" onClick={onStop} aria-label="Parar">
+        <button type="button" className="send stop" onClick={onStop} aria-label={tr('Parar')}>
           <Square size={16} />
         </button>
       ) : (
-        <button type="submit" className="send" disabled={!canSend} aria-label="Enviar">
+        <button type="submit" className="send" disabled={!canSend} aria-label={tr('Enviar')}>
           <ArrowUp size={20} />
         </button>
       )}

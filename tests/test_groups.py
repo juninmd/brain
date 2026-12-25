@@ -1,4 +1,4 @@
-"""Grupos por e-mail (MEGABRAIN_GROUPS): só e-mail verificado no GitHub, papel do grupo."""
+"""Grupos por e-mail (BRAIN_GROUPS): só e-mail verificado no GitHub, papel do grupo."""
 
 from __future__ import annotations
 
@@ -10,11 +10,11 @@ import pytest
 import respx
 from fastapi.testclient import TestClient
 
-from megabrain.config import Settings
-from megabrain.github_auth import GITHUB_EMAILS_URL, GITHUB_USER_URL, GitHubTokenVerifier
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.users import Role, UserConfigError, UserDirectory, match_group, parse_groups
+from brain.config import Settings
+from brain.github_auth import GITHUB_EMAILS_URL, GITHUB_USER_URL, GitHubTokenVerifier
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.users import Role, UserConfigError, UserDirectory, match_group, parse_groups
 from tests.conftest import ScriptedLlm
 
 GROUPS = "plataforma=admin:ana@empresa.com,beto@empresa.com;time=member:@empresa.com"
@@ -56,7 +56,7 @@ def test_directory_needs_an_admin_and_demotes_who_leaves(settings: Settings) -> 
     with pytest.raises(UserConfigError, match="admin"):
         UserDirectory([], groups=parse_groups("time=member:@x.com"), groups_key="t1")
     s = settings.model_copy(
-        update={"megabrain_users": "", "megabrain_groups": GROUPS + ";extra=member:z@z.com"}
+        update={"brain_users": "", "brain_groups": GROUPS + ";extra=member:z@z.com"}
     )
     one, other = UserDirectory.from_settings(s), UserDirectory.from_settings(s)
     assert one.admit("Bia-GH", ["bia@empresa.com"])
@@ -97,8 +97,8 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
     out = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio",
-            "megabrain_groups": GROUPS,
+            "brain_users": "juninmd:admin:Antonio",
+            "brain_groups": GROUPS,
         }
     )
     out.mcp_servers_file.write_text("servers: []\n")
@@ -119,7 +119,7 @@ def test_server_admits_by_group_with_role(s: Settings) -> None:
     )
     runtime = AppRuntime(s, {}, model=ScriptedLlm(script=[], requests=[]))
     api = create_server(s, runtime, web=False)
-    ana = {"Authorization": "Bearer tok-ana", "X-Megabrain-Request": "1"}
+    ana = {"Authorization": "Bearer tok-ana", "X-Brain-Request": "1"}
     bia = {"Authorization": "Bearer tok-bia"}
     with TestClient(api) as client:
         me = client.get("/api/overview", headers=ana).json()["user"]

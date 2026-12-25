@@ -13,11 +13,12 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 from pydantic import SecretStr
 
-from megabrain.approvals import pending_for_user
-from megabrain.audit import AuditLog
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.routines import (
+from brain.approvals import pending_for_user
+from brain.audit import AuditLog
+from brain.config import Settings
+from brain.factory import build_app
+from brain.feedback import FeedbackStore, VoteBody
+from brain.routines import (
     NO_NEWS,
     Routine,
     RoutineScheduler,
@@ -26,17 +27,17 @@ from megabrain.routines import (
     is_due,
     next_run,
 )
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.telegram import TelegramBridge
-from megabrain.users import UserDirectory
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.telegram import TelegramBridge
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm, fake_server_yaml
 from tests.test_agent_flow import call, run, text, user
 from tests.test_github_auth import StaticVerifier
 from tests.test_telegram import CHAT, FakeTelegram
 
 SP = ZoneInfo("America/Sao_Paulo")
-OK = {"Authorization": "Bearer good", "X-Megabrain-Request": "1"}
+OK = {"Authorization": "Bearer good", "X-Brain-Request": "1"}
 
 
 def _item(**kw: Any) -> StoredRoutine:
@@ -129,9 +130,12 @@ async def test_routine_runs_delivers_and_replaces_previous_session(
     assert state["last_status"] == "ok"
     assert notifier.sent == ["⏰ Vigia\n\nCluster saudável."]
     first = state["last_session"]
-    session = await sessions.get_session(app_name="megabrain", user_id="juninmd", session_id=first)
+    session = await sessions.get_session(app_name="brain", user_id="juninmd", session_id=first)
     assert session is not None and session.state["routine"] == item.id
     assert session.state["title"] == "Vigia"
+    votes = FeedbackStore(s)
+    vote = VoteBody(session_id=first, invocation_id="e-1", vote="down")
+    votes.save("juninmd", vote, {"question": "q", "answer": "a", "agents": []})
 
     # Vigia "só se mudar": o modelo diz que não há novidade e nada é entregue.
     item = sched.store.update(
@@ -144,8 +148,9 @@ async def test_routine_runs_delivers_and_replaces_previous_session(
     assert state["last_status"] == "silent"
     assert len(notifier.sent) == 1
     # A sessão da execução anterior sai da lista de conversas.
-    gone = await sessions.get_session(app_name="megabrain", user_id="juninmd", session_id=first)
+    gone = await sessions.get_session(app_name="brain", user_id="juninmd", session_id=first)
     assert gone is None
+    assert votes.open() == []  # e leva junto o texto guardado com o voto
     audit = (s.audit_dir / "audit.jsonl").read_text()
     assert '"routine_run"' in audit and "Algum pod em erro" not in audit
 
@@ -162,7 +167,7 @@ async def test_routine_write_waits_for_human_approval(tmp_path: Path, settings: 
     assert state["last_status"] == "approval"
     assert [a["tool"] for a in notifier.asks] == ["fake_delete_item"]
     # Nada foi executado: o pedido aparece em Aprovações, sem resposta.
-    pending = await pending_for_user(sessions, "megabrain", "juninmd")
+    pending = await pending_for_user(sessions, "brain", "juninmd")
     assert [p["tool"] for p in pending] == ["fake_delete_item"]
     assert pending[0]["routine"] == item.id and pending[0]["session_title"] == "Limpeza"
 
@@ -193,10 +198,10 @@ async def test_approvals_lists_only_unanswered(tmp_path: Path, settings: Setting
     )
     runner = InMemoryRunner(app=app)
     session = await runner.session_service.create_session(
-        app_name="megabrain", user_id="juninmd", state={"title": "Apagar item"}
+        app_name="brain", user_id="juninmd", state={"title": "Apagar item"}
     )
     await run(runner, session.id, user("apague o item a"))
-    pending = await pending_for_user(runner.session_service, "megabrain", "juninmd")
+    pending = await pending_for_user(runner.session_service, "brain", "juninmd")
     assert len(pending) == 1
     assert pending[0]["tool"] == "fake_delete_item" and json.loads(pending[0]["args"]) == {
         "name": "a"
@@ -215,7 +220,7 @@ async def test_approvals_lists_only_unanswered(tmp_path: Path, settings: Setting
         ],
     )
     await run(runner, session.id, answer)
-    assert await pending_for_user(runner.session_service, "megabrain", "juninmd") == []
+    assert await pending_for_user(runner.session_service, "brain", "juninmd") == []
     await runner.close()
 
 

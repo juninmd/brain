@@ -23,7 +23,7 @@ describe('tema', () => {
 
   it('começa escuro e ignora valor desconhecido', () => {
     expect(savedTheme()).toBe('dark');
-    store.set('megabrain.theme', 'roxo');
+    store.set('brain.theme', 'roxo');
     expect(savedTheme()).toBe('dark');
   });
 
