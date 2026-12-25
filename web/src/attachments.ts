@@ -31,10 +31,10 @@ export function isText(bytes: Uint8Array): boolean {
   }
 }
 
-async function shrink(file: File): Promise<Blob> {
+export async function shrink(file: File, maxSide = MAX_IMAGE_SIDE): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
     if (scale === 1 && file.size <= KEEP_IMAGE_BYTES && IMAGE_TYPES.has(file.type)) return file;
     const canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));

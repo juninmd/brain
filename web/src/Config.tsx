@@ -8,6 +8,8 @@ import {UsersUsage} from './UsersUsage';
 import {LimitsSection} from './Limits';
 import {LANGS, lang, saveLang, tr, type Lang} from './i18n';
 import {Rich} from './Rich';
+import type {Background} from './background';
+import {BackgroundPicker} from './BackgroundPicker';
 import {ThemePicker} from './ThemePicker';
 import type {Theme} from './theme';
 
@@ -15,6 +17,7 @@ import type {Theme} from './theme';
 export function ConfigPage({
   theme,
   onTheme,
+  background,
   overview,
   isAdmin,
   onIntegrations,
@@ -22,6 +25,7 @@ export function ConfigPage({
 }: {
   theme: Theme;
   onTheme: (t: Theme) => void;
+  background: Background;
   overview: Overview | null;
   isAdmin: boolean;
   onIntegrations: () => void;
@@ -41,6 +45,7 @@ export function ConfigPage({
         <h2 className="section-title"><Palette size={16} /> {tr('Tema')}</h2>
         <p className="muted small section-sub">{tr('Vale só neste navegador.')}</p>
         <ThemePicker theme={theme} onTheme={onTheme} name="theme-settings" />
+        <BackgroundPicker background={background} />
       </section>
 
       <LanguageSection />

@@ -1,5 +1,7 @@
 import {Check, Palette} from 'lucide-react';
 import {useEffect, useRef, useState} from 'react';
+import type {Background} from './background';
+import {BackgroundPicker} from './BackgroundPicker';
 import {tr} from './i18n';
 import {THEMES, type Theme} from './theme';
 
@@ -33,7 +35,7 @@ export function ThemePicker({theme, onTheme, name}: Props & {name: string}) {
 }
 
 /** Botão da barra do topo. Fica aberto ao escolher, para comparar os temas na própria tela. */
-export function ThemeMenu(props: Props) {
+export function ThemeMenu({background, ...props}: Props & {background: Background}) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -63,6 +65,7 @@ export function ThemeMenu(props: Props) {
       {open && (
         <div className="theme-panel glass">
           <ThemePicker {...props} name="theme-menu" />
+          <BackgroundPicker background={background} />
         </div>
       )}
     </div>

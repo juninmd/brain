@@ -70,6 +70,7 @@ import {Boundary, page} from './Crash';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, THEME_KEY, type Theme} from './theme';
 import {ThemeMenu} from './ThemePicker';
+import {useBackground} from './background';
 import {TracePanel} from './Trace';
 import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
@@ -200,6 +201,7 @@ export default function App() {
   const [intTab, setIntTab] = useState<IntegrationsTab>(() => ROUTES[location.hash]?.[1] ?? 'servers');
   const [railOpen, setRailOpen] = useState(() => localStorage.getItem(RAIL_KEY) !== 'closed');
   const [theme, setTheme] = useState<Theme>(savedTheme);
+  const background = useBackground();
   const [activityOpen, setActivityOpen] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   // Celular: o menu lateral vira gaveta (fechada por padrão, fecha ao navegar).
@@ -574,7 +576,8 @@ export default function App() {
   );
 
   return (
-    <div className={`shell ${railOpen ? '' : 'rail-closed'} ${navOpen ? 'nav-open' : ''}`}>
+    <div className={`shell ${railOpen ? '' : 'rail-closed'} ${navOpen ? 'nav-open' : ''} ${background.url ? 'has-bg' : ''}`}>
+      {background.url && <div className="backdrop" style={{backgroundImage: `url(${background.url})`}} aria-hidden />}
       {navOpen && <div className="nav-backdrop" onClick={() => setNavOpen(false)} aria-hidden />}
       <Sidebar
         mobileOpen={navOpen}
@@ -602,7 +605,7 @@ export default function App() {
             {overview?.model ?? '—'}
           </span>
           <div className="topbar-spacer" />
-          <ThemeMenu theme={theme} onTheme={changeTheme} />
+          <ThemeMenu theme={theme} onTheme={changeTheme} background={background} />
           {isAdmin && (
             <div className="bell-wrap">
               <button
@@ -664,7 +667,7 @@ export default function App() {
             </div>
           ) : shown === 'settings' ? (
             <div className="page">
-              <ConfigPage theme={theme} onTheme={changeTheme} overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
+              <ConfigPage theme={theme} onTheme={changeTheme} background={background} overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
             </div>
           ) : shown === 'routines' ? (
             <div className="page">
