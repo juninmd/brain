@@ -39,7 +39,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
         update={
             "mcp_servers_file": yaml,
             "skills_dir": tmp_path / "skills",
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
         }
     )
 

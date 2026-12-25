@@ -42,7 +42,7 @@ def _client(settings: Settings, tmp_path: Path, **extra: Any) -> tuple[TestClien
     s = settings.model_copy(
         update={
             "mcp_servers_file": fake_server_yaml(tmp_path, "confirm_writes"),
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
             "mcp_server_enabled": True,
             **extra,
         }

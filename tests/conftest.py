@@ -24,7 +24,7 @@ def settings(tmp_path: Path) -> Settings:
         github_token=SecretStr("ghp_test"),
         mcp_github_identity_token=SecretStr("ghp_identity"),
         # Sem usuário padrão no código: a instalação declara os seus.
-        brain_users="juninmd:admin:Antonio",
+        brain_users="juninmd:admin:Lucas",
         brain_public_url="https://brain.example.com",
         audit_dir=tmp_path / "audit",
         kill_file=tmp_path / "KILL",

@@ -63,7 +63,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
     out = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
             "brain_model_vision": "cloud/olho",
         }
     )

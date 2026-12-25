@@ -32,7 +32,7 @@ from tests.conftest import ScriptedLlm, dump_config_db
 from tests.fixtures.oauth_mcp_server import RunningServer
 from tests.test_agent_flow import call, text, user
 
-USERS = "juninmd:admin:Antonio,bob:member:Bob,carol:member:Carol"
+USERS = "juninmd:admin:Lucas,bob:member:Bob,carol:member:Carol"
 CSRF = {"X-Brain-Request": "1"}
 
 

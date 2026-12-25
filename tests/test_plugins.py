@@ -499,7 +499,7 @@ def installed(settings: Settings, tmp_path: Path) -> Settings:
             "mcp_servers_file": empty,
             "skills_dir": skills,
             "mcp_secrets_key": SecretStr(Fernet.generate_key().decode()),
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
         }
     )
 

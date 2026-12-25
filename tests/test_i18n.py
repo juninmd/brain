@@ -51,7 +51,7 @@ def client(settings: Settings, tmp_path: Path) -> Iterator[tuple[TestClient, Scr
     s = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")
