@@ -1,0 +1,25 @@
+/*
+ * Imagem de fundo enviada pela pessoa (background.ts). Um véu na cor do tema e painéis translúcidos
+ * seguram o contraste com qualquer imagem: theme.test.ts confere o pior caso (toda branca ou toda preta).
+ */
+:root, [data-theme] {
+  --veil: rgb(0 0 0 / 0.5);
+  --rail-cover: 60%;
+  --main-cover: 80%;
+  --welcome-cover: 40%;
+}
+[data-theme='light'] { --veil: rgb(255 255 255 / 0.5); }
+
+.backdrop { position: fixed; inset: 0; z-index: -1; background: center / cover no-repeat; }
+.backdrop::after { content: ''; position: absolute; inset: 0; background: var(--veil); }
+.has-bg > :is(.rail, .main) { --muted: var(--text-2); }
+.has-bg > .main { background: color-mix(in srgb, var(--surface) var(--main-cover), transparent); }
+.has-bg > .main.empty { --muted: var(--text); background: color-mix(in srgb, var(--surface) var(--welcome-cover), transparent); }
+.has-bg > .main.empty :is(.composer, .starters) { --muted: var(--text-2); }
+@media (min-width: 781px) {
+  .has-bg > .rail { background: color-mix(in srgb, var(--bg) var(--rail-cover), transparent); }
+}
+
+.bg-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.bg-picker > img { width: 60px; height: 34px; border: 1px solid var(--line-2); border-radius: 9px; object-fit: cover; }
+.bg-picker > :is(small, .error) { flex-basis: 100%; }

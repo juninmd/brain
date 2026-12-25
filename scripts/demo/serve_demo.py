@@ -43,7 +43,7 @@ class AnyVerifier(GitHubTokenVerifier):
 
     async def login_for(self, token: str) -> str | None:
         # "Bearer maria" mostra a tela como usuária comum (aviso de limite); o resto é o admin.
-        return "maria" if token == "maria" else "juninmd"  # noqa: S105 (nome fictício)
+        return "maria" if token == "maria" else "juninmd"  # noqa: S105 - login fictício, não é segredo
 
 
 def _call(name: str, text: str | None = None, /, **args: Any) -> LlmResponse:
@@ -640,7 +640,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
     # Histórico: o revisor nasceu mais curto e foi melhorado; um agente antigo foi removido.
     reviewer = agents.get("revisor_de_prs")
     if reviewer is None:
-        raise RuntimeError("revisor_de_prs não foi criado na demonstração")
+        raise RuntimeError("revisor_de_prs não foi criado")
     agents.delete("revisor_de_prs")
     versions.purge(settings, "agent", "revisor_de_prs")
     draft = replace(
