@@ -4,6 +4,7 @@ import '@fontsource-variable/geist';
 import '@fontsource-variable/jetbrains-mono';
 import '@material-symbols/font-400/outlined.css';
 import './styles.css';
+import './themes.css';
 import './legacyStorage';
 import {Boundary, page} from './Crash';
 import {loadLang, locale, pickLang, saveLang} from './i18n';

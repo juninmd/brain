@@ -1,5 +1,6 @@
 import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
-import {applyTheme, savedTheme} from './theme';
+import {readFileSync} from 'node:fs';
+import {applyTheme, BAR_COLOR, savedTheme, THEMES} from './theme';
 
 const fakeRoot = () => {
   const classes = new Set<string>();
@@ -35,6 +36,13 @@ describe('tema', () => {
     expect(savedTheme()).toBe('light');
   });
 
+  it.each(['purple', 'vibe', 'hueco'] as const)('%s é lembrado e usa o A2UI escuro', theme => {
+    applyTheme('light');
+    applyTheme(theme);
+    expect(savedTheme()).toBe(theme);
+    expect([...root.classes]).toEqual(['a2ui-dark']);
+  });
+
   it('funciona com o armazenamento bloqueado', () => {
     const blocked = () => {
       throw new Error('SecurityError');
@@ -42,5 +50,40 @@ describe('tema', () => {
     vi.stubGlobal('localStorage', {getItem: blocked, setItem: blocked});
     expect(savedTheme()).toBe('dark');
     expect(() => applyTheme('light')).not.toThrow();
+  });
+});
+
+describe('cores dos temas', () => {
+  const css = ['./styles.css', './themes.css'].map(f => readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
+  const block = (selector: string): Record<string, string> => {
+    const body = css.split(`\n${selector} {\n`)[1]?.split('\n}')[0];
+    if (!body) throw new Error(`sem bloco ${selector}`);
+    return Object.fromEntries([...body.matchAll(/--([\w-]+):\s*([^;]+);/g)].map(m => [m[1], m[2]]));
+  };
+  const base = block(':root, [data-theme]');
+
+  const rgb = (v: string): number[] => {
+    if (!v.startsWith('#')) return v.split(' ').map(Number);
+    const hex = v.length === 4 ? [...v.slice(1)].map(c => c + c).join('') : v.slice(1);
+    return [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+  };
+  const luminance = (v: string) => {
+    const [r, g, b] = rgb(v).map(c => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const contrast = (a: string, b: string) => {
+    const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (hi! + 0.05) / (lo! + 0.05);
+  };
+
+  it.each(THEMES)('%s: todo texto passa no WCAG AA e a barra do celular segue o fundo', theme => {
+    const t = theme === 'dark' ? base : {...base, ...block(`[data-theme='${theme}']`)};
+    const pairs = ['text', 'text-2', 'muted', 'accent-rgb', 'green-rgb', 'amber-rgb', 'red-rgb'].flatMap(ink =>
+      ['bg', 'surface', 'surface-2'].map(ground => [ink, ground]),
+    );
+    pairs.push(['accent-ink', 'accent-rgb'], ['accent-ink', 'accent-hover']);
+    const failing = pairs.filter(([a, b]) => contrast(t[a!]!, t[b!]!) < 4.5).map(([a, b]) => `${a} em ${b}: ${contrast(t[a!]!, t[b!]!).toFixed(2)}`);
+    expect(failing).toEqual([]);
+    expect(BAR_COLOR[theme]).toBe(t.bg);
   });
 });

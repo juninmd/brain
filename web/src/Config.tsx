@@ -1,4 +1,4 @@
-import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Languages, Loader2, SlidersHorizontal, Zap} from 'lucide-react';
+import {Blocks, Check, DollarSign, ChevronRight, CircleAlert, CircleStop, Cpu, Database, Gauge, Languages, Loader2, Palette, SlidersHorizontal, Zap} from 'lucide-react';
 import {useEffect, useState, type FormEvent} from 'react';
 import type {Overview} from './adk';
 import {getPlatform, parseRepos, savePlatform, type PlatformValues, type PlatformView} from './platformApi';
@@ -8,14 +8,20 @@ import {UsersUsage} from './UsersUsage';
 import {LimitsSection} from './Limits';
 import {LANGS, lang, saveLang, tr, type Lang} from './i18n';
 import {Rich} from './Rich';
+import {ThemePicker} from './ThemePicker';
+import type {Theme} from './theme';
 
 /** Configurações gerais: uso, ajustes da plataforma (banco) e usuários. Integrações têm a tela própria. */
 export function ConfigPage({
+  theme,
+  onTheme,
   overview,
   isAdmin,
   onIntegrations,
   onSaved,
 }: {
+  theme: Theme;
+  onTheme: (t: Theme) => void;
   overview: Overview | null;
   isAdmin: boolean;
   onIntegrations: () => void;
@@ -30,6 +36,12 @@ export function ConfigPage({
           <p className="muted">{tr('Uso de hoje, ajustes da plataforma e quem pode entrar. Os ajustes ficam no banco e valem na hora.')}</p>
         </div>
       </header>
+
+      <section>
+        <h2 className="section-title"><Palette size={16} /> {tr('Tema')}</h2>
+        <p className="muted small section-sub">{tr('Vale só neste navegador.')}</p>
+        <ThemePicker theme={theme} onTheme={onTheme} name="theme-settings" />
+      </section>
 
       <LanguageSection />
 

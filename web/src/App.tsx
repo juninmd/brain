@@ -25,7 +25,6 @@ import {
   FlaskConical,
   Route,
   Menu,
-  Moon,
   PanelLeft,
   SquarePen,
   Settings2,
@@ -35,7 +34,6 @@ import {
   Bot,
   RefreshCw,
   ShieldAlert,
-  Sun,
   TriangleAlert,
   Webhook,
   Wrench,
@@ -70,7 +68,8 @@ import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeake
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {Boundary, page} from './Crash';
 import {renderMd} from './markdown';
-import {applyTheme, savedTheme, type Theme} from './theme';
+import {applyTheme, savedTheme, THEME_KEY, type Theme} from './theme';
+import {ThemeMenu} from './ThemePicker';
 import {TracePanel} from './Trace';
 import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
@@ -293,11 +292,16 @@ export default function App() {
     setIntTab(t);
     history.replaceState(null, '', HASH_OF_TAB[t]);
   };
-  const toggleTheme = () => {
-    const next: Theme = theme === 'dark' ? 'light' : 'dark';
+  const changeTheme = (next: Theme) => {
     applyTheme(next);
     setTheme(next);
   };
+  // Trocou em outra aba: esta acompanha.
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => e.key === THEME_KEY && changeTheme(savedTheme());
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
   const toggleRail = () =>
     setRailOpen(o => {
       localStorage.setItem(RAIL_KEY, o ? 'closed' : 'open');
@@ -598,9 +602,7 @@ export default function App() {
             {overview?.model ?? '—'}
           </span>
           <div className="topbar-spacer" />
-          <button className="top-btn" onClick={toggleTheme} aria-label={theme === 'dark' ? tr('Usar tema claro') : tr('Usar tema escuro')} title={theme === 'dark' ? tr('Tema claro') : tr('Tema escuro')}>
-            {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
+          <ThemeMenu theme={theme} onTheme={changeTheme} />
           {isAdmin && (
             <div className="bell-wrap">
               <button
@@ -662,7 +664,7 @@ export default function App() {
             </div>
           ) : shown === 'settings' ? (
             <div className="page">
-              <ConfigPage overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
+              <ConfigPage theme={theme} onTheme={changeTheme} overview={overview} isAdmin={isAdmin} onIntegrations={() => go('integrations')} onSaved={changed} />
             </div>
           ) : shown === 'routines' ? (
             <div className="page">
