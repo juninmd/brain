@@ -32,7 +32,7 @@ Outros cuidados:
 
 ## Como ligar cada um
 
-Grave as chaves no `sops-master-secret` (app-charts) com o prefixo `megabrain_` e
+Grave as chaves no `sops-master-secret` (app-charts) com o prefixo `brain_` e
 rode o sync. O ExternalSecret do Brain já as mapeia como opcionais.
 
 ### AWS
@@ -42,8 +42,8 @@ aws iam attach-user-policy --user-name brain-readonly \
   --policy-arn arn:aws:iam::aws:policy/ReadOnlyAccess
 aws iam create-access-key --user-name brain-readonly
 ```
-Chaves: `megabrain_aws_access_key_id`, `megabrain_aws_secret_access_key`,
-`megabrain_aws_region` (ex.: `us-east-1`).
+Chaves: `brain_aws_access_key_id`, `brain_aws_secret_access_key`,
+`brain_aws_region` (ex.: `us-east-1`).
 
 > A AWS recomenda migrar, no futuro, para o AWS MCP Server gerenciado
 > (`https://aws-mcp.us-east-1.api.aws/mcp` via `mcp-proxy-for-aws`). Hoje ele expõe
@@ -55,8 +55,8 @@ Chaves: `megabrain_aws_access_key_id`, `megabrain_aws_secret_access_key`,
 az ad sp create-for-rbac --name brain-readonly --role Reader \
   --scopes /subscriptions/<SUBSCRIPTION_ID>
 ```
-Chaves: `megabrain_azure_tenant_id`, `megabrain_azure_client_id`,
-`megabrain_azure_client_secret`, `megabrain_azure_subscription_id`.
+Chaves: `brain_azure_tenant_id`, `brain_azure_client_id`,
+`brain_azure_client_secret`, `brain_azure_subscription_id`.
 
 ### Google Cloud
 ```bash
@@ -69,5 +69,5 @@ gcloud iam service-accounts keys create key.json \
   --iam-account=brain-readonly@<PROJECT_ID>.iam.gserviceaccount.com
 ```
 As APIs dos produtos (container, compute, logging, monitoring) precisam estar
-habilitadas no projeto. Chave: `megabrain_gcp_service_account_json` (o conteúdo do
+habilitadas no projeto. Chave: `brain_gcp_service_account_json` (o conteúdo do
 `key.json`). Apague o `key.json` local depois.

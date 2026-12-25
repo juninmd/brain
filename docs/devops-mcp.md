@@ -2,13 +2,13 @@
 
 Servidores MCP **oficiais** já configurados em
 [`config/mcp_servers.yaml`](../config/mcp_servers.yaml). Cada um liga sozinho quando a
-credencial existe no Secret (`megabrain_<variável em minúsculas>` no sops-master-secret,
-via `megabrain/.env` + `bun run sync -- --app megabrain`). Sem credencial, fica desligado.
+credencial existe no Secret (`brain_<variável em minúsculas>` no sops-master-secret,
+via `brain/.env` + `bun run sync -- --app brain`). Sem credencial, fica desligado.
 
 | Integração | Servidor | Como roda | Somente leitura por quê | Variáveis |
 |---|---|---|---|---|
 | Grafana (Prometheus, Loki, Tempo, alertas, OnCall) | `grafana/mcp-grafana` 2.6.0 | binário na imagem (stdio) | `--disable-write` + service account **Viewer** | `GRAFANA_URL`, `GRAFANA_SERVICE_ACCOUNT_TOKEN` |
-| Argo CD | `argocd-mcp` 0.9.0 (argoproj-labs) | Node na imagem (stdio) | `MCP_READ_ONLY=true` + lista explícita de tools + conta `megabrain` com role `portal-ro` (só get) | `ARGOCD_API_TOKEN` |
+| Argo CD | `argocd-mcp` 0.9.0 (argoproj-labs) | Node na imagem (stdio) | `MCP_READ_ONLY=true` + lista explícita de tools + conta `brain` com role `portal-ro` (só get) | `ARGOCD_API_TOKEN` |
 | Datadog | MCP remoto oficial | HTTPS | service account só com `mcp_read` + filtro fail-closed | `DATADOG_API_KEY`, `DATADOG_APP_KEY` (`DATADOG_MCP_URL` p/ EU/US5) |
 | Sentry | `@sentry/mcp-server` 4.9.0 | Node na imagem (stdio) | tools anotadas; token com escopos `*:read` | `SENTRY_AUTH_TOKEN` (`SENTRY_HOST` se self-hosted) |
 | PagerDuty | `pagerduty-mcp` 1.1.0 | venv isolado na imagem (stdio) | sem `--enable-write-tools` + usuário Observer | `PAGERDUTY_USER_API_KEY` (`PAGERDUTY_API_HOST` p/ EU) |
