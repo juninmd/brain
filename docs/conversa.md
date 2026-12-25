@@ -129,6 +129,18 @@ O Brain não espera só você perguntar:
 
 ![Rotinas](img/ui-rotinas.png)
 
+## Temas
+
+O botão de paleta na barra do topo, ou **Configurações > Tema**, troca as cores na hora: Escuro
+(padrão), Claro, Purple, Vibe code e Hueco Mundo. A escolha fica no navegador, e as outras abas abertas
+acompanham.
+
+![Temas](img/ui-temas.png)
+
+No mesmo lugar dá para enviar uma **imagem de fundo** (PNG, JPEG ou WebP, até 30 MB). Ela vale com
+qualquer tema, é reduzida no navegador e fica guardada só nele: não vai para o servidor nem aparece em
+outro aparelho. Um véu na cor do tema mantém o texto legível.
+
 ## Idiomas: português, inglês e espanhol
 
 - **Telas:** o Brain começa no idioma do navegador (português se não for um dos três). A escolha

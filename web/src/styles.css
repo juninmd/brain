@@ -1,9 +1,10 @@
 /*
  * Visual "Grafite": discreto, superfícies neutras separadas por linhas finas e um único
- * destaque violeta. Tema escuro (padrão) e claro, trocados por data-theme em <html> (theme.ts).
+ * destaque violeta. Tema escuro (padrão) e claro, trocados por data-theme em <html> (theme.ts);
+ * os outros temas ficam em themes.css.
  * Toda cor sai destes tokens: não use cor literal nas regras abaixo.
  */
-:root {
+:root, [data-theme] {
   --bg: #0e0e10;
   --surface: #151517;
   --surface-2: #1d1d20;
@@ -28,13 +29,15 @@
   --amber: rgb(var(--amber-rgb));
   --red: rgb(var(--red-rgb));
   --orb: conic-gradient(from 200deg, #8f7fe0, #b99be8, #7fb9d6, #8f7fe0);
+  --orb-mask: none;
+  --scene: none;
   --shadow: 0 18px 50px rgb(0 0 0 / 0.4);
   --radius: 14px;
   --font: 'Geist Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
   color-scheme: dark;
 }
-:root[data-theme='light'] {
+[data-theme='light'] {
   --bg: #f1f1f3;
   --surface: #fff;
   --surface-2: #f5f5f7;
@@ -88,7 +91,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   border: 1px solid var(--line);
   border-radius: var(--radius);
 }
-.orb { display: block; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--orb); }
+.orb { display: block; flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--orb); mask-image: var(--orb-mask); }
 
 /* ---------- menu lateral ---------- */
 .rail {
@@ -120,6 +123,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0;
   margin: 8px 8px 8px 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: clip;
 }
+.main.empty { background: var(--scene), var(--surface); }
 .topbar { display: flex; align-items: center; gap: 4px; height: 52px; padding: 0 10px 0 18px; flex: none; }
 .model-chip { display: inline-flex; align-items: center; gap: 9px; min-width: 0; font-size: 13px; color: var(--muted); }
 .status-dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--green); }

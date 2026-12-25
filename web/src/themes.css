@@ -1,0 +1,94 @@
+/*
+ * Temas além do escuro e do claro (que ficam em styles.css). Cada bloco troca só os tokens;
+ * theme.test.ts confere o contraste. Tema novo: bloco aqui, id em theme.ts e nome em ThemePicker.tsx.
+ */
+[data-theme='purple'] {
+  --bg: #130b20;
+  --surface: #1a1029;
+  --surface-2: #241738;
+  --surface-3: #35234f;
+  --ink-rgb: 226 205 255;
+  --text: #f1eafa;
+  --text-2: #cbbce0;
+  --muted: #a493bd;
+  --accent-rgb: 200 140 255;
+  --accent-hover: #d8b0ff;
+  --accent-ink: #1d0a33;
+  --green-rgb: 122 205 165;
+  --amber-rgb: 232 186 110;
+  --red-rgb: 255 140 150;
+  --orb: conic-gradient(from 200deg, #7b3ff2, #e27bff, #a45cff, #7b3ff2);
+  --scene: radial-gradient(70% 55% at 50% 0, rgb(var(--accent-rgb) / 0.16), transparent);
+}
+
+/* Terminal: fundo quase preto, verde neon e letra monoespaçada nos títulos e no menu. */
+[data-theme='vibe'] {
+  --bg: #07090c;
+  --surface: #0b0f12;
+  --surface-2: #11181b;
+  --surface-3: #1e2a2d;
+  --ink-rgb: 160 255 215;
+  --text: #dcf5ea;
+  --text-2: #a4c7b8;
+  --muted: #7f9f92;
+  --accent-rgb: 61 245 160;
+  --accent-hover: #8bfbc8;
+  --accent-ink: #04150d;
+  --green-rgb: 150 215 95;
+  --amber-rgb: 245 200 90;
+  --red-rgb: 255 120 130;
+  --orb: conic-gradient(from 200deg, #3df5a0, #35c8ff, #ff5fd2, #3df5a0);
+  --scene:
+    radial-gradient(60% 45% at 50% 0, rgb(var(--accent-rgb) / 0.09), transparent),
+    linear-gradient(rgb(var(--ink-rgb) / 0.035) 1px, transparent 1px) 0 0 / 32px 32px,
+    linear-gradient(90deg, rgb(var(--ink-rgb) / 0.035) 1px, transparent 1px) 0 0 / 32px 32px;
+}
+:root[data-theme='vibe'] :is(h1, .wordmark, .nav, .nav-item, .section-title, .btn) { font-family: var(--mono); letter-spacing: -0.03em; }
+:root[data-theme='vibe'] .welcome h1::after { content: '_' / ''; color: var(--accent); animation: blink 1.2s steps(2) infinite; }
+
+/* Deserto de areia branca sob noite eterna: tons de osso, lua crescente e azul de reiatsu. */
+[data-theme='hueco'] {
+  --bg: #07080b;
+  --surface: #0d0f14;
+  --surface-2: #161920;
+  --surface-3: #262a33;
+  --ink-rgb: 236 232 220;
+  --text: #f0ece1;
+  --text-2: #c5c0b3;
+  --muted: #989287;
+  --accent-rgb: 138 205 232;
+  --accent-hover: #b0dff2;
+  --accent-ink: #06141b;
+  --green-rgb: 128 200 160;
+  --amber-rgb: 224 186 112;
+  --red-rgb: 236 120 112;
+  --orb: #ece8dc;
+  --orb-mask: radial-gradient(circle at 70% 36%, transparent 44%, #000 47%);
+  --scene:
+    url('./scenes/hueco-moon.svg') right 5% top 56px / 200px no-repeat,
+    url('./scenes/hueco-dunes.svg') center bottom / cover no-repeat;
+}
+/* No celular a lua grande ficaria atrás da saudação. */
+@media (max-width: 780px) {
+  [data-theme='hueco'] { --scene: url('./scenes/hueco-dunes.svg') center bottom / cover no-repeat; }
+}
+
+/* ---------- seletor ---------- */
+.theme-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 0; padding: 0; border: 0; }
+.theme-option { position: relative; display: grid; gap: 8px; padding: 8px; border: 1px solid var(--line-2); border-radius: var(--radius); font-size: 13.5px; cursor: pointer; transition: border-color 0.15s; }
+.theme-option:hover { border-color: rgb(var(--accent-rgb) / 0.5); }
+.theme-option:has(:checked) { border-color: var(--accent); }
+.theme-option:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.theme-option input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.theme-name { display: flex; align-items: center; justify-content: space-between; min-height: 20px; padding: 0 4px; }
+.theme-name svg { color: var(--accent); visibility: hidden; }
+.theme-option:has(:checked) .theme-name svg { visibility: visible; }
+/* A amostra leva o data-theme dela, então usa as cores do próprio tema. */
+.theme-swatch { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); }
+.theme-swatch i { flex: 1; height: 6px; border-radius: 99px; background: var(--text-2); }
+.theme-swatch i + i { flex: 0 0 22px; background: var(--accent); }
+.theme-panel { position: absolute; right: 0; top: 48px; z-index: 50; width: min(360px, calc(100vw - 24px)); padding: 14px; background: var(--surface-2); box-shadow: var(--shadow); animation: rise 0.2s both; }
+.theme-panel .theme-picker { grid-template-columns: 1fr 1fr; }
+@media (max-width: 780px) {
+  .theme-panel { position: fixed; left: 12px; right: 12px; top: calc(60px + env(safe-area-inset-top)); width: auto; }
+}
