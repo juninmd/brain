@@ -3,7 +3,7 @@
 Brain is the owner's central DevOps agent: a Google ADK app in Python with a React UI. It reads GitHub, the K3s cluster and the owner's projects through MCP servers, and every model call goes through the cluster's LiteLLM. When safety and convenience pull apart, safety wins: a read-only default and a human approval are the product.
 
 - **Language:** docs and UI copy are pt-BR; the UI is also translated to English and Spanish. Code and comments follow the file you are in.
-- **Name:** always `brain` (package, CLI, image, `BRAIN_*`). It used to be `megabrain`: `rename.py` migrates old data and the old `MEGABRAIN_*` names still work. The cluster namespace and secrets are still `megabrain`, so `kubectl -n megabrain` in the docs is right.
+- **Name:** always `brain` (package, CLI, image, `BRAIN_*`). It used to be `megabrain`: `rename.py` migrates old data and the old `MEGABRAIN_*` names still work. The cluster namespace, secrets, database and address are `brain` too (app-charts, folder `brain/`).
 
 ## Commands (run before every push)
 
