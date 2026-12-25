@@ -102,7 +102,11 @@ async def test_sessions_and_tables_on_postgres() -> None:
                 ("brain", "user")
             ]
             indexes = conn.execute(
-                sa.text("SELECT indexname FROM pg_indexes WHERE tablename = 'brain_memories'")
+                sa.text(
+                    "SELECT indexname FROM pg_indexes"
+                    " WHERE schemaname = :schema AND tablename = 'brain_memories'"
+                ),
+                {"schema": schema},
             ).scalars()
             assert list(indexes) == ["uq_brain_memories_source"]
     finally:
