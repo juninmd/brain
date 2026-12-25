@@ -118,7 +118,7 @@ A lista completa, comentada, está em [`.env.example`](.env.example).
 ## Desenvolver
 
 ```bash
-uv run ruff check src tests && uv run ruff format --check src tests
+uv run ruff check src tests scripts && uv run ruff format --check src tests scripts
 uv run mypy
 uv run pytest -q                         # inclui um servidor MCP real e a aprovação humana
 cd web && npm run typecheck && npm test && npm run build

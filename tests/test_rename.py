@@ -81,7 +81,8 @@ async def test_sessions_and_tables_on_postgres() -> None:
         conn.execute(sa.text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
         conn.execute(sa.text(f"CREATE SCHEMA {schema}"))
         user = conn.scalar(sa.text("SELECT current_user"))
-        conn.execute(sa.text(f'ALTER ROLE "{user}" SET search_path = {schema}, public'))
+        # Só o schema do teste: os outros testes deixam brain_memories com dados no public.
+        conn.execute(sa.text(f'ALTER ROLE "{user}" SET search_path = {schema}'))
     engine.dispose()
     try:
         session_id = await _old_session(PG_URL)
@@ -101,7 +102,11 @@ async def test_sessions_and_tables_on_postgres() -> None:
                 ("brain", "user")
             ]
             indexes = conn.execute(
-                sa.text("SELECT indexname FROM pg_indexes WHERE tablename = 'brain_memories'")
+                sa.text(
+                    "SELECT indexname FROM pg_indexes"
+                    " WHERE schemaname = :schema AND tablename = 'brain_memories'"
+                ),
+                {"schema": schema},
             ).scalars()
             assert list(indexes) == ["uq_brain_memories_source"]
     finally:
