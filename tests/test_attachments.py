@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import re
 from pathlib import Path
@@ -202,6 +203,27 @@ def test_old_attachments_leave_the_context_first() -> None:
     assert "fora do contexto" in (first[0].text or "") and "aaa" in (first[1].text or "")
     assert "fora do contexto" in (first[2].text or "")
     assert all(p.inline_data for p in first[3:])
+
+
+WAV = b"RIFF\x24\x00\x00\x00WAVEfmt " + b"\x00" * 32
+WEBP = b"RIFF\x24\x00\x00\x00WEBPVP8 " + b"\x00" * 32
+
+
+def accept(mime: str, data: bytes, name: str) -> types.Part:
+    return asyncio.run(
+        attachments._accept(types.Blob(mime_type=mime, data=data, display_name=name))
+    )
+
+
+def test_riff_that_is_not_webp_is_refused_as_image() -> None:
+    blob = accept("image/webp", WAV, "a.webp").inline_data
+    assert blob is not None and blob.mime_type == "text/plain"
+    assert "não é uma imagem válida" in (blob.data or b"").decode()
+
+
+def test_real_webp_still_goes_as_image() -> None:
+    blob = accept("image/webp", WEBP, "b.webp").inline_data
+    assert blob is not None and blob.mime_type == "image/webp" and blob.data == WEBP
 
 
 @pytest.mark.parametrize(
