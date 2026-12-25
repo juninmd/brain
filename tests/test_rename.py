@@ -76,12 +76,13 @@ async def test_sessions_keep_history_and_get_a_backup(tmp_path: Path) -> None:
 @pytest.mark.skipif(not PG_URL, reason="sem BRAIN_TEST_PG_URL")
 async def test_sessions_and_tables_on_postgres() -> None:
     engine = sa.create_engine(sync_url(PG_URL))
+    # Sem public: as tabelas que os testes de memória deixam lá não podem aparecer aqui.
     schema = "rename_test"
     with engine.begin() as conn:
         conn.execute(sa.text(f"DROP SCHEMA IF EXISTS {schema} CASCADE"))
         conn.execute(sa.text(f"CREATE SCHEMA {schema}"))
         user = conn.scalar(sa.text("SELECT current_user"))
-        conn.execute(sa.text(f'ALTER ROLE "{user}" SET search_path = {schema}, public'))
+        conn.execute(sa.text(f'ALTER ROLE "{user}" SET search_path = {schema}'))
     engine.dispose()
     try:
         session_id = await _old_session(PG_URL)
