@@ -1,4 +1,4 @@
-import {Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import type {ActionPayload} from '@a2ui/web_core';
 import {
   AlarmClock,
@@ -68,6 +68,7 @@ import {VoteButtons} from './VoteButtons';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
+import {Boundary, page} from './Crash';
 import {renderMd} from './markdown';
 import {applyTheme, savedTheme, type Theme} from './theme';
 import {TracePanel} from './Trace';
@@ -81,16 +82,16 @@ import {getMentions, splitMention, type Mentions} from './mentionsApi';
 import {locale, tr} from './i18n';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
-const IntegrationsPage = lazy(() => import('./Integrations').then(m => ({default: m.IntegrationsPage})));
-const ConfigPage = lazy(() => import('./Config').then(m => ({default: m.ConfigPage})));
-const MemoryPageView = lazy(() => import('./Memory').then(m => ({default: m.MemoryPageView})));
-const KnowledgePage = lazy(() => import('./Knowledge').then(m => ({default: m.KnowledgePage})));
-const PluginsPage = lazy(() => import('./Plugins').then(m => ({default: m.PluginsPage})));
-const HooksPage = lazy(() => import('./Hooks').then(m => ({default: m.HooksPage})));
-const AgentsPage = lazy(() => import('./Agents').then(m => ({default: m.AgentsPage})));
-const EvalsPage = lazy(() => import('./Evals').then(m => ({default: m.EvalsPage})));
-const SkillsPage = lazy(() => import('./Skills').then(m => ({default: m.SkillsPage})));
-const RoutinesPage = lazy(() => import('./Routines').then(m => ({default: m.RoutinesPage})));
+const IntegrationsPage = page(() => import('./Integrations').then(m => m.IntegrationsPage));
+const ConfigPage = page(() => import('./Config').then(m => m.ConfigPage));
+const MemoryPageView = page(() => import('./Memory').then(m => m.MemoryPageView));
+const KnowledgePage = page(() => import('./Knowledge').then(m => m.KnowledgePage));
+const PluginsPage = page(() => import('./Plugins').then(m => m.PluginsPage));
+const HooksPage = page(() => import('./Hooks').then(m => m.HooksPage));
+const AgentsPage = page(() => import('./Agents').then(m => m.AgentsPage));
+const EvalsPage = page(() => import('./Evals').then(m => m.EvalsPage));
+const SkillsPage = page(() => import('./Skills').then(m => m.SkillsPage));
+const RoutinesPage = page(() => import('./Routines').then(m => m.RoutinesPage));
 
 function Github({size = 16}: {size?: number}) {
   return (
@@ -633,6 +634,7 @@ export default function App() {
           <div className="banner"><TriangleAlert size={16} /> {tr('{authError} Recarregue a página para entrar de novo.', {authError})}</div>
         )}
 
+        <Boundary key={shown}>
         <Suspense fallback={<div className="page"><p className="muted page-loading">{tr('carregando…')}</p></div>}>
           {shown === 'integrations' ? (
             <div className="page">
@@ -717,6 +719,7 @@ export default function App() {
             </>
           )}
         </Suspense>
+        </Boundary>
       </main>
       {activityOpen && <Activity overview={overview} onClose={() => setActivityOpen(false)} />}
       {traceOpen && shown === 'chat' && session && (
@@ -955,7 +958,11 @@ function AgentTurn({
                 <div key={i.key} className={`md ${i.streaming ? 'streaming' : ''}`} dangerouslySetInnerHTML={{__html: renderMd(hideLeakedCall(i.text))}} />
               );
             case 'surface':
-              return <SurfaceBlock key={i.key} processor={processor} ids={surfaceIds(i.messages)} />;
+              return (
+                <Boundary key={i.key} fallback={() => <p className="muted">{tr('Este painel não pôde ser desenhado.')}</p>}>
+                  <SurfaceBlock processor={processor} ids={surfaceIds(i.messages)} />
+                </Boundary>
+              );
             case 'approval':
               return (
                 <div key={i.callId} className={`approval ${i.state}`}>

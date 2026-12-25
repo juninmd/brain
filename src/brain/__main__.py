@@ -2,7 +2,8 @@
 
 brain serve [--web] [--host H] [--port P]   API ADK (+ Dev UI) com auth GitHub
 brain check [--skip-llm]                     homologação: LiteLLM + cada servidor MCP
-brain audit-verify                           valida a hash-chain da auditoria
+brain audit-verify [--anchor ARQ]            valida a hash-chain da auditoria (e a âncora)
+brain audit-anchor SAIDA                     salva uma âncora para detectar corte do log
 brain mcp list                               MCPs cadastrados no banco (sem segredos)
 brain mcp import ARQUIVO|-                   cadastra/atualiza MCPs no banco a partir de
                                              um YAML (mesmos campos da tela Integrações)
@@ -12,11 +13,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import logging
 import sys
 from pathlib import Path
 
-from brain.audit import verify
+from brain.audit import create_anchor, verify
 from brain.config import get_settings
 
 
@@ -45,11 +47,25 @@ def _check(args: argparse.Namespace) -> int:
     return asyncio.run(run_checks(get_settings(), skip_llm=args.skip_llm))
 
 
-def _audit_verify(_: argparse.Namespace) -> int:
+def _audit_verify(args: argparse.Namespace) -> int:
     settings = get_settings()
-    ok, n, msg = verify(settings.audit_dir / "audit.jsonl")
+    anchor = Path(args.anchor) if args.anchor else None
+    ok, n, msg = verify(settings.audit_dir / "audit.jsonl", anchor)
     print(f"{'OK' if ok else 'FALHA'}: {n} eventos verificados ({msg})")
     return 0 if ok else 1
+
+
+def _audit_anchor(args: argparse.Namespace) -> int:
+    settings = get_settings()
+    ok, doc, msg = create_anchor(settings.audit_dir / "audit.jsonl")
+    if not ok:
+        print(f"FALHA: {msg}", file=sys.stderr)
+        return 1
+    out = Path(args.output)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print(f"Âncora salva em {out}: {doc['events']} eventos, hash {doc['head'][:12]}…")
+    return 0
 
 
 def _mcp_list(_: argparse.Namespace) -> int:
@@ -135,7 +151,12 @@ def main(argv: list[str] | None = None) -> int:
     check = sub.add_parser("check")
     check.add_argument("--skip-llm", action="store_true")
     check.set_defaults(func=_check)
-    sub.add_parser("audit-verify").set_defaults(func=_audit_verify)
+    audit_verify = sub.add_parser("audit-verify")
+    audit_verify.add_argument("--anchor", help="arquivo de âncora salvo por audit-anchor")
+    audit_verify.set_defaults(func=_audit_verify)
+    audit_anchor = sub.add_parser("audit-anchor")
+    audit_anchor.add_argument("output", help="arquivo JSON onde salvar a âncora")
+    audit_anchor.set_defaults(func=_audit_anchor)
     mcp = sub.add_parser("mcp").add_subparsers(dest="mcp_cmd", required=True)
     mcp.add_parser("list").set_defaults(func=_mcp_list)
     imp = mcp.add_parser("import")
