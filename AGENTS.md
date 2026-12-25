@@ -9,7 +9,7 @@ Brain is the owner's central DevOps agent: a Google ADK app in Python with a Rea
 
 ```bash
 uv sync --frozen
-uv run ruff check src tests && uv run ruff format --check src tests
+uv run ruff check src tests scripts && uv run ruff format --check src tests scripts
 uv run mypy                      # strict
 uv run pytest -q                 # Postgres tests skip unless BRAIN_TEST_PG_URL is set
 cd web && npm ci && npm run typecheck && npm test && npm run build
