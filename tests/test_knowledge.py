@@ -19,24 +19,24 @@ from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.knowledge import (
+from brain.config import Settings
+from brain.factory import build_app
+from brain.knowledge import (
     GITHUB_API,
     KnowledgeIndexer,
     KnowledgeStore,
     chunk_markdown,
     wanted,
 )
-from megabrain.memory import REDACTED
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
+from brain.memory import REDACTED
+from brain.runtime import AppRuntime
+from brain.server import create_server
 from tests.conftest import ScriptedLlm
 from tests.test_github_auth import StaticVerifier
 from tests.test_memory import DIM, HashEmbedder
 
-PG_URL = os.environ.get("MEGABRAIN_TEST_PG_URL", "")
-OK = {"Authorization": "Bearer good", "X-Megabrain-Request": "1"}
+PG_URL = os.environ.get("BRAIN_TEST_PG_URL", "")
+OK = {"Authorization": "Bearer good", "X-Brain-Request": "1"}
 
 MEU_BLOG_README = """# meu-blog
 
@@ -115,7 +115,7 @@ def test_wanted_paths(path: str, ok: bool) -> None:
 async def store(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator[KnowledgeStore]:
     if request.param == "postgres":
         if not PG_URL:
-            pytest.skip("MEGABRAIN_TEST_PG_URL não definido")
+            pytest.skip("BRAIN_TEST_PG_URL não definido")
         url = PG_URL
     else:
         url = f"sqlite+aiosqlite:///{tmp_path / 'k.db'}"
@@ -200,7 +200,7 @@ def _mock_github(repo: str, files: dict[str, tuple[str, str]]) -> dict[str, Any]
 
 @respx.mock
 async def test_indexer_is_incremental_and_audited(tmp_path: Path, settings: Settings) -> None:
-    from megabrain.audit import AuditLog
+    from brain.audit import AuditLog
 
     store = KnowledgeStore(f"sqlite+aiosqlite:///{tmp_path / 'k.db'}", dim=DIM)
     audit = AuditLog(tmp_path / "audit")
@@ -288,7 +288,7 @@ async def test_agent_gets_relevant_docs_injected(tmp_path: Path, settings: Setti
     model = ScriptedLlm(script=[answer, _text("sem docs")], requests=[])
     app = build_app(settings, {}, model=model, knowledge=store)
     runner = InMemoryRunner(app=app)
-    sess = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    sess = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     msg = types.Content(role="user", parts=[types.Part(text="como é o deploy do meu-blog?")])
     _ = [e async for e in runner.run_async(user_id="juninmd", session_id=sess.id, new_message=msg)]
     assert "<BASE_DE_CONHECIMENTO>" in seen[0]

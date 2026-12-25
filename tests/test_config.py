@@ -7,9 +7,9 @@ from pathlib import Path
 
 from pytest import MonkeyPatch
 
-from megabrain.config import Settings, get_settings
+from brain.config import Settings, get_settings
 
-_KEYS = ("ENABLE_GITHUB_MCP", "LITELLM_API_KEY", "MEGABRAIN_USERS")
+_KEYS = ("ENABLE_GITHUB_MCP", "LITELLM_API_KEY", "BRAIN_USERS")
 
 
 def test_get_settings_loads_dotenv_into_process_env(
@@ -20,13 +20,13 @@ def test_get_settings_loads_dotenv_into_process_env(
     for key in _KEYS:
         os.environ.pop(key, None)
     (tmp_path / ".env").write_text(
-        "ENABLE_GITHUB_MCP=true\nLITELLM_API_KEY=sk-test\nMEGABRAIN_USERS=ana:admin:Ana\n",
+        "ENABLE_GITHUB_MCP=true\nLITELLM_API_KEY=sk-test\nBRAIN_USERS=ana:admin:Ana\n",
         encoding="utf-8",
     )
     get_settings.cache_clear()
     try:
         settings = get_settings()
-        assert settings.megabrain_users == "ana:admin:Ana"
+        assert settings.brain_users == "ana:admin:Ana"
         assert settings.litellm_api_key.get_secret_value() == "sk-test"
         # `mcp_registry` expande `${VAR}` e `env_passthrough` a partir de os.environ.
         assert os.environ["ENABLE_GITHUB_MCP"] == "true"
@@ -42,11 +42,11 @@ def test_get_settings_loads_dotenv_into_process_env(
 
 def test_env_example_copiado_sem_preencher_sobe(tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
     """`cp .env.example .env` deixa chaves vazias: valem o padrão, não um erro de validação."""
-    for key in ("GITHUB_TOKEN", "TELEGRAM_CHAT_ID", "MEGABRAIN_MODEL"):
+    for key in ("GITHUB_TOKEN", "TELEGRAM_CHAT_ID", "BRAIN_MODEL"):
         monkeypatch.delenv(key, raising=False)
     env = tmp_path / ".env"
-    env.write_text("GITHUB_TOKEN=\nTELEGRAM_CHAT_ID=\nMEGABRAIN_MODEL=\n", encoding="utf-8")
+    env.write_text("GITHUB_TOKEN=\nTELEGRAM_CHAT_ID=\nBRAIN_MODEL=\n", encoding="utf-8")
     settings = Settings(_env_file=env)
     assert settings.github_token.get_secret_value() == ""
     assert settings.telegram_chat_id is None
-    assert settings.megabrain_model == "cloud/auto"
+    assert settings.brain_model == "cloud/auto"

@@ -1,4 +1,4 @@
-# Desenvolvimento local (#5): megabrain + Postgres com pgvector.
+# Desenvolvimento local (#5): brain + Postgres com pgvector.
 # Segredos só via .env (gitignored) — nada versionado aqui.
 #   cp .env.example .env  # preencha POSTGRES_PASSWORD e os tokens
 #   docker compose up --build
@@ -6,32 +6,32 @@ services:
   postgres:
     image: pgvector/pgvector:0.8.7-pg18
     environment:
-      POSTGRES_USER: megabrain
-      POSTGRES_DB: megabrain
+      POSTGRES_USER: brain
+      POSTGRES_DB: brain
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U megabrain"]
+      test: ["CMD-SHELL", "pg_isready -U brain"]
       interval: 5s
       timeout: 3s
       retries: 20
 
-  megabrain:
+  brain:
     build: .
     env_file: .env
     environment:
-      MEMORY_DB_URL: postgresql+asyncpg://megabrain:${POSTGRES_PASSWORD}@postgres:5432/megabrain
+      MEMORY_DB_URL: postgresql+asyncpg://brain:${POSTGRES_PASSWORD}@postgres:5432/brain
       SESSION_DB_URL: sqlite+aiosqlite:////app/data/sessions.db
       AUDIT_DIR: /app/data/audit
     ports:
       - "8080:8080"
     volumes:
-      - megabrain_data:/app/data
+      - brain_data:/app/data
     depends_on:
       postgres:
         condition: service_healthy
 
 volumes:
   pgdata:
-  megabrain_data:
+  brain_data:

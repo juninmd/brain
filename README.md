@@ -5,8 +5,10 @@ modelos servidos por um **LiteLLM** seu. Ele conversa com seus projetos, nuvens 
 através de **MCP**, sempre autenticado com **GitHub**, e com o **cluster Kubernetes** onde roda,
 em modo somente leitura.
 
-O projeto se chamava **megabrain**. O nome continua nos identificadores técnicos: pacote,
-imagem, CLI, namespace, variáveis `MEGABRAIN_*`, banco e rota `/a2a/megabrain`.
+O projeto se chamava **megabrain**. Ao subir, o `brain serve` leva sozinho as conversas, a memória
+e a base de conhecimento gravadas com o nome antigo (`src/brain/rename.py`; o SQLite de sessões ganha
+antes uma cópia `.pre-brain`). As variáveis `MEGABRAIN_*`, a rota `/a2a/megabrain` e o cabeçalho
+`X-Megabrain-Request` ainda são aceitos.
 
 O repositório não guarda nada de quem instala: os MCPs dos seus projetos, as credenciais de
 cada usuário, as skills criadas na tela e os ajustes (modelo, orçamento, repositórios do RAG,
@@ -15,7 +17,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 
 ```
                        ┌────────────────── Brain (ADK App) ──────────────────┐
- UI web (A2UI) ─────▶ │ coordenador `megabrain` (LiteLlm → cloud/auto)       │
+ UI web (A2UI) ─────▶ │ coordenador `brain` (LiteLlm → cloud/auto)           │
  Telegram (auth GH)    │   ├─ github_agent ──▶ GitHub MCP oficial (read-only)  │
                        │   ├─ cluster_agent ─▶ kubernetes-mcp-server (stdio)   │
                        │   ├─ argocd/grafana/aws/... ─▶ MCPs oficiais         │
@@ -38,7 +40,7 @@ nome e contexto da instalação) ficam no **banco de configuração** (Postgres,
 | ![Atividade](docs/img/ui-atividade.png) **Atividade**: painel recolhível com a auditoria ao vivo e o orçamento do dia. | ![Rotinas](docs/img/ui-rotinas.png) **Rotinas**: briefings e vigias que o Brain roda sozinho e entrega no Telegram. |
 | ![Aprovações pendentes](docs/img/ui-aprovacoes-pendentes.png) **Aprovações pendentes**: o sino reúne as escritas paradas de todas as conversas; no menu, as conversas recentes. | ![Custo](docs/img/ui-custo.png) **Custo**: gasto em dólar lido do LiteLLM, por dia e tokens por especialista. |
 | ![Skill da conversa](docs/img/ui-skill-da-conversa.png) **Salvar como skill**: uma resposta que deu certo vira rascunho de SKILL.md para revisar. | ![Agentes](docs/img/ui-agentes.png) **Agentes**: especialistas montados na tela, com instruções, integrações, skills e modelo. |
-| ![Anexos](docs/img/ui-anexos.png) **Anexos**: imagens, PDFs e arquivos de texto na pergunta; a resposta e a conversa podem ser copiadas. | |
+| ![Anexos](docs/img/ui-anexos.png) **Anexos**: imagens, PDFs e arquivos de texto na pergunta; a resposta e a conversa podem ser copiadas. | ![Idiomas](docs/img/ui-idiomas.png) **Idiomas**: a interface em português, inglês ou espanhol, à escolha de cada pessoa. |
 
 ## UI web com A2UI
 
@@ -46,7 +48,7 @@ A UI em `web/` (React 19 + Vite) é servida pelo próprio Brain em `/`, atrás d
 autenticação GitHub. Ela fala com a API HTTP do ADK (`/run_sse`, streaming) e renderiza
 **A2UI 1.0** (Agent-to-UI, Google) com `@a2ui/react` e um catálogo próprio: o básico v1 mais
 componentes de DevOps com visual pronto e responsivo (`Header`, `Metric`, `StatusBadge`,
-`Progress`, `ListItem`), definidos em `src/megabrain/a2ui_catalog.py` e `web/src/a2uiCatalog.tsx`.
+`Progress`, `ListItem`), definidos em `src/brain/a2ui_catalog.py` e `web/src/a2uiCatalog.tsx`.
 No celular o menu vira gaveta e as telas se ajustam à largura:
 
 - o agente raiz ganha a ferramenta `send_a2ui_json_to_client` (`a2ui-adk`) **só em sessões da UI web**
@@ -64,6 +66,18 @@ cd web && npm run dev                  # dev com hot reload (proxy para :8080)
 ```
 
 ![Aprovação humana de uma ação de escrita](docs/img/ui-aprovacao.png)
+
+### Idiomas: português, inglês e espanhol
+
+- **Telas:** o Brain começa no idioma do navegador (português se não for um dos três). A escolha
+  em **Configurações > Idioma** fica no cookie `brain_lang`, por navegador. O servidor lê o mesmo
+  cookie e traduz mensagens de erro, bloqueios e as descrições que vêm dos nossos YAML e skills.
+- **Conversa:** o Brain responde no idioma da última mensagem. Se ela não deixar claro, usa o da
+  tela. O que as pessoas escrevem (memórias, agentes, rotinas, nomes) nunca é traduzido.
+- **Telegram:** as respostas seguem a mensagem; avisos e botões ficam em português até o dono
+  mandar `/lang en` ou `/lang es` (`/lang pt` volta). A escolha fica no banco.
+- **Limite:** a parte de texto da busca em memórias e documentos segue ajustada para português; em
+  outros idiomas, quem mais ajuda é a busca por significado.
 
 ### Tela de integrações: novos MCPs sem redeploy
 
@@ -90,7 +104,7 @@ somente leitura, como qualquer outro. Só admin acessa.
 
 Regras de segurança (mais rígidas que o YAML do GitOps):
 - só quem passa na autenticação GitHub (allowlist) altera; rotas de escrita exigem o cabeçalho
-  `X-Megabrain-Request` e mesma origem (anti-CSRF, já que o login do browser é por cookie);
+  `X-Brain-Request` e mesma origem (anti-CSRF, já que o login do browser é por cookie);
 - só HTTP: **stdio nunca** pela tela (seria execução de comando). URL `https://`, ou `http://` só
   para `*.svc.cluster.local`; loopback, link-local (metadata), IP privado literal e credenciais
   na URL são recusados;
@@ -120,8 +134,8 @@ O Brain não espera só você perguntar:
   imagens (as grandes são reduzidas no navegador), PDF e qualquer arquivo de texto em UTF-8. Do PDF
   fica só o texto, extraído num processo à parte com limite de tempo e memória; PDF digitalizado,
   Word e Excel não são lidos. O conteúdo vai ao modelo marcado como dado, não vira memória e não
-  aparece na auditoria. Conversa com imagem usa `MEGABRAIN_MODEL_VISION`: defina um modelo que
-  enxergue imagem, se nem todos por trás do `MEGABRAIN_MODEL` enxergam.
+  aparece na auditoria. Conversa com imagem usa `BRAIN_MODEL_VISION`: defina um modelo que
+  enxergue imagem, se nem todos por trás do `BRAIN_MODEL` enxergam.
 - **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela.
 - **Aprovações pendentes**: o sino na barra de cima lista toda ação de escrita parada nas suas
   conversas e rotinas (`GET /api/approvals`, só leitura). Aprovar ou negar dali manda o mesmo
@@ -138,7 +152,7 @@ O Brain não espera só você perguntar:
   ter respondido, então aparece o real por trás de `cloud/auto`). O gasto por pessoa é
   **estimado**: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
   A2A e Telegram contam para a pessoa por trás deles. Quem entra e o perfil continuam só no
-  deploy (`MEGABRAIN_USERS`).
+  deploy (`BRAIN_USERS`).
 - **Avaliações** (tela própria, só admin): conjuntos de perguntas de teste com o que a resposta
   precisa ter: trechos que devem ou não aparecer, agentes e ferramentas que devem participar ou
   não, se o Brain deve pedir aprovação e um teto de tokens. *Rodar* manda cada pergunta ao Brain
@@ -149,6 +163,14 @@ O Brain não espera só você perguntar:
   skill ou o modelo. Cada rodada gasta tokens de verdade e entra no uso de quem rodou.
 
   ![Avaliações](docs/img/ui-avaliacoes.png)
+- **Voto na resposta**: os polegares embaixo de cada resposta dizem se ela serviu. O 👍 guarda só
+  o voto. O 👎 abre um campo para dizer o que faltou e, quando a pessoa envia, um admin vê em
+  *Avaliações → Respostas para melhorar* a pergunta, a resposta (com segredos tirados) e o
+  comentário; a tela avisa isso antes. *Virar teste* leva a pergunta para o conjunto
+  `respostas-ruins`: falta só dizer o que uma resposta boa precisa ter. O texto é apagado quando a
+  resposta é tratada, quando a pessoa tira o voto ou quando apaga a conversa.
+
+  ![Respostas para melhorar](docs/img/ui-votos.png)
 - **Rastro da conversa**: o botão de rota no topo da conversa abre o passo a passo dela: o que
   cada agente pensou (modelo, tokens e tempo), as ferramentas chamadas com os argumentos e um
   trecho da resposta (verde deu certo, vermelho deu erro), aprovações humanas e a resposta. No
@@ -172,10 +194,20 @@ O Brain não espera só você perguntar:
 
 ![Rotinas](docs/img/ui-rotinas.png)
 
+### Refazer uma resposta ou editar a pergunta
+
+A seta circular da última resposta pede outra; o lápis de qualquer mensagem sua abre o texto para
+corrigir e mandar de novo. A conversa volta para antes daquela mensagem: o que veio depois sai da
+tela, do que o modelo lê, das aprovações pendentes e das lembranças de conversa. Os anexos vão junto.
+O que já foi feito fora do Brain (uma escrita aprovada) não se desfaz, e por isso uma resposta com
+ação aprovada não tem o botão de refazer. O rastro continua mostrando tudo, com o que custou.
+
+![Editando uma pergunta já enviada](docs/img/ui-refazer.png)
+
 ### Memória de longo prazo
 
 O Brain lembra de conversas anteriores. É um `BaseMemoryService` próprio do ADK
-(`src/megabrain/memory.py`), no Postgres do cluster com **pgvector** (o Qdrant da versão antiga
+(`src/brain/memory.py`), no Postgres do cluster com **pgvector** (o Qdrant da versão antiga
 não existe mais no cluster):
 
 - **Fatos**: coisas duradouras que você disse ("prefiro deploys depois das 22h"). O agente salva
@@ -197,7 +229,7 @@ Regras de segurança:
   próprias memórias; rotas de escrita exigem o cabeçalho anti-CSRF.
 - Toda gravação e remoção vai para a auditoria (`memory_write`, `memory_delete`) só com tamanho
   e hash, nunca o texto.
-- O Telegram fala como o primeiro admin de `MEGABRAIN_USERS`: o que você conta lá, ele lembra
+- O Telegram fala como o primeiro admin de `BRAIN_USERS`: o que você conta lá, ele lembra
   na web e vice-versa. Cada usuário tem a própria memória; ninguém lê a de outro.
 
 ### Base de conhecimento (RAG com pgvector)
@@ -258,7 +290,8 @@ aprovação** (o mesmo card Aprovar/Negar das escritas, mesmo numa ferramenta de
 Regras de segurança:
 - **só restringem ou avisam**: nenhum hook libera ferramenta, sobe o modo de um servidor ou
   pula uma aprovação. Rodam depois dos guardrails (kill switch e orçamento valem antes);
-- **nada executa**: os hooks dos agent plugins (comandos, scripts) continuam ignorados;
+- **nada executa aqui**: hooks com código vêm só de agent plugins, com permissão própria
+  (veja [Plugins](#plugins-skills-subagentes-servidores-mcp-e-hooks-num-pacote-só));
 - "pedir aprovação" bloqueia membros, identidades desconhecidas e A2A, que não aprovam;
 - o aviso leva só o nome do hook, a ferramenta e o agente, nunca argumentos nem resultado;
 - texto com cara de segredo é recusado; só admin acessa `/api/hooks` (anti-CSRF) e cada
@@ -285,9 +318,17 @@ Regras de segurança (instruções são tratadas como código, igual às skills 
 - só admin acessa `/api/agents`, com o cabeçalho anti-CSRF; cada mudança vai para a auditoria
   (`agent_config`) só com nome, tamanho, hash, integrações e skills.
 
+**Histórico.** Cada gravação de um agente ou de uma skill da tela, inclusive as que o agente principal
+faz pela conversa, guarda uma cópia (as 30 últimas). O botão de relógio mostra o que cada versão
+mudou, quem mudou e restaura a que você escolher; restaurar passa pelas mesmas validações de
+salvar. O que foi removido fica em **Removidos** até alguém restaurar ou apagar de vez, que some
+também com o histórico.
+
+![Histórico de um agente, com a diferença entre as versões](docs/img/ui-historico.png)
+
 ### Agente principal: cria, edita e conversa com os outros agentes
 
-O coordenador (`megabrain`) é o agente principal: existe sempre, não fica no banco e não pode
+O coordenador (`brain`) é o agente principal: existe sempre, não fica no banco e não pode
 ser removido. Pela conversa ele tem quatro ferramentas para os agentes da tela:
 
 | Ferramenta | O que faz | Aprovação |
@@ -310,18 +351,33 @@ Regras de segurança:
 - cada mudança vai para a auditoria (`agent_config`, `via: chat`) só com nome, tamanho e hash;
   cada conversa, como `agent_ask`. `CUSTOM_AGENTS_TOOLS_ENABLED=false` tira as ferramentas.
 
-### Plugins: skills, subagentes e servidores MCP num pacote só
+### Menções: `@agente` e `/skill` no campo de mensagem
+
+Sem menção, o Brain escolhe o especialista pela descrição. Para escolher você mesmo, comece a
+mensagem com `@` (qualquer agente: integração, tela Agentes ou plugin) ou `/` (uma skill). A lista
+abre enquanto você digita; setas e Enter escolhem, Esc fecha. O botão **Conversar** da tela Agentes
+abre uma conversa já endereçada.
+
+![Lista de agentes aberta pelo @](docs/img/ui-mencoes.png)
+
+- O encaminhamento é do servidor, não do modelo: o coordenador chama o agente direto e só depois
+  escreve a resposta. O agente recebe o pedido e as últimas falas da conversa, como dado.
+- Vale também no Telegram e no pedido de uma rotina (`@plantonista algo caiu esta noite?`).
+- Nada muda nas permissões: orçamento, limites, hooks e aprovação de escrita valem igual.
+- `@nome` que não existe, sozinho ou junto de um anexo segue para o modelo decidir.
+
+### Plugins: skills, subagentes, servidores MCP e hooks num pacote só
 
 A tela **Plugins** (só admin) instala [Agent Plugins](https://agent-plugins.org) direto do GitHub:
 cole `dono/repositorio`, `dono/repositorio/pasta`, um link do GitHub, ou abra um marketplace.
 
 ![Plugins](docs/img/ui-plugins.png)
 
-| Formato | Manifesto | Skills | MCP | Subagentes |
-|---|---|---|---|---|
-| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` | `<domínio-do-cliente>/agents/` e `agents/` |
-| Claude Code, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos, ou `plugin.json` sem `$schema` | `skills/` e as pastas do manifesto | `.mcp.json`, `mcp.json`, `mcp_config.json` e `mcpServers` | `agents/` ou o campo `agents` |
-| Codex | `.codex-plugin/plugin.json` | igual | igual | o Codex não documenta subagentes em plugins; se houver `agents/*.toml`, é lido |
+| Formato | Manifesto | Skills | MCP | Subagentes | Hooks |
+|---|---|---|---|---|---|
+| Agent Plugins 1.0.0 e 1.1.0 (padrão aberto) | `plugin.json` | `skills/` | `mcp.json` (remoto e stdio) | `<domínio-do-cliente>/agents/` e `agents/` | `hooks.json` (só na 1.1.0) |
+| Claude Code, Cursor, Copilot, Antigravity | `.claude-plugin/plugin.json` e parecidos, ou `plugin.json` sem `$schema` | `skills/` e as pastas do manifesto | `.mcp.json`, `mcp.json`, `mcp_config.json` e `mcpServers` | `agents/` ou o campo `agents` | ignorados |
+| Codex | `.codex-plugin/plugin.json` | igual | igual | o Codex não documenta subagentes em plugins; se houver `agents/*.toml`, é lido | ignorados |
 
 O padrão aberto só define skills, MCP e hooks. Subagentes ficam na pasta de extensão de cada
 cliente (ex.: `com.github.copilot/agents/revisor.agent.md`); o Brain lê a de qualquer cliente e
@@ -335,8 +391,10 @@ Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
   revisou.
 - **Fixado no commit:** o plugin fica no banco (`mb_plugins`) e nunca se atualiza sozinho.
   "Atualizar" mostra o que muda e pede confirmação.
-- **Nada do pacote executa:** hooks, scripts, comandos e servidores stdio são ignorados.
-  As skills perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
+- **Código só com permissão:** os hooks e os servidores MCP stdio do padrão aberto ficam parados
+  até um admin marcar "Permitir que este plugin rode código" (detalhes abaixo). Scripts de skill,
+  comandos de barra e hooks ou stdio dos outros formatos nunca rodam.
+- **Skills viram só texto.** Elas perdem `allowed-tools` e qualquer metadado extra, e ganham o prefixo do plugin.
 - **Subagentes viram especialistas:** o Brain aciona pela descrição. Rodam com o modelo, o
   orçamento e a auditoria do Brain, sempre em somente leitura, e só enxergam as skills e os
   servidores MCP do próprio plugin. `model`, `hooks`, `permissionMode` e `mcpServers` são
@@ -345,10 +403,39 @@ Marketplaces são repositórios com `marketplace.json`. Os sugeridos ficam em
 - **Serviços do seu cluster:** o `mcp.json` pode indicar o endereço interno e pedir a identidade
   GitHub ([docs/mcp-auth.md](docs/mcp-auth.md#publicar-o-servidor-como-agent-plugin)). Ela só vai
   para `*.svc.cluster.local`, e a revisão mostra.
-- **MCP em somente leitura:** só servidores remotos com https. Aparecem em Integrações, onde cada
+- **MCP em somente leitura:** os remotos exigem https. Aparecem em Integrações, onde cada
   pessoa conecta a própria conta. Se uma atualização muda a URL, as credenciais são apagadas.
 
-Desligar ou remover um plugin vale para as skills, os subagentes e os servidores dele de uma vez. Cada mudança vai
+#### Hooks e servidores locais
+
+| Evento do `hooks.json` | Quando roda | O que pode responder |
+|---|---|---|
+| `SessionStart` | antes da primeira resposta de uma conversa nova | contexto |
+| `UserPromptSubmit` | antes de o modelo ver a mensagem | contexto ou bloqueio |
+| `PreToolUse` | antes de cada ferramenta, também dos especialistas | bloqueio (`allow` não dispensa aprovação) |
+| `PostToolUse` | depois de cada ferramenta que rodou | contexto |
+| `Stop` | quando o coordenador vai encerrar | pedir para continuar, até 3 vezes seguidas |
+
+- **A permissão vale para aquele pacote.** Ela fica presa ao sha256 dos arquivos; uma atualização
+  com código diferente chega desmarcada. O interruptor na lista desliga na hora.
+- **Isolamento do kernel** ([`plugin_sandbox.py`](src/brain/plugin_sandbox.py), Landlock e
+  seccomp): o comando lê só o pacote e o sistema, grava só na pasta dele (`PLUGIN_DATA`) e não
+  recebe nenhuma variável do Brain. Segredos, banco, sessões e o token do Kubernetes ficam fora do
+  alcance. Precisa de Linux 5.13 ou mais novo com Landlock ligado, sem mudar nada no pod. **Sem
+  isso, nada roda**, e a tela avisa.
+- **Rede:** os hooks não têm. Os servidores MCP stdio têm, inclusive para outros serviços do
+  cluster: leve isso em conta na revisão.
+- **O que os hooks recebem:** a mensagem, os argumentos e os resultados das ferramentas, sem os
+  tokens de formato conhecido. O contexto que devolvem chega ao modelo marcado como dado.
+- **Falha não bloqueia:** erro, resposta inválida ou demora (`PLUGIN_HOOK_TIMEOUT_SECONDS`, 10 s)
+  não decide nada, como manda o padrão. Por isso um hook não substitui as Proteções. Tudo vai para
+  a auditoria (`plugin_hook`) sem o conteúdo.
+- **Programas disponíveis na imagem:** `python3`, `node`, `sh` e o que vier no pacote, com as
+  dependências junto. `npx` e `uvx` não existem ali: baixariam código que ninguém revisou.
+- **Servidor stdio:** só as ferramentas com `readOnlyHint=true` aparecem, e o pacote não recebe
+  credenciais.
+
+Desligar ou remover um plugin vale para as skills, os subagentes, os servidores e os hooks dele de uma vez. Cada mudança vai
 para a auditoria (`plugin_config`) com repositório, commit e hash.
 
 ### A2A: o Brain como agente de outros agentes
@@ -356,8 +443,8 @@ para a auditoria (`plugin_config`) com repositório, commit e hash.
 Com `A2A_ENABLED=true`, o Brain fala [A2A](https://a2a-protocol.org) 1.0 (e aceita clientes
 0.3):
 
-- `POST /a2a/megabrain`: JSON-RPC (SendMessage, streaming, tarefas).
-- `GET /a2a/megabrain/.well-known/agent-card.json`: Agent Card com o esquema `github` (bearer) e
+- `POST /a2a/brain`: JSON-RPC (SendMessage, streaming, tarefas).
+- `GET /a2a/brain/.well-known/agent-card.json`: Agent Card com o esquema `github` (bearer) e
   uma skill por especialista. O card se atualiza quando um MCP novo é cadastrado.
 
 Exemplo com ADK em outro projeto:
@@ -366,9 +453,9 @@ Exemplo com ADK em outro projeto:
 import httpx
 from google.adk.a2a.agent import RemoteA2aAgent
 
-megabrain = RemoteA2aAgent(
-    name="megabrain",
-    agent_card="https://megabrain.example.com/a2a/megabrain/.well-known/agent-card.json",
+brain = RemoteA2aAgent(
+    name="brain",
+    agent_card="https://brain.example.com/a2a/brain/.well-known/agent-card.json",
     httpx_client=httpx.AsyncClient(
         headers={"Authorization": f"Bearer {token_github}"}, timeout=120
     ),
@@ -376,7 +463,7 @@ megabrain = RemoteA2aAgent(
 ```
 
 Regras de segurança:
-- **Mesma autenticação da API.** Token GitHub de um login em `MEGABRAIN_USERS` (um PAT
+- **Mesma autenticação da API.** Token GitHub de um login em `BRAIN_USERS` (um PAT
   sem permissão de repo basta). Card e RPC exigem o token; sem ele, 401.
 - **Sem aprovações via A2A.** Outro agente não substitui um humano: numa sessão A2A, nenhuma
   ferramenta que pede aprovação roda (bloqueio `a2a_write` na auditoria).
@@ -389,7 +476,7 @@ Regras de segurança:
 | Decisão | Motivo |
 |---|---|
 | ADK em Python | É o SDK de referência do ADK (2.x): sub-agentes `single_turn`, `McpToolset`, plugins, confirmação humana nativa e Dev UI. |
-| LiteLLM via `litellm_proxy/<modelo>` | Toda IA passa pelo proxy, com chave virtual própria (`user_id=megabrain`). Provider e fallback ficam com o LiteLLM. |
+| LiteLLM via `litellm_proxy/<modelo>` | Toda IA passa pelo proxy, com chave virtual própria (`user_id=brain`). Provider e fallback ficam com o LiteLLM. |
 | Um especialista por servidor MCP | Modelos `cloud/*` escolhem melhor a ferramenta com poucas tools por agente. |
 | GitHub MCP remoto em read-only + lockdown | Cobre todos os repos. `X-MCP-Lockdown` esconde conteúdo de quem não tem push (anti prompt-injection). |
 | kubernetes-mcp-server por **stdio** dentro do pod | Nenhuma porta nova no cluster. Usa o ServiceAccount do Brain (ClusterRole `view`, que não lê Secrets) + `read_only`, `disable_destructive` e `denied_resources`. |
@@ -421,30 +508,35 @@ A auditoria (`guardrail`, `guardrail_config`) guarda só o tipo e a quantidade, 
 - **Aprovação humana para escrita.** Em `mode: confirm_writes` as tools de escrita pausam com
   `adk_request_confirmation` (botões no Telegram ou card na Dev UI). Nada roda antes do "Aprovar".
 - **Auditoria imutável.** Toda mensagem (só o hash), chamada e resultado de tool vão para
-  `data/audit/audit.jsonl` com hash-chain. `megabrain audit-verify` detecta adulteração.
+  `data/audit/audit.jsonl` com hash-chain. `brain audit-verify` detecta adulteração.
 - **Kill switch.** Arquivo `data/KILL` ou `/kill` no Telegram param modelo e tools na hora.
+- **Conversas longas.** Passou de `CONTEXT_SUMMARY_TOKENS` tokens de entrada (padrão 80.000, ajustável
+  em Configurações, 0 desliga), as mensagens antigas viram um resumo só para o modelo: a conversa
+  não estoura o limite dele nem fica mais cara a cada pergunta. Na tela nada some, e o rastro
+  mostra o resumo e o que ele custou. O resumo respeita kill switch e orçamento, conta no uso da
+  pessoa e, se falhar, a conversa segue inteira.
 - **Orçamento.** `DAILY_LLM_CALL_CAP` por dia (persistido no banco) e `MAX_LLM_CALLS_PER_RUN` por
   pedido; teto opcional em dólar por dia (`DAILY_SPEND_CAP_USD`, lido do LiteLLM).
 - **API autenticada com GitHub.** Toda rota (menos `/healthz`) exige token GitHub de um login em
-  `MEGABRAIN_USERS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
+  `BRAIN_USERS`, via `Authorization: Bearer` ou `X-Forwarded-Access-Token` do oauth2-proxy.
   WebSockets (`/run_live` do ADK) são recusados: a UI não usa e eles ficavam fora da checagem.
-- **Multiusuário com allowlist.** `MEGABRAIN_USERS=login:papel:Nome,...` (sem padrão no código:
+- **Multiusuário com allowlist.** `BRAIN_USERS=login:papel:Nome,...` (sem padrão no código:
   sem a variável, ninguém entra). Usuários continuam fora do banco de propósito: quem entra é
   decidido no deploy, nunca pela tela. Cada login só acessa as próprias sessões (`/apps/*/users/<login>/…`
   e o `user_id` de `/run`/`/run_sse` precisam ser o próprio login, para o admin também), a própria
   memória e os próprios eventos da auditoria. Membros não abrem configurações, não reindexam, não
   usam as rotas de dev/eval do ADK e não aprovam escrita (bloqueio `member_write`). Para liberar
-  alguém: adicione o login em `MEGABRAIN_USERS` **e** no `--github-user` do oauth2-proxy.
-- **Grupos por e-mail.** `MEGABRAIN_GROUPS=nome=papel:email,@dominio;...` (também só no deploy)
+  alguém: adicione o login em `BRAIN_USERS` **e** no `--github-user` do oauth2-proxy.
+- **Grupos por e-mail.** `BRAIN_GROUPS=nome=papel:email,@dominio;...` (também só no deploy)
   libera quem tem um e-mail **verificado** na conta GitHub que case com um grupo: primeiro o
   e-mail exato, depois o domínio, na ordem dos grupos. O papel vem do grupo e é recalculado a
   cada validação do token (5 minutos de cache); tirar o e-mail do grupo tira o acesso no próximo
   ciclo. Os e-mails vêm de `GET /user/emails` (escopo `user:email`, que o oauth2-proxy já pede);
-  sem o escopo, a pessoa fica de fora. Quem está em `MEGABRAIN_USERS` mantém o papel de lá. O
+  sem o escopo, a pessoa fica de fora. Quem está em `BRAIN_USERS` mantém o papel de lá. O
   oauth2-proxy também precisa deixar essas pessoas entrarem (`--email-domain` ou
   `--authenticated-emails-file`). A tela de usuários mostra o grupo ao lado do papel. Limites:
   quem entra por grupo só aparece na tela depois do primeiro acesso, e o Telegram continua
-  falando como o primeiro admin de `MEGABRAIN_USERS`.
+  falando como o primeiro admin de `BRAIN_USERS`.
 - **Segredos só no ambiente ou cifrados no banco.** O YAML de MCP recusa `Authorization` literal e
   recusa mandar token por `http://` fora de `*.svc.cluster.local`. O subprocesso stdio não herda o
   ambiente. Tokens cadastrados pela tela/CLI vão cifrados com Fernet (`MCP_SECRETS_KEY`).
@@ -454,9 +546,9 @@ A auditoria (`guardrail`, `guardrail_config`) guarda só o tipo e a quantidade, 
 
 ```bash
 uv sync
-cp .env.example .env          # preencha LITELLM_API_KEY, MEGABRAIN_USERS, MCP_SECRETS_KEY (e tokens)
-uv run megabrain check        # homologa LiteLLM + cada servidor MCP de verdade
-uv run megabrain serve --web  # API ADK + Dev UI em :8080 (auth GitHub)
+cp .env.example .env          # preencha LITELLM_API_KEY, BRAIN_USERS, MCP_SECRETS_KEY (e tokens)
+uv run brain check        # homologa LiteLLM + cada servidor MCP de verdade
+uv run brain serve --web  # API ADK + Dev UI em :8080 (auth GitHub)
 ```
 
 Com Docker (build da imagem + Postgres com pgvector, segredos só no `.env`):
@@ -472,11 +564,11 @@ Chamada pela API do ADK:
 
 ```bash
 curl -s localhost:8080/run -H "Authorization: Bearer $(gh auth token)" -H 'content-type: application/json' \
-  -d '{"appName":"megabrain","userId":"<seu-login>","sessionId":"s1",
+  -d '{"appName":"brain","userId":"<seu-login>","sessionId":"s1",
        "newMessage":{"role":"user","parts":[{"text":"o CI do meu-app passou e o pod está saudável?"}]}}'
 ```
 
-No cluster: imagem `ghcr.io/juninmd/megabrain`, um Deployment com o ServiceAccount de leitura,
+No cluster: imagem `ghcr.io/juninmd/brain`, um Deployment com o ServiceAccount de leitura,
 Postgres com pgvector e um oauth2-proxy com login GitHub na frente (exemplo de manifests com
 Argo CD + External Secrets em `juninmd/app-charts`, pasta `megabrain/`).
 
@@ -486,7 +578,7 @@ Tabelas criadas sozinhas no primeiro uso (`CONFIG_DB_URL`, padrão = `MEMORY_DB_
 
 | Tabela | O que guarda | Onde se edita |
 |---|---|---|
-| `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `megabrain mcp import` |
+| `mb_mcp_servers` | MCPs dos plugins e os cadastrados à mão (HTTP), segredo cifrado | Plugins, Integrações > Servidores ou `brain mcp import` |
 | `mb_user_credentials` | token pessoal / OAuth de cada login, cifrado | Integrações > Minhas contas |
 | `mb_skills` | SKILL.md criados na tela | Skills |
 | `mb_hooks` | hooks declarativos (momento, filtro, ação) | Hooks |
@@ -505,14 +597,14 @@ a partir do repositório de cada um. Para um servidor que não tem plugin, use a
 o terminal (o segredo vem de variável de ambiente):
 
 ```bash
-cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- megabrain mcp import - --login <seu-login>
+cat <<'YAML' | kubectl -n megabrain exec -i deploy/megabrain -- brain mcp import - --login <seu-login>
 servers:
   - name: meu_app
     description: "meu-app: o que ele sabe responder"
     url: http://meu-app.meu-ns.svc.cluster.local:3000/mcp
     auth: github_identity        # none | github_identity | secret (com secret_env: VAR)
 YAML
-kubectl -n megabrain exec deploy/megabrain -- megabrain mcp list
+kubectl -n megabrain exec deploy/megabrain -- brain mcp list
 ```
 
 ## Integrações MCP

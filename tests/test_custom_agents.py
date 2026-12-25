@@ -14,16 +14,16 @@ from google.adk.runners import InMemoryRunner
 from google.adk.tools.function_tool import FunctionTool
 from google.genai import types
 
-from megabrain import custom_agents
-from megabrain.config import Settings
-from megabrain.custom_agents import AgentError, AgentStore, CustomAgent
-from megabrain.factory import build_app, current_time
-from megabrain.mcp_registry import ServerSpec
-from megabrain.mcp_store import McpStore, ServerInput
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.skills import library_from_settings
-from megabrain.users import UserDirectory
+from brain import custom_agents, versions
+from brain.config import Settings
+from brain.custom_agents import AgentError, AgentStore, CustomAgent
+from brain.factory import build_app, current_time
+from brain.mcp_registry import ServerSpec
+from brain.mcp_store import McpStore, ServerInput
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.skills import library_from_settings
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm, dump_config_db
 from tests.test_users import ADMIN, MARIA, MapVerifier
 
@@ -58,7 +58,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
             "mcp_servers_file": empty,
             "skills_dir": skills,
             "mcp_secrets_key": SecretStr(Fernet.generate_key().decode()),
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     servers = McpStore(out)
@@ -129,7 +129,7 @@ async def test_agent_runs_with_only_its_servers_and_skills(
         return FunctionTool(current_time)
 
     monkeypatch.setattr(custom_agents, "build_toolset", fake_toolset)
-    monkeypatch.setattr("megabrain.factory.build_toolset", lambda *_: FunctionTool(current_time))
+    monkeypatch.setattr("brain.factory.build_toolset", lambda *_: FunctionTool(current_time))
     call = types.Part.from_function_call(name="custom_release", args={"request": "status?"})
     llm = ScriptedLlm(
         script=[
@@ -142,7 +142,7 @@ async def test_agent_runs_with_only_its_servers_and_skills(
     app = build_app(s, {}, model=llm)
     assert [a.name for a in app.root_agent.sub_agents][-1] == "custom_release"
     runner = InMemoryRunner(app=app)
-    session = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     message = types.Content(role="user", parts=[types.Part(text="como está a release?")])
     async for _ in runner.run_async(user_id="juninmd", session_id=session.id, new_message=message):
         pass
@@ -248,4 +248,6 @@ def test_agents_api_is_admin_only_audited_and_reloads(s: Settings) -> None:
     assert all(c["by"] == "juninmd" for c in changes)
     assert all("acompanha releases" not in json.dumps(c) for c in changes)
     assert changes[0]["sha256"] and json.loads(changes[0]["servers"]) == ["deploys", "logs"]
-    assert "release" not in dump_config_db(s)  # removido de verdade
+    # A última cópia fica no histórico (dá para desfazer); some quando ele é apagado.
+    versions.purge(s, "agent", "release")
+    assert "release" not in dump_config_db(s)

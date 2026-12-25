@@ -1,4 +1,4 @@
-"""Sobe o megabrain local com um modelo roteirizado e MCPs fictícios (sem LiteLLM nem tokens).
+"""Sobe o Brain local com um modelo roteirizado e MCPs fictícios (sem LiteLLM nem tokens).
 
 Uso: uv run python scripts/demo/serve_demo.py  -> http://127.0.0.1:8080
 Serve para ver/fotografar a UI (web/dist) e homologar o fluxo A2UI ponta a ponta.
@@ -24,12 +24,12 @@ from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 from pydantic import SecretStr
 
-from megabrain.a2ui_catalog import CATALOG_ID
-from megabrain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
-from megabrain.config import Settings
-from megabrain.github_auth import GitHubTokenVerifier
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
+from brain.a2ui_catalog import CATALOG_ID
+from brain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
+from brain.config import Settings
+from brain.github_auth import GitHubTokenVerifier
+from brain.runtime import AppRuntime
+from brain.server import create_server
 
 HERE = Path(__file__).parent
 ROOT = HERE.parents[1]
@@ -231,8 +231,13 @@ def _json_in(value: Any) -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+def _size(part: types.Part) -> int:
+    data = part.function_call or part.function_response
+    return len(part.text or "") + (len(data.model_dump_json()) if data else 0)
+
+
 def _metered(llm_request: LlmRequest, response: LlmResponse) -> LlmResponse:
-    size = sum(len(p.text or "") for c in llm_request.contents for p in c.parts or [])
+    size = sum(_size(p) for c in llm_request.contents for p in c.parts or [])
     response.usage_metadata = types.GenerateContentResponseUsageMetadata(
         prompt_token_count=1800 + size // 3, candidates_token_count=60
     )
@@ -268,6 +273,9 @@ class DemoLlm(BaseLlm):
                 ),
             )
             return
+        if text.startswith("Resuma a conversa abaixo"):
+            yield _metered(llm_request, _text(SUMMARY_ANSWER))
+            return
         # Um pouco de espera e tokens plausíveis, para o rastro da conversa ter o que mostrar.
         await asyncio.sleep(0.35)
         yield _metered(llm_request, self._step(tools, last))
@@ -280,7 +288,9 @@ class DemoLlm(BaseLlm):
                 return _text(ATTACHMENT_ANSWER)
             if text.startswith("[Rotina agendada"):
                 return _text(ROUTINE_ANSWER)
-            if fr and fr.name == "cluster_agent":
+            if fr and fr.name == "load_skill":
+                return _text(SKILL_ANSWER)
+            if fr and fr.name in ("cluster_agent", "custom_plantonista"):
                 data = _json_in(fr.response)
                 if "pods" not in data:
                     result = _mcp_text(fr.response)
@@ -296,7 +306,7 @@ class DemoLlm(BaseLlm):
                     "CrashLoopBackOff (7 reinícios). Montei o painel abaixo:",
                     a2ui_payload=cluster_ui(data),
                 )
-            if fr and fr.name == "github_agent":
+            if fr and fr.name in ("github_agent", "custom_revisor_de_prs"):
                 return _call(
                     A2UI_TOOL_NAME,
                     "Achei 4 PRs abertos. Três estão com CI verde e prontos para revisão:",
@@ -330,6 +340,21 @@ class DemoLlm(BaseLlm):
                         "`ask_agent` e vira especialista na próxima mensagem."
                     )
                 return _text(f"Não criei: {data.get('error') or 'aprovação negada'}.")
+            if fr and fr.name == "update_agent":
+                data = _json_in(fr.response)
+                return _text(
+                    f"Pronto: mudei o agente **{data['updated']}**. A versão de antes ficou no "
+                    "histórico, na tela Agentes."
+                    if data.get("updated")
+                    else f"Não mudei: {data.get('error') or 'aprovação negada'}."
+                )
+            if "update_agent" in tools and "agente" in low and "mude" in low:
+                return _call(
+                    "update_agent",
+                    "Vou mudar só as instruções do **revisor_de_prs**:",
+                    name="revisor_de_prs",
+                    instruction=REVIEWER_V3,
+                )
             if "create_agent" in tools and "agente" in low and ("crie" in low or "cria" in low):
                 return _call(
                     "create_agent",
@@ -370,6 +395,23 @@ ATTACHMENT_ANSWER = (
     "3. A memória do nó passou de 80%.\n\n"
     "Quer que eu confira o estado atual no cluster?"
 )
+REVIEWER_V3 = (
+    "Você revisa PRs.\n1. Leia o diff, os checks e os comentários.\n"
+    "2. Liste os riscos em ordem de gravidade e diga se dá para mergear.\n"
+    "3. Se mexer em banco ou autenticação, peça uma segunda revisão."
+)
+SKILL_ANSWER = (
+    "Resumo dos PRs abertos, pela receita **resumo-de-prs**:\n\n"
+    "- **Prontos**: 3, todos com CI verde.\n"
+    "- **Travado**: 1, esperando o CI do app-charts.\n"
+    "- **Primeiro da fila**: o do meu-blog, aberto há mais tempo."
+)
+SUMMARY_ANSWER = (
+    "- Antonio acompanha o cluster k3s-main e pediu o estado várias vezes.\n"
+    "- cluster_agent: 5 pods; fila-worker (namespace fila) em CrashLoopBackOff, 7 reinícios; "
+    "nó com CPU 41% e memória 68%.\n"
+    "- Em aberto: decidir se reinicia o fila-worker. Nada foi aprovado ainda."
+)
 ROUTINE_ANSWER = (
     "Resumo da noite:\n\n- **Cluster**: 41 pods saudáveis; o **fila-worker** "
     "reiniciou 7 vezes (CrashLoopBackOff).\n"
@@ -386,8 +428,8 @@ async def seed_extras(runtime: AppRuntime) -> None:
     from google.adk.runners import Runner
     from google.adk.sessions import DatabaseSessionService
 
-    from megabrain.config_db import get_engine, usage_agents, usage_days
-    from megabrain.routines import Routine, RoutineStore
+    from brain.config_db import get_engine, usage_agents, usage_days
+    from brain.routines import Routine, RoutineStore
 
     settings = runtime.settings
     service = DatabaseSessionService(db_url=settings.session_db_url)
@@ -415,7 +457,26 @@ async def seed_extras(runtime: AppRuntime) -> None:
             pass
     await runner.close()
 
-    from megabrain.evals import EvalCase, EvalStore, EvalSuite
+    from brain.feedback import FeedbackStore, VoteBody
+
+    votes = FeedbackStore(settings)
+    for i, vote in enumerate(["up"] * 11 + ["down"]):
+        votes.save(
+            "maria",
+            VoteBody(
+                session_id="demo",
+                invocation_id=f"demo-{i}",
+                vote=vote,  # type: ignore[arg-type]
+                note="não olhou o log do pod, só o status" if vote == "down" else "",
+            ),
+            {
+                "question": "Por que o fila-worker está reiniciando?",
+                "answer": "O fila-worker está em CrashLoopBackOff. Reinicie o deployment.",
+                "agents": ["cluster_agent"],
+            },
+        )
+
+    from brain.evals import EvalCase, EvalStore, EvalSuite
 
     evals = EvalStore(settings)
     deploy = EvalSuite(
@@ -515,7 +576,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
         ],
     )
 
-    from megabrain.hooks import Hook, HookStore
+    from brain.hooks import Hook, HookStore
 
     hook_store = HookStore(settings)
     for data in (
@@ -543,7 +604,10 @@ async def seed_extras(runtime: AppRuntime) -> None:
         },
     ):
         hook_store.save(Hook.validate(data), login="juninmd", create=True)
-    from megabrain.custom_agents import AgentStore, CustomAgent
+    from dataclasses import replace
+
+    from brain import versions
+    from brain.custom_agents import AgentStore, CustomAgent
 
     agents = AgentStore(settings)
     for data in (
@@ -573,9 +637,22 @@ async def seed_extras(runtime: AppRuntime) -> None:
         },
     ):
         agents.save(CustomAgent.validate(data), login="juninmd", create=True)
+    # Histórico: o revisor nasceu mais curto e foi melhorado; um agente antigo foi removido.
+    reviewer = agents.get("revisor_de_prs")
+    assert reviewer is not None
+    agents.delete("revisor_de_prs")
+    versions.purge(settings, "agent", "revisor_de_prs")
+    draft = replace(
+        reviewer, instruction="Você revisa PRs.\n1. Leia o diff.\n2. Liste os riscos.", skills=()
+    )
+    agents.save(draft, login="juninmd", create=True)
+    agents.save(reviewer, login="carla", create=False)
+    old = replace(reviewer, name="resumo_do_dia", description="Use para o resumo da manhã.")
+    agents.save(old, login="juninmd", create=True)
+    agents.delete("resumo_do_dia", login="juninmd")
     runtime.reload()
 
-    from megabrain.policies import GuardrailConfig, GuardrailStore
+    from brain.policies import GuardrailConfig, GuardrailStore
 
     GuardrailStore(settings).save(
         GuardrailConfig(
@@ -607,7 +684,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
             usage_days.insert().values(day=today.isoformat(), llm_calls=37, spend_start=base)
         )
         for agent, tin, tout in [
-            ("megabrain", 410_000, 52_000),
+            ("brain", 410_000, 52_000),
             ("cluster_agent", 260_000, 31_000),
             ("github_agent", 190_000, 22_000),
             ("meu_blog_agent", 70_000, 9_000),
@@ -617,8 +694,8 @@ async def seed_extras(runtime: AppRuntime) -> None:
                     day=today.isoformat(), agent=agent, calls=40, tokens_in=tin, tokens_out=tout
                 )
             )
-    from megabrain.config_db import usage_users
-    from megabrain.users import UserDirectory
+    from brain.config_db import usage_users
+    from brain.users import UserDirectory
 
     # Quem entrou por grupo de e-mail aparece na tela depois do primeiro acesso.
     groups = UserDirectory.from_settings(settings)
@@ -647,7 +724,7 @@ async def seed_extras(runtime: AppRuntime) -> None:
                         tokens_out=tout,
                     )
                 )
-    from megabrain.limits import LimitsConfig, LimitsStore, UserLimit
+    from brain.limits import LimitsConfig, LimitsStore, UserLimit
 
     LimitsStore(settings).save(
         LimitsConfig(
@@ -726,15 +803,15 @@ async def seed_memory(runtime: AppRuntime) -> None:
         )
         events.append(
             Event(
-                author="megabrain",
+                author="brain",
                 invocation_id=f"seed{i}",
                 timestamp=ts + 5,
                 content=types.Content(role="model", parts=[types.Part(text=a)]),
             )
         )
-    await svc.add_events_to_memory(app_name="megabrain", user_id="juninmd", events=events)
+    await svc.add_events_to_memory(app_name="brain", user_id="juninmd", events=events)
     await svc.add_facts(
-        app_name="megabrain",
+        app_name="brain",
         user_id="juninmd",
         texts=[
             "Antonio prefere deploys depois das 22h, fora do horário de uso",
@@ -749,7 +826,7 @@ async def seed_memory(runtime: AppRuntime) -> None:
     if store is None or indexer is None:
         return
     sources = {
-        "juninmd/megabrain": ROOT,
+        "juninmd/brain": ROOT,
         "juninmd/app-charts": ROOT.parent / "app-charts",
     }
     for repo, base in sources.items():
@@ -767,7 +844,7 @@ async def seed_memory(runtime: AppRuntime) -> None:
             )
     indexer.status.finished_at = datetime.now(UTC).isoformat(timespec="seconds")
     indexer.status.repos = {
-        "juninmd/megabrain": {"ok": True, "documents": 4, "updated": 4, "removed": 0},
+        "juninmd/brain": {"ok": True, "documents": 4, "updated": 4, "removed": 0},
         "juninmd/app-charts": {"ok": True, "documents": 2, "updated": 0, "removed": 0},
     }
     await store.close()
@@ -826,7 +903,7 @@ def main() -> None:
     import demo_plugins
 
     demo_plugins.install()
-    data = Path(tempfile.mkdtemp(prefix="megabrain-demo-"))
+    data = Path(tempfile.mkdtemp(prefix="brain-demo-"))
     registry = data / "mcp.yaml"
     registry.write_text(
         f"""
@@ -867,11 +944,12 @@ servers:
         _env_file=None,
         plugin_marketplaces_file=marketplaces,
         litellm_api_key=SecretStr("demo"),
-        megabrain_users="juninmd:admin:Antonio,maria:member:Maria,joao:member:João",
-        megabrain_groups="plataforma=admin:carla@empresa.com;time=member:@empresa.com",
-        megabrain_owner_name="Antonio",
+        brain_users="juninmd:admin:Antonio,maria:member:Maria,joao:member:João",
+        brain_groups="plataforma=admin:carla@empresa.com;time=member:@empresa.com",
+        brain_owner_name="Antonio",
         mcp_servers_file=registry,
         audit_dir=data / "audit",
+        plugin_code_dir=data / "plugins",
         kill_file=data / "KILL",
         session_db_url=f"sqlite+aiosqlite:///{data / 'sessions.db'}",
         webui_dir=ROOT / "web" / "dist",
@@ -880,9 +958,10 @@ servers:
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{data / 'memory.db'}"),
         memory_embedding_model="",  # demo sem LiteLLM: busca só por texto
         knowledge_refresh_hours=0,
+        context_summary_tokens=20_000,  # baixo, para o resumo aparecer em poucas perguntas
         github_token=SecretStr("demo-sem-rede"),  # só para a tela mostrar o indexador ativo
         knowledge_repos=[
-            "juninmd/megabrain",
+            "juninmd/brain",
             "juninmd/app-charts",
             "juninmd/meu-blog",
             "juninmd/loja-exemplo",

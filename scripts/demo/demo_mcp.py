@@ -25,7 +25,7 @@ if KIND == "cluster":
                     "restarts": 0,
                 },
                 {"ns": "ai", "name": "litellm", "status": "Running", "restarts": 1},
-                {"ns": "megabrain", "name": "megabrain", "status": "Running", "restarts": 0},
+                {"ns": "brain", "name": "brain", "status": "Running", "restarts": 0},
                 {
                     "ns": "fila",
                     "name": "fila-worker",
@@ -48,15 +48,15 @@ elif KIND == "github":
         return {
             "prs": [
                 {
-                    "repo": "megabrain",
+                    "repo": "brain",
                     "number": 13,
-                    "title": "Refaz o megabrain com ADK + A2UI",
+                    "title": "Refaz o Brain com ADK + A2UI",
                     "checks": "success",
                 },
                 {
                     "repo": "app-charts",
                     "number": 126,
-                    "title": "Deploy do megabrain no K3s",
+                    "title": "Deploy do Brain no K3s",
                     "checks": "success",
                 },
                 {

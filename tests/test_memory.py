@@ -1,6 +1,6 @@
 """Memória de longo prazo: serviço (SQLite e Postgres+pgvector), ferramentas, plugin e API.
 
-O backend Postgres roda quando `MEGABRAIN_TEST_PG_URL` aponta para um Postgres com
+O backend Postgres roda quando `BRAIN_TEST_PG_URL` aponta para um Postgres com
 pgvector (o CI sobe `pgvector/pgvector:pg18` como service container).
 """
 
@@ -24,29 +24,29 @@ from google.adk.models.llm_response import LlmResponse
 from google.adk.runners import InMemoryRunner
 from google.genai import types
 
-from megabrain.audit import AuditLog
-from megabrain.config import Settings
-from megabrain.factory import build_app, make_memory
-from megabrain.guardrails import DailyBudget, GuardrailsPlugin
-from megabrain.memory import (
+from brain.audit import AuditLog
+from brain.config import Settings
+from brain.factory import build_app, make_memory
+from brain.guardrails import DailyBudget, GuardrailsPlugin
+from brain.memory import (
     EPISODE,
     FACT,
     REDACTED,
+    BrainMemoryService,
     Embedder,
-    MegabrainMemoryService,
     _terms,
     grounded_in,
     make_owner_resolver,
     redact,
 )
-from megabrain.memory_tools import MemoryPlugin
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
+from brain.memory_tools import MemoryPlugin
+from brain.runtime import AppRuntime
+from brain.server import create_server
 from tests.conftest import ScriptedLlm
 from tests.test_github_auth import StaticVerifier
 
-PG_URL = os.environ.get("MEGABRAIN_TEST_PG_URL", "")
-OK = {"Authorization": "Bearer good", "X-Megabrain-Request": "1"}
+PG_URL = os.environ.get("BRAIN_TEST_PG_URL", "")
+OK = {"Authorization": "Bearer good", "X-Brain-Request": "1"}
 DIM = 64
 
 
@@ -76,7 +76,7 @@ def _user(text: str, inv: str = "i1") -> Event:
     )
 
 
-def _answer(text: str, inv: str = "i1", author: str = "megabrain") -> Event:
+def _answer(text: str, inv: str = "i1", author: str = "brain") -> Event:
     return Event(
         author=author,
         invocation_id=inv,
@@ -87,14 +87,14 @@ def _answer(text: str, inv: str = "i1", author: str = "megabrain") -> Event:
 @pytest.fixture(params=["sqlite", "postgres"])
 async def service(
     request: pytest.FixtureRequest, tmp_path: Path, settings: Settings
-) -> AsyncIterator[MegabrainMemoryService]:
+) -> AsyncIterator[BrainMemoryService]:
     if request.param == "postgres":
         if not PG_URL:
-            pytest.skip("MEGABRAIN_TEST_PG_URL não definido")
+            pytest.skip("BRAIN_TEST_PG_URL não definido")
         url = PG_URL
     else:
         url = f"sqlite+aiosqlite:///{tmp_path / 'mem.db'}"
-    svc = MegabrainMemoryService(
+    svc = BrainMemoryService(
         url,
         embedder=HashEmbedder(),
         owner=make_owner_resolver(settings.model_copy(update={"telegram_chat_id": 42})),
@@ -133,6 +133,11 @@ def test_redact_removes_secrets(secret: str) -> None:
     assert secret not in out
 
 
+def test_redact_twice_is_the_same_as_once() -> None:
+    once = redact("o token: abc123 vazou")
+    assert redact(once) == once
+
+
 def test_redact_keeps_key_name_for_assignments() -> None:
     assert redact("a senha: abc123 e o token=zzz") == (f"a senha: {REDACTED} e o token={REDACTED}")
 
@@ -154,7 +159,7 @@ def test_owner_resolver_maps_telegram_to_owner(settings: Settings) -> None:
 # ---------------------------------------------------------------- serviço
 
 
-async def test_facts_search_list_and_owner_scoping(service: MegabrainMemoryService) -> None:
+async def test_facts_search_list_and_owner_scoping(service: BrainMemoryService) -> None:
     app = _app()
     saved = await service.add_facts(
         app_name=app,
@@ -189,7 +194,7 @@ async def test_facts_search_list_and_owner_scoping(service: MegabrainMemoryServi
 
 
 async def test_vector_search_finds_without_keyword_overlap_in_order(
-    service: MegabrainMemoryService,
+    service: BrainMemoryService,
 ) -> None:
     app = _app()
     await service.add_facts(
@@ -203,7 +208,7 @@ async def test_vector_search_finds_without_keyword_overlap_in_order(
     assert hits[0].score is not None
 
 
-async def test_episodes_from_events_dedupe_and_skip_noise(service: MegabrainMemoryService) -> None:
+async def test_episodes_from_events_dedupe_and_skip_noise(service: BrainMemoryService) -> None:
     app = _app()
     events = [
         _user("o deploy do meu-blog está saudável hoje?"),
@@ -225,7 +230,7 @@ async def test_episodes_from_events_dedupe_and_skip_noise(service: MegabrainMemo
 async def test_search_memory_never_raises(tmp_path: Path) -> None:
     blocker = tmp_path / "arquivo"
     blocker.write_text("x")  # o diretório do banco é um arquivo: abrir falha
-    broken = MegabrainMemoryService(f"sqlite+aiosqlite:///{blocker}/mem.db")
+    broken = BrainMemoryService(f"sqlite+aiosqlite:///{blocker}/mem.db")
     resp = await broken.search_memory(app_name="a", user_id="u", query="qualquer")
     assert resp.memories == []
 
@@ -325,7 +330,7 @@ async def test_agent_remembers_recalls_and_resists_poisoning(settings: Settings)
     app = build_app(s, {}, model=model, guardrails=guard, memory=memory)
     runner = InMemoryRunner(app=app)
     runner.memory_service = memory.service
-    sess = await runner.session_service.create_session(app_name="megabrain", user_id="juninmd")
+    sess = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
 
     async def run(msg: str) -> list[Event]:
         return [
@@ -353,11 +358,9 @@ async def test_agent_remembers_recalls_and_resists_poisoning(settings: Settings)
     )
 
     await memory.drain()
-    facts, _ = await memory.service.list_items(app_name="megabrain", user_id="juninmd", kind=FACT)
+    facts, _ = await memory.service.list_items(app_name="brain", user_id="juninmd", kind=FACT)
     assert [f.text for f in facts] == ["Antonio prefere respostas curtas sobre o cluster"]
-    episodes, _ = await memory.service.list_items(
-        app_name="megabrain", user_id="juninmd", kind=EPISODE
-    )
+    episodes, _ = await memory.service.list_items(app_name="brain", user_id="juninmd", kind=EPISODE)
     assert any("respostas curtas" in e.text for e in episodes)
 
     audit = [json.loads(line) for line in (s.audit_dir / "audit.jsonl").read_text().splitlines()]
@@ -400,7 +403,7 @@ def test_tool_continuation_detection() -> None:
 
     from google.genai import types
 
-    from megabrain.memory import is_tool_continuation
+    from brain.memory import is_tool_continuation
 
     user = SimpleNamespace(role="user", parts=[types.Part(text="oi")])
     tool_response = SimpleNamespace(
@@ -418,7 +421,7 @@ def test_tool_continuation_detection() -> None:
     assert not is_tool_continuation(SimpleNamespace(contents=[]))
 
 
-async def _episodes_then_fact(service: MegabrainMemoryService, app: str) -> None:
+async def _episodes_then_fact(service: BrainMemoryService, app: str) -> None:
     # Episódios que casam melhor que o fato, em número suficiente para vencer o peso extra do fato.
     for i in range(20):
         await service.add_events_to_memory(
@@ -434,7 +437,7 @@ async def _episodes_then_fact(service: MegabrainMemoryService, app: str) -> None
     )
 
 
-async def test_search_by_kind_filters_before_the_cut(service: MegabrainMemoryService) -> None:
+async def test_search_by_kind_filters_before_the_cut(service: BrainMemoryService) -> None:
     app = _app()
     await _episodes_then_fact(service, app)
     top = await service.search(
@@ -455,7 +458,7 @@ def test_memory_api_search_respects_kind_and_limit(settings: Settings) -> None:
         svc = runtime.memory
 
         async def seed() -> None:
-            await _episodes_then_fact(svc, "megabrain")
+            await _episodes_then_fact(svc, "brain")
 
         client.portal.call(seed)
         q = {"q": "deploy meu-blog pods", "kind": "fact", "limit": 1}

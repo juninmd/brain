@@ -1,5 +1,8 @@
-// API de skills (só admin). Mutação exige X-Megabrain-Request (CSRF).
+// API de skills (só admin). Mutação exige X-Brain-Request (CSRF).
 import {ApiError} from './mcpApi';
+import {errorText} from './httpError';
+import {tr} from './i18n';
+import type {Removed} from './versionsApi';
 
 export type SkillSource = 'gitops' | 'custom' | 'plugin';
 export type SkillInfo = {
@@ -14,7 +17,7 @@ export type SkillInfo = {
   plugin: string | null;
 };
 
-const headers = {'Content-Type': 'application/json', 'X-Megabrain-Request': '1'};
+const headers = {'Content-Type': 'application/json', 'X-Brain-Request': '1'};
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
@@ -24,19 +27,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) {
-    let detail = `${res.status} ${res.statusText}`;
-    try {
-      const data = (await res.json()) as {detail?: unknown};
-      if (typeof data.detail === 'string') detail = data.detail;
-    } catch {
-      /* corpo não-JSON */
-    }
-    throw new ApiError(detail);
+    throw new ApiError(await errorText(res));
   }
   return (await res.json()) as T;
 }
 
-export const listSkills = () => call<{enabled: boolean; skills: SkillInfo[]}>('GET', '/api/skills');
+export const listSkills = () => call<{enabled: boolean; skills: SkillInfo[]; removed: Removed[]}>('GET', '/api/skills');
 export const createSkill = (markdown: string) => call<SkillInfo>('POST', '/api/skills', {markdown});
 export const updateSkill = (name: string, markdown: string) =>
   call<SkillInfo>('PUT', `/api/skills/${encodeURIComponent(name)}`, {markdown});
@@ -44,18 +40,7 @@ export const setSkillEnabled = (name: string, enabled: boolean) =>
   call<SkillInfo>('POST', `/api/skills/${encodeURIComponent(name)}/enabled`, {enabled});
 export const deleteSkill = (name: string) => call<{deleted: string}>('DELETE', `/api/skills/${encodeURIComponent(name)}`);
 
-export const SKILL_TEMPLATE = `---
-name: minha-skill
-description: Use quando ... (diga QUANDO o agente deve carregar esta skill).
----
-
-# Título
-
-1. Primeiro passo (qual especialista consultar, o que olhar).
-2. Como montar a resposta.
-
-Regras: somente leitura; ações de escrita precisam de aprovação.
-`;
+export const SKILL_TEMPLATE = tr('---\nname: minha-skill\ndescription: Use quando ... (diga QUANDO o agente deve carregar esta skill).\n---\n\n# Título\n\n1. Primeiro passo (qual especialista consultar, o que olhar).\n2. Como montar a resposta.\n\nRegras: somente leitura; ações de escrita precisam de aprovação.\n');
 
 /** Lê name/description do frontmatter para pré-visualizar antes de salvar. */
 export function previewFrontmatter(md: string): {name: string; description: string} | null {

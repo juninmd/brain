@@ -11,14 +11,14 @@ import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
-from megabrain.audit import AuditLog
-from megabrain.config import Settings
-from megabrain.factory import build_app
-from megabrain.limits import LimitsConfig, LimitsPlugin, LimitsStore, UserLimit
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.usage import UsageStore, today_utc
-from megabrain.users import UserDirectory
+from brain.audit import AuditLog
+from brain.config import Settings
+from brain.factory import build_app
+from brain.limits import LimitsConfig, LimitsPlugin, LimitsStore, UserLimit
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.usage import UsageStore, today_utc
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_agent_flow import audit_kinds
 from tests.test_users import ADMIN, MARIA, MapVerifier
@@ -29,7 +29,7 @@ def s(settings: Settings, tmp_path: Path) -> Settings:
     out = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     out.mcp_servers_file.write_text("servers: []\n")
@@ -45,7 +45,7 @@ def plugin(s: Settings, config: LimitsConfig) -> LimitsPlugin:
     )
 
 
-async def before(p: LimitsPlugin, user: str, agent: str = "megabrain") -> Any:
+async def before(p: LimitsPlugin, user: str, agent: str = "brain") -> Any:
     ctx: Any = SimpleNamespace(user_id=user, agent_name=agent)
     return await p.before_model_callback(callback_context=ctx, llm_request=None)  # type: ignore[arg-type]
 
@@ -99,11 +99,11 @@ def test_config_validation_and_plugin_only_when_set(s: Settings) -> None:
     with pytest.raises(ValidationError):
         LimitsConfig(per_agent={"": 10})
     model = ScriptedLlm(script=[], requests=[])
-    assert "megabrain_limits" not in [p.name for p in build_app(s, {}, model=model).plugins]
+    assert "brain_limits" not in [p.name for p in build_app(s, {}, model=model).plugins]
     LimitsStore(s).save(LimitsConfig(agent_daily_tokens=10), login="juninmd")
     names = [p.name for p in build_app(s, {}, model=model).plugins]
     # Logo depois dos guardrails fixos (e dos da tela, quando existem).
-    assert names[0] == "megabrain_guardrails" and "megabrain_limits" in names[:3]
+    assert names[0] == "brain_guardrails" and "brain_limits" in names[:3]
 
 
 def test_api_admin_only_and_usage_shows_own_warning(s: Settings) -> None:
@@ -124,7 +124,7 @@ def test_api_admin_only_and_usage_shows_own_warning(s: Settings) -> None:
             headers=ADMIN,
         )
         assert ok.status_code == 200 and runtime.version == version + 1
-        assert any(p.name == "megabrain_limits" for p in runtime.app.plugins)
+        assert any(p.name == "brain_limits" for p in runtime.app.plugins)
         listed = client.get("/api/limits", headers=ADMIN).json()
         maria = next(u for u in listed["users"] if u["login"] == "maria")
         assert maria["day"] == {

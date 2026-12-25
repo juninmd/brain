@@ -1,5 +1,6 @@
 // Avaliações de agentes (`/api/evals`, só admin): perguntas de teste e o placar de cada execução.
 import {call} from './mcpApi';
+import {tr} from './i18n';
 
 export type EvalCase = {
   prompt: string;
@@ -44,11 +45,11 @@ export const splitNames = (text: string) => [...new Set(text.split(/[\s,;]+/).ma
 /** O que falta para salvar, em ordem; vazio = pode salvar. */
 export function suiteProblems(s: EvalSuite): string[] {
   const out: string[] = [];
-  if (!/^[a-z][a-z0-9_-]{1,40}$/.test(s.name)) out.push('Dê um nome com minúsculas, números, - ou _.');
-  if (s.cases.length === 0) out.push('Adicione ao menos uma pergunta.');
+  if (!/^[a-z][a-z0-9_-]{1,40}$/.test(s.name)) out.push(tr('Dê um nome com minúsculas, números, - ou _.'));
+  if (s.cases.length === 0) out.push(tr('Adicione ao menos uma pergunta.'));
   s.cases.forEach((c, i) => {
-    if (c.prompt.trim().length < 3) out.push(`Escreva a pergunta ${i + 1}.`);
-    else if (!hasCheck(c)) out.push(`Diga o que conferir na pergunta ${i + 1}.`);
+    if (c.prompt.trim().length < 3) out.push(tr('Escreva a pergunta {i}.', {i: i + 1}));
+    else if (!hasCheck(c)) out.push(tr('Diga o que conferir na pergunta {i}.', {i: i + 1}));
   });
   return out;
 }
@@ -59,14 +60,14 @@ export const hasCheck = (c: EvalCase) =>
 /** Frase curta de uma conferência ("contém “argocd”"). */
 export function checkLabel(c: Check): string {
   switch (c.check) {
-    case 'contains': return `contém “${c.target}”`;
-    case 'not_contains': return `não contém “${c.target}”`;
-    case 'agent': return `passou por ${c.target}`;
-    case 'tool': return `usou ${c.target}`;
-    case 'forbid_tool': return `não usou ${c.target}`;
-    case 'approval': return c.target === 'sim' ? 'pediu aprovação' : 'não pediu aprovação';
-    case 'max_tokens': return `até ${c.target} tokens`;
-    default: return `erro: ${c.target}`;
+    case 'contains': return tr('contém “{target}”', {target: c.target});
+    case 'not_contains': return tr('não contém “{target}”', {target: c.target});
+    case 'agent': return tr('passou por {target}', {target: c.target});
+    case 'tool': return tr('usou {target}', {target: c.target});
+    case 'forbid_tool': return tr('não usou {target}', {target: c.target});
+    case 'approval': return c.target === 'sim' ? tr('pediu aprovação') : tr('não pediu aprovação');
+    case 'max_tokens': return tr('até {target} tokens', {target: c.target});
+    default: return tr('erro: {error}', {error: c.target});
   }
 }
 

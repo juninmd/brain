@@ -11,7 +11,7 @@ from google.adk.models.llm_request import LlmRequest
 from google.adk.models.llm_response import LlmResponse
 from pydantic import SecretStr
 
-from megabrain.config import Settings
+from brain.config import Settings
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -24,13 +24,14 @@ def settings(tmp_path: Path) -> Settings:
         github_token=SecretStr("ghp_test"),
         mcp_github_identity_token=SecretStr("ghp_identity"),
         # Sem usuário padrão no código: a instalação declara os seus.
-        megabrain_users="juninmd:admin:Antonio",
-        megabrain_public_url="https://megabrain.example.com",
+        brain_users="juninmd:admin:Antonio",
+        brain_public_url="https://brain.example.com",
         audit_dir=tmp_path / "audit",
         kill_file=tmp_path / "KILL",
         session_db_url=f"sqlite+aiosqlite:///{tmp_path / 'sessions.db'}",
         custom_mcp_file=tmp_path / "mcp_servers.custom.yaml",
         custom_skills_dir=tmp_path / "skills.custom",
+        plugin_code_dir=tmp_path / "plugins",
         memory_db_url=SecretStr(f"sqlite+aiosqlite:///{tmp_path / 'memory.db'}"),
         # Sem rede nos testes: a busca usa só texto, a não ser que o teste injete um Embedder.
         memory_embedding_model="",
@@ -76,7 +77,7 @@ class ScriptedLlm(BaseLlm):
 
 def dump_config_db(settings: Settings) -> str:
     """Tudo que está no banco de configuração, como texto (para checar segredos em repouso)."""
-    from megabrain.config_db import get_engine, metadata
+    from brain.config_db import get_engine, metadata
 
     out: list[str] = []
     with get_engine(settings).connect() as conn:

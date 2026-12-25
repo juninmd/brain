@@ -1,6 +1,8 @@
 import {ChevronDown, CircleAlert, Cpu, Loader2, Users} from 'lucide-react';
 import {useEffect, useState} from 'react';
 import {getUsersRanking, monthLabel, shareOf, tokens, usd, type UsersRanking} from './usageApi';
+import {tr} from './i18n';
+import {Rich} from './Rich';
 
 /** Usuários (da allowlist do deploy) com o ranking de uso do mês: gasto, tokens e modelos. Só admin. */
 export function UsersUsage() {
@@ -26,20 +28,19 @@ export function UsersUsage() {
   return (
     <section>
       <h2 className="section-title">
-        <Users size={16} /> Usuários <span className="count">{users.length}</span>
+        <Users size={16} /> {tr('Usuários')} <span className="count">{users.length}</span>
         <span className="grow" />
         {months.length > 0 && (
-          <select className="month-select" aria-label="Mês" value={data?.month ?? ''} onChange={e => setMonth(e.target.value)}>
+          <select className="month-select" aria-label={tr('Mês')} value={data?.month ?? ''} onChange={e => setMonth(e.target.value)}>
             {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
           </select>
         )}
       </h2>
       <p className="muted small section-sub">
-        Quem entra e o perfil vêm de <code>MEGABRAIN_USERS</code> e dos grupos por e-mail de <code>MEGABRAIN_GROUPS</code> no deploy (e do <code>--github-user</code> do oauth2-proxy); não dá para editar aqui. O gasto de cada pessoa é
-        estimado: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia.
+        <Rich text="Quem entra e o perfil vêm de <code>BRAIN_USERS</code> e dos grupos por e-mail de <code>BRAIN_GROUPS</code> no deploy (e do <code>--github-user</code> do oauth2-proxy); não dá para editar aqui. O gasto de cada pessoa é estimado: o gasto real do dia no LiteLLM dividido pela parte dela nos tokens daquele dia." />
       </p>
       {error && <div className="error"><CircleAlert size={15} /> {error}</div>}
-      {!data && !error && <p className="muted"><Loader2 size={15} className="spin" /> carregando uso…</p>}
+      {!data && !error && <p className="muted"><Loader2 size={15} className="spin" /> {tr('carregando uso…')}</p>}
       {data && (
         <>
           <ol className="user-rank">
@@ -55,11 +56,11 @@ export function UsersUsage() {
                       <strong>{u.name}</strong>
                       <span className="muted small">@{u.login}</span>
                     </span>
-                    {u.role && <span className={`role ${u.role}`}>{u.role === 'admin' ? 'admin' : 'usuário'}{u.group ? ` · ${u.group}` : ''}</span>}
+                    {u.role && <span className={`role ${u.role}`}>{u.role === 'admin' ? 'admin' : tr('usuário')}{u.group ? ` · ${u.group}` : ''}</span>}
                     <span className="rank-bar" aria-hidden><u style={{width: `${shareOf(u, users)}%`}} /></span>
                     <span className="rank-num">
                       <strong className="mono">{u.spend === null ? '—' : `≈ ${usd(u.spend)}`}</strong>
-                      <span className="muted small">{tokens(total)} tokens · {u.calls} chamadas</span>
+                      <span className="muted small">{tr('{total} tokens · {calls} chamadas', {total: tokens(total), calls: u.calls})}</span>
                     </span>
                     <ChevronDown size={16} className={`rank-chev ${u.models.length ? '' : 'hidden'}`} />
                   </button>
@@ -70,7 +71,7 @@ export function UsersUsage() {
                           <Cpu size={13} /> <span className="mono">{m.model}</span>
                           <span className="grow" />
                           <span className="muted small">
-                            {tokens(m.tokens_in)} entrada · {tokens(m.tokens_out)} saída · {m.calls} chamadas
+                            {tr('{tokens_in} entrada · {tokens_out} saída · {calls} chamadas', {tokens_in: tokens(m.tokens_in), tokens_out: tokens(m.tokens_out), calls: m.calls})}
                           </span>
                           <span className="mono">{m.spend === null ? '—' : `≈ ${usd(m.spend)}`}</span>
                         </li>
@@ -82,8 +83,8 @@ export function UsersUsage() {
             })}
           </ol>
           {data.models.length > 0 && (
-            <div className="usage-bars glass" aria-label="Tokens por modelo no mês">
-              <h3 className="small">Modelos em {monthLabel(data.month)}</h3>
+            <div className="usage-bars glass" aria-label={tr('Tokens por modelo no mês')}>
+              <h3 className="small">{tr('Modelos em {month}', {month: monthLabel(data.month)})}</h3>
               {data.models.map(m => (
                 <div className="ubar" key={m.model}>
                   <span className="mono" title={m.model}>{m.model}</span>

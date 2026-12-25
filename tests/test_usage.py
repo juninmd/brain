@@ -7,13 +7,13 @@ from fastapi.testclient import TestClient
 from google.adk.models.llm_response import LlmResponse
 from google.genai import types
 
-from megabrain.audit import AuditLog
-from megabrain.config import Settings
-from megabrain.guardrails import SPEND_MESSAGE, DailyBudget, GuardrailsPlugin
-from megabrain.runtime import AppRuntime
-from megabrain.server import create_server
-from megabrain.usage import SpendTracker, UsageStore, today_utc
-from megabrain.users import UserDirectory
+from brain.audit import AuditLog
+from brain.config import Settings
+from brain.guardrails import SPEND_MESSAGE, DailyBudget, GuardrailsPlugin
+from brain.runtime import AppRuntime
+from brain.server import create_server
+from brain.usage import SpendTracker, UsageStore, today_utc
+from brain.users import UserDirectory
 from tests.conftest import ScriptedLlm
 from tests.test_github_auth import StaticVerifier
 from tests.test_users import ADMIN, MARIA, MapVerifier
@@ -134,7 +134,7 @@ async def test_tokens_are_recorded_per_login_and_model(settings: Settings, tmp_p
         budget=DailyBudget(100, store=store),
         directory=UserDirectory.from_settings(settings),
     )
-    ctx: Any = type("Ctx", (), {"agent_name": "megabrain", "user_id": "a2a:juninmd"})()
+    ctx: Any = type("Ctx", (), {"agent_name": "brain", "user_id": "a2a:juninmd"})()
     resp = LlmResponse(
         content=types.Content(role="model", parts=[types.Part(text="oi")]),
         usage_metadata=types.GenerateContentResponseUsageMetadata(
@@ -156,7 +156,7 @@ async def test_tokens_are_recorded_per_login_and_model(settings: Settings, tmp_p
 
 
 def test_monthly_ranking_splits_real_spend_by_tokens(settings: Settings) -> None:
-    from megabrain.config_db import get_engine, usage_days
+    from brain.config_db import get_engine, usage_days
 
     store = UsageStore(settings)
     store.add_user_tokens("2026-11-03", "maria", "cloud/rapido", 900, 100)
@@ -186,7 +186,7 @@ def test_users_ranking_is_admin_only_and_lists_everyone(settings: Settings, tmp_
     s = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "megabrain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")
