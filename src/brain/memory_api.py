@@ -44,9 +44,9 @@ def make_memory_router(service: BrainMemoryService, app_name: str) -> APIRouter:
             "embeddings": service.embedder.model if service.embedder else None,
         }
         if q.strip():
-            items = await service.search(app_name=app_name, user_id=login, query=q, limit=limit)
-            if kind:
-                items = [i for i in items if i.kind == kind]
+            items = await service.search(
+                app_name=app_name, user_id=login, query=q, limit=limit, kind=kind or None
+            )
             return {**info, "items": [i.public() for i in items], "total": len(items)}
         items, total = await service.list_items(
             app_name=app_name, user_id=login, kind=kind or None, limit=limit, offset=offset
