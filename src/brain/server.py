@@ -10,7 +10,6 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.staticfiles import StaticFiles
 from google.adk.apps import App
 from google.adk.cli.fast_api import get_fast_api_app
 from google.adk.cli.service_registry import get_service_registry
@@ -51,6 +50,7 @@ from brain.skills_api import make_skills_router
 from brain.trace import make_trace_router
 from brain.usage import SpendTracker, UsageStore, make_usage_router
 from brain.users import User, UserDirectory
+from brain.webui import web_ui
 
 log = logging.getLogger("brain.server")
 PUBLIC_PATHS = ("/healthz",)
@@ -406,7 +406,7 @@ def create_server(
             r for r in api.router.routes if getattr(r, "path", None) not in ("/", "")
         ]
         # Registrado por último: as rotas da API do ADK têm prioridade.
-        api.mount("/", StaticFiles(directory=settings.webui_dir, html=True), name="webui")
+        api.mount("/", web_ui(settings.webui_dir), name="webui")
     else:
         log.info("UI web não encontrada em %s (rode o build em web/)", settings.webui_dir)
 

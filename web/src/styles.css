@@ -723,7 +723,7 @@ a.badge:hover { color: var(--text); text-decoration: underline; }
 .tone-danger { --tone: var(--red); --tone-bg: rgb(var(--red-rgb) / 0.13); }
 .tone-info { --tone: var(--accent); --tone-bg: rgb(var(--accent-rgb) / 0.13); }
 .tone-neutral { --tone: var(--text-2); --tone-bg: rgb(var(--ink-rgb) / 0.06); }
-.mb-icon { font-size: 20px; line-height: 1; font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+.mb-icon { font-size: 20px; line-height: 1; }
 
 .mb-header { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 2px 0 4px; }
 .mb-header-icon { display: grid; place-items: center; flex: none; color: var(--accent); }
