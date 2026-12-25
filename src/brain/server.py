@@ -16,6 +16,7 @@ from google.adk.cli.fast_api import get_fast_api_app
 from google.adk.cli.service_registry import get_service_registry
 from google.adk.cli.utils.base_agent_loader import BaseAgentLoader
 from google.adk.sessions import DatabaseSessionService
+from starlette.routing import Route
 
 from brain import __version__
 from brain.access import AccessMiddleware
@@ -34,6 +35,7 @@ from brain.i18n import LanguageMiddleware
 from brain.knowledge_api import make_knowledge_router
 from brain.limits import LimitsStore, make_limits_router, status_for
 from brain.mcp_registry import enabled_specs
+from brain.mcp_server import PATH, McpEndpoint, make_mcp_endpoint
 from brain.memory import memory_service_factory
 from brain.memory_api import make_memory_router
 from brain.mentions import make_mentions_router
@@ -165,6 +167,7 @@ def create_server(
         if settings.routines_enabled
         else None
     )
+    mcp_endpoint: McpEndpoint | None = None
     telegram_on = bool(settings.telegram_bot_token.get_secret_value() and settings.telegram_chat_id)
 
     @contextlib.asynccontextmanager
@@ -193,7 +196,8 @@ def create_server(
         if settings.litellm_api_key.get_secret_value():
             background.append(asyncio.create_task(spend.run_forever(), name="litellm-spend"))
         try:
-            yield
+            async with mcp_endpoint.manager.run() if mcp_endpoint else contextlib.nullcontext():
+                yield
         finally:
             for bg in background:
                 bg.cancel()
@@ -389,6 +393,11 @@ def create_server(
 
             # Antes da UI estática: o mount em "/" engoliria /a2a/*.
             mount_a2a(api, settings, runtime, adk_server.get_runner_async)
+
+    if settings.mcp_server_enabled:
+        runner_for = adk_server.get_runner_async if adk_server is not None else None
+        mcp_endpoint = make_mcp_endpoint(runtime, runner_for)
+        api.router.routes.append(Route(PATH, endpoint=mcp_endpoint, methods=None))
 
     if settings.webui_dir.is_dir():
         # Com --web o ADK redireciona "/" para a Dev UI (/dev-ui/); a UI do Brain é a
