@@ -214,7 +214,7 @@ export default function App() {
   const [files, setFiles] = useState<Attachment[]>([]);
   const [mentions, setMentions] = useState<Mentions>({agents: [], skills: []});
   const abortRef = useRef<AbortController | null>(null);
-  const sendRef = useRef<(c: Content, label?: string) => void>(() => {});
+  const sendRef = useRef<(c: Content, label?: string) => unknown>(() => {});
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
@@ -374,13 +374,15 @@ export default function App() {
   }, [session, user]);
 
   const send = useCallback(
-    async (content: Content, label?: string) => {
-      if (busy || !user) return;
+    /** `false` quando o pedido falhou antes de qualquer resposta: nada chegou ao modelo. */
+    async (content: Content, label?: string): Promise<boolean> => {
+      if (busy || !user) return true;
       setBusy(true);
       const sent = sentFiles(content.parts ?? []);
       if (label !== undefined) setTurns(t => [...closeTurns(t), userTurn(label, sent)]);
       const ctrl = new AbortController();
       abortRef.current = ctrl;
+      let answered = false;
       try {
         const sid = await ensureSession(label?.startsWith(ACTION_PREFIX) ? undefined : label || sent.map(f => f.name).join(', '));
         await runSse(
@@ -388,6 +390,7 @@ export default function App() {
           sid,
           content,
           ev => {
+            answered = true;
             for (const p of ev.content?.parts ?? []) {
               const msgs = p.functionResponse?.response?.validated_a2ui_json;
               if (Array.isArray(msgs)) deliver(processor, msgs);
@@ -397,7 +400,9 @@ export default function App() {
           ctrl.signal,
         );
       } catch (e) {
-        if (!ctrl.signal.aborted) setTurns(t => applyEvent(t, {errorMessage: e instanceof Error ? e.message : String(e)}));
+        if (ctrl.signal.aborted) return true;
+        setTurns(t => applyEvent(t, {errorMessage: e instanceof Error ? e.message : String(e)}));
+        return answered;
       } finally {
         setTurns(t => closeTurns(t));
         setBusy(false);
@@ -405,6 +410,7 @@ export default function App() {
         refreshSessions();
         refreshApprovals();
       }
+      return true;
     },
     [busy, ensureSession, processor, user, refreshSessions, refreshApprovals],
   );
@@ -413,9 +419,15 @@ export default function App() {
   const submit = () => {
     const text = draft.trim();
     if ((!text && files.length === 0) || !user || busy) return;
+    const attached = files;
     setDraft('');
     setFiles([]);
-    void send(userText(text, files.map(toInlineData)), text);
+    void send(userText(text, attached.map(toInlineData)), text).then(ok => {
+      // Recusado antes de chegar ao modelo (413, 403…): devolve o rascunho para corrigir e reenviar.
+      if (ok) return;
+      setDraft(d => d || text);
+      setFiles(f => (f.length ? f : attached));
+    });
   };
 
   const redoing = useRef(false);
