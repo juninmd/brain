@@ -186,7 +186,7 @@ def test_users_ranking_is_admin_only_and_lists_everyone(settings: Settings, tmp_
     s = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")

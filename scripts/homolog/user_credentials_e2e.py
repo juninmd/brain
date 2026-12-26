@@ -37,7 +37,7 @@ from brain.github_auth import GitHubTokenVerifier  # noqa: E402
 from brain.runtime import AppRuntime  # noqa: E402
 from brain.server import create_server  # noqa: E402
 
-USERS = "juninmd:admin:Antonio,bob:member:Bob,carol:member:Carol"
+USERS = "juninmd:admin:Lucas,bob:member:Bob,carol:member:Carol"
 IMG = ROOT / "docs" / "img"
 
 

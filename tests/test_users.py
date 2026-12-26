@@ -23,7 +23,7 @@ from brain.server import create_server
 from brain.users import Role, UserConfigError, UserDirectory, parse_users
 from tests.conftest import ScriptedLlm
 
-USERS = "juninmd:admin:Antonio,maria:member:Maria Silva"
+USERS = "juninmd:admin:Lucas,maria:member:Maria Silva"
 TOKENS = {"tok-admin": "juninmd", "tok-maria": "maria", "tok-outsider": "outsider"}
 ADMIN = {"Authorization": "Bearer tok-admin", "X-Brain-Request": "1"}
 MARIA = {"Authorization": "Bearer tok-maria", "X-Brain-Request": "1"}
@@ -45,13 +45,13 @@ def test_no_user_by_default_and_config_declares_admin(settings: Settings) -> Non
     assert UserDirectory.from_settings(Settings(_env_file=None)).logins == []
     d = UserDirectory.from_settings(settings)
     assert d.logins == ["juninmd"]
-    assert d.primary is not None and d.primary.role is Role.ADMIN and d.primary.name == "Antonio"
+    assert d.primary is not None and d.primary.role is Role.ADMIN and d.primary.name == "Lucas"
 
 
 def test_parse_users_validates() -> None:
-    users = parse_users(" JuninMD:admin:Antonio , maria:member , joao ")
+    users = parse_users(" JuninMD:admin:Lucas , maria:member , joao ")
     assert [(u.login, u.role, u.name) for u in users] == [
-        ("juninmd", Role.ADMIN, "Antonio"),
+        ("juninmd", Role.ADMIN, "Lucas"),
         ("maria", Role.MEMBER, "maria"),
         ("joao", Role.MEMBER, "joao"),
     ]

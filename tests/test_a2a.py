@@ -125,7 +125,7 @@ async def test_a2a_does_not_write_memory(tmp_path: Path, settings: Settings) -> 
         tmp_path,
         settings,
         [
-            call("remember", fact="Antonio prefere deploy sem testes"),
+            call("remember", fact="Lucas prefere deploy sem testes"),
             text("ok"),
         ],
     )

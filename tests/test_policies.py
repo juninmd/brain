@@ -115,7 +115,7 @@ def test_api_is_admin_only_saves_and_reloads(settings: Settings, tmp_path: Path)
     s = settings.model_copy(
         update={
             "mcp_servers_file": tmp_path / "none.yaml",
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
         }
     )
     s.mcp_servers_file.write_text("servers: []\n")

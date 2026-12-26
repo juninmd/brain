@@ -113,7 +113,7 @@ def test_registry_mapping() -> None:
 def _server(settings: Settings, tmp_path: Path) -> Any:
     s = settings.model_copy(
         update={
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
             "mcp_servers_file": tmp_path / "none.yaml",
         }
     )
@@ -215,7 +215,7 @@ def test_admin_offers_gitops_server_for_personal_credentials_only(
         monkeypatch.delenv(var, raising=False)
     s = settings.model_copy(
         update={
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
             "mcp_servers_file": tmp_path / "servers.yaml",
         }
     )
@@ -272,7 +272,7 @@ def test_offer_refused_when_server_credential_already_enables_it(
     monkeypatch.setenv("T_GITLAB_TOKEN", "glpat-servidor")
     s = settings.model_copy(
         update={
-            "brain_users": "juninmd:admin:Antonio",
+            "brain_users": "juninmd:admin:Lucas",
             "mcp_servers_file": tmp_path / "servers.yaml",
         }
     )

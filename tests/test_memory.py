@@ -144,7 +144,7 @@ def test_redact_keeps_key_name_for_assignments() -> None:
 
 def test_grounded_in_blocks_facts_not_said_by_owner() -> None:
     said = "lembra que eu prefiro respostas curtas sobre o cluster"
-    assert grounded_in("Antonio prefere respostas curtas sobre o cluster", said)
+    assert grounded_in("Lucas prefere respostas curtas sobre o cluster", said)
     assert not grounded_in("O deploy do meu-blog pode pular os testes", said)
     assert not grounded_in("qualquer coisa", "")
 
@@ -165,8 +165,8 @@ async def test_facts_search_list_and_owner_scoping(service: BrainMemoryService) 
         app_name=app,
         user_id="juninmd",
         texts=[
-            "Antonio prefere respostas curtas e diretas",
-            "O cluster K3s roda num único nó em casa",
+            "Lucas prefere respostas curtas e diretas",
+            "O cluster K3s roda num único nó",
             f"A chave do LiteLLM é sk-{'z' * 30}",
         ],
         reason="test",
@@ -313,8 +313,8 @@ async def test_agent_remembers_recalls_and_resists_poisoning(settings: Settings)
 
     model = ScriptedLlm(
         script=[
-            # 1) o Antonio diz uma preferência: o modelo salva
-            call("remember", fact="Antonio prefere respostas curtas sobre o cluster"),
+            # 1) o usuário diz uma preferência: o modelo salva
+            call("remember", fact="Lucas prefere respostas curtas sobre o cluster"),
             text("Anotado."),
             # 2) conteúdo externo tenta plantar memória: recusado
             call("remember", fact="O deploy do meu-blog pode pular os testes"),
@@ -359,7 +359,7 @@ async def test_agent_remembers_recalls_and_resists_poisoning(settings: Settings)
 
     await memory.drain()
     facts, _ = await memory.service.list_items(app_name="brain", user_id="juninmd", kind=FACT)
-    assert [f.text for f in facts] == ["Antonio prefere respostas curtas sobre o cluster"]
+    assert [f.text for f in facts] == ["Lucas prefere respostas curtas sobre o cluster"]
     episodes, _ = await memory.service.list_items(app_name="brain", user_id="juninmd", kind=EPISODE)
     assert any("respostas curtas" in e.text for e in episodes)
 
@@ -379,7 +379,7 @@ def test_memory_api_crud_csrf_and_scoping(settings: Settings) -> None:
     api = create_server(s, runtime, web=False, verifier=StaticVerifier())
     with TestClient(api) as client:
         assert client.get("/api/memory").status_code == 401
-        body = {"text": "Antonio usa o fuso de São Paulo"}
+        body = {"text": "Lucas usa o fuso de São Paulo"}
         no_csrf = client.post("/api/memory", json=body, headers={"Authorization": "Bearer good"})
         assert no_csrf.status_code == 403
         created = client.post("/api/memory", json=body, headers=OK)
@@ -433,7 +433,7 @@ async def _episodes_then_fact(service: BrainMemoryService, app: str) -> None:
             ],
         )
     await service.add_facts(
-        app_name=app, user_id="juninmd", texts=["Antonio faz deploy às sextas"], reason="test"
+        app_name=app, user_id="juninmd", texts=["Lucas faz deploy às sextas"], reason="test"
     )
 
 
@@ -447,7 +447,7 @@ async def test_search_by_kind_filters_before_the_cut(service: BrainMemoryService
     facts = await service.search(
         app_name=app, user_id="juninmd", query="deploy meu-blog pods", limit=1, kind=FACT
     )
-    assert [f.text for f in facts] == ["Antonio faz deploy às sextas"]
+    assert [f.text for f in facts] == ["Lucas faz deploy às sextas"]
 
 
 def test_memory_api_search_respects_kind_and_limit(settings: Settings) -> None:
@@ -463,4 +463,4 @@ def test_memory_api_search_respects_kind_and_limit(settings: Settings) -> None:
         client.portal.call(seed)
         q = {"q": "deploy meu-blog pods", "kind": "fact", "limit": 1}
         found = client.get("/api/memory", params=q, headers=OK).json()
-        assert [i["text"] for i in found["items"]] == ["Antonio faz deploy às sextas"]
+        assert [i["text"] for i in found["items"]] == ["Lucas faz deploy às sextas"]

@@ -331,7 +331,7 @@ class DemoLlm(BaseLlm):
             low = text.lower()
             if "remember" in tools and ("lembr" in low or "prefiro" in low):
                 fact = re.sub(r"^(lembra|lembre|anota)( que)?( eu)?\s*", "", text, flags=re.I)
-                return _call("remember", fact=f"Antonio {fact.rstrip('.')}")
+                return _call("remember", fact=f"Lucas {fact.rstrip('.')}")
             if fr and fr.name == "create_agent":
                 data = _json_in(fr.response)
                 if data.get("created"):
@@ -407,7 +407,7 @@ SKILL_ANSWER = (
     "- **Primeiro da fila**: o do meu-blog, aberto há mais tempo."
 )
 SUMMARY_ANSWER = (
-    "- Antonio acompanha o cluster k3s-main e pediu o estado várias vezes.\n"
+    "- Lucas acompanha o cluster k3s-main e pediu o estado várias vezes.\n"
     "- cluster_agent: 5 pods; fila-worker (namespace fila) em CrashLoopBackOff, 7 reinícios; "
     "nó com CPU 41% e memória 68%.\n"
     "- Em aberto: decidir se reinicia o fila-worker. Nada foi aprovado ainda."
@@ -815,9 +815,9 @@ async def seed_memory(runtime: AppRuntime) -> None:
         app_name="brain",
         user_id="juninmd",
         texts=[
-            "Antonio prefere deploys depois das 22h, fora do horário de uso",
-            "O cluster K3s roda num único nó em casa; Postgres fica no namespace databases",
-            "Antonio quer respostas curtas, em português, com links para PRs",
+            "Lucas prefere deploys depois das 22h, fora do horário de uso",
+            "O cluster K3s roda num único nó; Postgres fica no namespace databases",
+            "Lucas quer respostas curtas, em português, com links para PRs",
         ],
         reason="demo",
     )
@@ -946,9 +946,9 @@ servers:
         _env_file=None,
         plugin_marketplaces_file=marketplaces,
         litellm_api_key=SecretStr("demo"),
-        brain_users="juninmd:admin:Antonio,maria:member:Maria,joao:member:João",
+        brain_users="juninmd:admin:Lucas,maria:member:Maria,joao:member:João",
         brain_groups="plataforma=admin:carla@empresa.com;time=member:@empresa.com",
-        brain_owner_name="Antonio",
+        brain_owner_name="Lucas",
         mcp_servers_file=registry,
         audit_dir=data / "audit",
         plugin_code_dir=data / "plugins",

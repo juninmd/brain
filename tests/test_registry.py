@@ -50,7 +50,7 @@ def test_default_registry_enables_by_tokens() -> None:
     assert specs["github"].enabled
     # Nada de dado pessoal no registro versionado.
     text = (REPO / "config" / "mcp_servers.yaml").read_text(encoding="utf-8")
-    assert "juninmd" not in text and "Antonio" not in text
+    assert "juninmd" not in text and "Lucas" not in text
 
 
 def _yaml(tmp_path: Path, body: str) -> Path:

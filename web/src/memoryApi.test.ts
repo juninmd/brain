@@ -3,7 +3,7 @@ import {relativeDay, splitEpisode} from './memoryApi';
 
 describe('memória', () => {
   it('separa pergunta e resposta de um episódio', () => {
-    expect(splitEpisode('Antonio perguntou: o CI passou?\nBrain respondeu: Sim.\nTudo verde.')).toEqual({
+    expect(splitEpisode('Lucas perguntou: o CI passou?\nBrain respondeu: Sim.\nTudo verde.')).toEqual({
       question: 'o CI passou?',
       answer: 'Sim.\nTudo verde.',
     });
@@ -11,7 +11,7 @@ describe('memória', () => {
       question: 'e o deploy?',
       answer: 'Ok.',
     });
-    expect(splitEpisode('Antonio prefere respostas curtas')).toBeNull();
+    expect(splitEpisode('Lucas prefere respostas curtas')).toBeNull();
   });
 
   it('formata datas relativas', () => {

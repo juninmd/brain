@@ -78,7 +78,7 @@ def chat(settings: Settings, tmp_path: Path) -> Iterator[Chat]:
         update={
             "mcp_servers_file": fake_server_yaml(tmp_path),
             "skills_dir": tmp_path / "skills",
-            "brain_users": "juninmd:admin:Antonio,maria:member:Maria",
+            "brain_users": "juninmd:admin:Lucas,maria:member:Maria",
             "knowledge_enabled": False,
         }
     )
