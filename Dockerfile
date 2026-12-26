@@ -117,8 +117,7 @@ ENV PATH="/app/.venv/bin:${PATH}" \
     CUSTOM_MCP_FILE=/app/data/mcp_servers.custom.yaml \
     SKILLS_DIR=/app/skills \
     CUSTOM_SKILLS_DIR=/app/data/skills \
-    PLUGIN_CODE_DIR=/app/data/plugins \
-    USER_CREDENTIALS_FILE=/app/data/user_credentials.json
+    PLUGIN_CODE_DIR=/app/data/plugins
 USER 10001
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)"
