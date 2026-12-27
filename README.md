@@ -140,7 +140,9 @@ As regras do código, os limites de segurança e o mapa dos módulos estão em [
 
 ## Limites conhecidos
 
-- PDF digitalizado, Word e Excel não são lidos nos anexos.
+- Word e Excel não são lidos nos anexos, e PDF digitalizado só com `BRAIN_MODEL_VISION`.
+- O lembrete contra ordens escondidas em anexos reduz o risco, mas não o elimina: a trava de
+  verdade é a aprovação humana de toda escrita.
 - A parte de texto da busca em memórias e documentos é ajustada para português.
 - Quem entra é decidido só no deploy (`BRAIN_USERS` e `BRAIN_GROUPS`), nunca pela tela.
 - Se o LiteLLM não informar o gasto, o teto em dólar não vale, e só o teto de chamadas protege.

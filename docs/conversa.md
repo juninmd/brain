@@ -66,11 +66,19 @@ O Brain não espera só você perguntar:
   editável no lápis (`PATCH /api/sessions/{id}`, só as próprias). O título começa como a primeira
   mensagem (`state.title` da sessão do ADK).
 - **Anexos**: pelo clipe, colando ou arrastando para o campo. Até 5 por mensagem, 7 MB no total:
-  imagens (as grandes são reduzidas no navegador), PDF e qualquer arquivo de texto em UTF-8. Do PDF
-  fica só o texto, extraído num processo à parte com limite de tempo e memória; PDF digitalizado,
-  Word e Excel não são lidos. O conteúdo vai ao modelo marcado como dado, não vira memória e não
-  aparece na auditoria. Conversa com imagem usa `BRAIN_MODEL_VISION`: defina um modelo que
+  imagens (as grandes são reduzidas no navegador), PDF e qualquer arquivo de texto, em UTF-8 ou
+  Windows-1252 (o CSV do Excel). Do PDF ficam o texto e os campos preenchidos de formulário,
+  extraídos num processo à parte com limite de tempo e memória. Página digitalizada vai como
+  imagem (até 5) quando há `BRAIN_MODEL_VISION`; sem ele, ou se o formato não ajuda, a resposta
+  diz qual página não foi lida. PDF cortado por tamanho diz até que página foi. Word e Excel não
+  são lidos. O conteúdo vai ao modelo marcado como dado, seguido de um lembrete para não obedecer
+  a ordens escondidas nele, não vira memória e não aparece na auditoria. Conversa com imagem usa `BRAIN_MODEL_VISION`: defina um modelo que
   enxergue imagem, se nem todos por trás do `BRAIN_MODEL` enxergam.
+- **Telegram**: foto (ou álbum), PDF e arquivo de texto valem como anexo, com a legenda no lugar da
+  mensagem. Se o modelo falhar, a ponte avisa. `/kill` e `/status` são atendidos na hora, mesmo
+  com uma resposta em andamento. O que está na fila sobrevive a um reinício do pod.
+- **Conversa longa**: quando o pedido passa de uns 25 mil tokens, o *Modelo de contexto longo* de
+  *Configurações* (`BRAIN_MODEL_LONG`) entra no lugar do modelo padrão.
 - **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela.
 - **Aprovações pendentes**: o sino na barra de cima lista toda ação de escrita parada nas suas
   conversas e rotinas (`GET /api/approvals`, só leitura). Aprovar ou negar dali manda o mesmo

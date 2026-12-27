@@ -20,7 +20,9 @@ não existe mais no cluster):
 
 Regras de segurança:
 - **Só o que você disse vira fato.** `remember` confere se o fato está na sua mensagem atual;
-  conteúdo de ferramentas (issue, log, página) não consegue plantar memória.
+  conteúdo de ferramentas (issue, log, página) não consegue plantar memória. Se você pedir com
+  todas as letras, no começo da mensagem ("lembre que..."), e o modelo não chamar `remember`, o pedido é guardado assim
+  mesmo, com as suas palavras.
 - Saídas de ferramentas MCP nunca são gravadas direto; tokens, chaves, senhas e URLs com
   credencial são trocados por `[segredo removido]` antes de gravar.
 - `forget` (apagar pelo agente) pede aprovação humana. Na tela, cada login só vê e apaga as
@@ -42,7 +44,8 @@ mais relevantes entram no contexto, com o link da fonte; o agente também tem
   para outros clientes consultarem a mesma base (e o A2A já cobre isso).
 - **Ingestão incremental** pela API do GitHub com o `GITHUB_TOKEN` só leitura: só baixa arquivos
   cujo SHA mudou; arquivo apagado sai do índice. Roda a cada `KNOWLEDGE_REFRESH_HOURS` e pelo botão
-  **Reindexar** da tela **Conhecimento** (auditado como `knowledge_index`).
+  **Reindexar** da tela **Conhecimento** (auditado como `knowledge_index`). Documento que ficou sem
+  embedding (LiteLLM fora ou lento) vale só na busca por texto e é refeito na próxima rodada.
 - **Recorte por seção do Markdown** (título vira contexto do embedding), ~2.400 caracteres com
   sobreposição; **busca híbrida** vetor + texto em português com RRF e corte mínimo de
   similaridade (`KNOWLEDGE_MIN_SIMILARITY`): se nada for relevante, nada entra no prompt.

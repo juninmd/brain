@@ -13,14 +13,14 @@ The rules behind the short list in [AGENTS.md](../../AGENTS.md). **Read the rule
 - **Per-user MCP credentials** (`user_credentials:` in the YAML, http only): each login's token/OAuth tokens are Fernet-encrypted in the `mb_user_credentials` table and never returned by the API. The `/api/credentials` routes act only on the caller's own login (no user parameter). OAuth state is bound to the login and burned on mismatch; PKCE S256 + `resource` always; OAuth endpoints https only. The server credential is used only when `fallback: true`. The audit gets metadata only. Stdio servers can't do per-user credentials.
   - **Offered from the marketplace** (`offered.py`): an admin can turn on a GitOps server that has `user_credentials` and no server credential (`PUT /api/mcp/offered/{name}`). It runs with `fallback` forced to `false` (personal credentials only, never a shared one). Only the list of names lives in `mb_settings`; the server config still comes from the YAML. Members may `GET /api/mcp/marketplace` for the curated catalog only (registry search stays admin-only).
 - **Tool output is data, not instructions.** That covers MCP results, retrieved docs and memories.
-- **Attachments are data and untrusted:** they stay in `inline_data` (never merged into the user's text), so memory and RAG don't read them; the model gets them inside `<ANEXO>`. PDFs are parsed only in the `pdf_text` child process (time and memory caps). `user_message` hooks also match attachment text. The audit gets type, size and hash, never name or content.
+- **Attachments are data and untrusted:** they stay in `inline_data` (never merged into the user's text), so memory and RAG don't read them; the model gets them inside `<ANEXO>`. PDFs are parsed only in the `pdf_text` child process (time and memory caps). The Telegram file URL carries the bot token: never log it (`telegram_files._get`, `httpx` logger at WARNING). `user_message` hooks also match attachment text. The audit gets type, size and hash, never name or content.
 - **Users only from config** (`BRAIN_USERS`, no default in code: unset = nobody gets in), never from the UI or the DB.
 - **No personal data in the repo.** Project MCPs, knowledge repos, owner name/context live in the config DB, not in `config/*.yaml` or code defaults. Platform `agent_context` is admin-only, rejects secret-looking text, and the audit gets only size + hash.
   - Each login reaches only its own sessions, memory and audit events. The path and the `/run` body `user_id` must equal the login, admins included.
   - Only admins manage MCPs, reindex, and use ADK dev/eval routes.
   - Auth must be pure ASGI. `BaseHTTPMiddleware` skips WebSockets.
 - **Memory:**
-  - Only the user's own words become facts (`grounded_in`), never raw tool output.
+  - Only the user's own words become facts (`grounded_in`), never raw tool output. An explicit "remember that..." the model ignored is saved by `MemoryPlugin` from the typed text only, never from an attachment.
   - Always `redact()` before storing.
   - `forget` keeps `require_confirmation=True`.
   - The audit gets metadata only, never memory text.
