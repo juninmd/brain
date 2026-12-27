@@ -218,6 +218,7 @@ export default function App() {
   const [mentions, setMentions] = useState<Mentions>({agents: [], skills: []});
   const abortRef = useRef<AbortController | null>(null);
   const sendRef = useRef<(c: Content, label?: string) => unknown>(() => {});
+  const holdRef = useRef<(text: string, send: (clean: string) => void) => boolean>(() => false);
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
@@ -242,7 +243,9 @@ export default function App() {
 
   const onAction = useCallback((a: ActionPayload) => {
     const text = `${ACTION_PREFIX} ${JSON.stringify({name: a.name, surfaceId: a.surfaceId, context: a.context})}`;
-    sendRef.current(userText(text), text);
+    // Um painel do agente também pode ter um campo de texto.
+    const send = (clean: string) => void sendRef.current(userText(clean), clean);
+    if (!holdRef.current(text, send)) send(text);
   }, []);
   // Um processador A2UI por conversa (não muda quando a sessão é criada no 1º envio).
   const [conversation, setConversation] = useState(0);
@@ -433,6 +436,7 @@ export default function App() {
     setSecret({held: {clean, found, send, onStored}});
     return true;
   };
+  holdRef.current = holdSecret;
 
   const submit = (text = draft.trim()) => {
     if ((!text && files.length === 0) || !user || busy) return;
@@ -453,7 +457,6 @@ export default function App() {
   const redo = async (index: number, text?: string) => {
     const turn = turns[index];
     if (busy || redoing.current || !session || turn?.role !== 'user') return;
-    if (text && holdSecret(text, clean => void redo(index, clean))) return;
     redoing.current = true;
     try {
       const invocation = turn.invocation ?? lostInvocation(turns, turn.text, await getSessionEvents(user, session));
@@ -728,7 +731,7 @@ export default function App() {
               <div className="thread" ref={listRef}>
                 {turns.map((t, index) =>
                   t.role === 'user' ? (
-                    <UserBubble key={t.id} turn={t} onEdit={busy ? undefined : text => void redo(index, text)} />
+                    <UserBubble key={t.id} turn={t} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
                   ) : (
                     <AgentTurn
                       key={t.id}
@@ -875,7 +878,7 @@ function Welcome({
   );
 }
 
-function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; onEdit?: (text: string) => void}) {
+function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; /** `false` = a mensagem foi segurada, e o texto continua aberto. */ onEdit?: (text: string) => boolean}) {
   const [editing, setEditing] = useState(false);
   if (turn.action) {
     return (
@@ -885,7 +888,7 @@ function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; onEdit
     );
   }
   const mention = splitMention(turn.text);
-  if (editing) return <EditBubble text={turn.text} onCancel={() => setEditing(false)} onSend={text => (setEditing(false), onEdit?.(text))} />;
+  if (editing) return <EditBubble text={turn.text} onCancel={() => setEditing(false)} onSend={text => onEdit?.(text) && setEditing(false)} />;
   return (
     <div className="row user">
       <div className="user-turn">

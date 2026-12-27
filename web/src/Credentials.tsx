@@ -128,10 +128,11 @@ type ControlsProps = {
   /** Valor tirado de uma mensagem que não foi enviada: já vem no campo, mesmo com a conta conectada. */
   initialToken?: string;
   autoFocus?: boolean;
+  onSaved?: () => void;
 };
 
 /** Conectar/testar/desconectar a própria conta (em Minhas contas e no card do marketplace). */
-export function CredentialControls({item: s, disabled, onChanged, onToast, onError, initialToken = '', autoFocus}: ControlsProps) {
+export function CredentialControls({item: s, disabled, onChanged, onToast, onError, initialToken = '', autoFocus, onSaved}: ControlsProps) {
   const [token, setToken] = useState(initialToken);
   const [replacing, setReplacing] = useState(initialToken !== '');
   const [busy, setBusy] = useState<string | null>(null);
@@ -154,6 +155,7 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
       await saveToken(s.server, token.trim());
       setToken('');
       setReplacing(false);
+      onSaved?.();
       onToast(tr('Token salvo para {server}.', {server: s.server}));
       onChanged();
     });

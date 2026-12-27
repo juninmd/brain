@@ -893,6 +893,7 @@ const es: Record<string, string> = {
   'Enviar sem o segredo': 'Enviar sin el secreto',
   'Segredo guardado': 'Secreto guardado',
   'A mensagem ainda não foi enviada. Se quiser, mande sem o segredo.': 'El mensaje aún no se envió. Si quieres, envíalo sin el secreto.',
+  'Segredo {n} de {total} desta mensagem': 'Secreto {n} de {total} de este mensaje',
 };
 
 export default es;

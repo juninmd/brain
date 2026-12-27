@@ -17,7 +17,9 @@ from brain.config import Settings
 from brain.factory import build_app
 from brain.hooks import Hook, HookStore
 from brain.memory import REDACTED
-from tests.conftest import ScriptedLlm
+from brain.sessions_api import TitleBody
+from brain.telegram_queue import UpdateQueue
+from tests.conftest import ScriptedLlm, dump_config_db
 from tests.test_agent_flow import audit_kinds, call, declared, final_texts, text, user
 
 _SAMPLES = Path(__file__).parents[1] / "web" / "src" / "secretSamples.json"
@@ -36,7 +38,9 @@ def test_ordinary_text_is_untouched(message: str) -> None:
     assert redact_chat(message) == (message, 0)
 
 
-@pytest.mark.parametrize("piece", ["token=", "a.b-", "senha é "])
+@pytest.mark.parametrize(
+    "piece", ["token=", "a.b-", "senha é ", "senha é" + " " * 5000, "senha a b ", "eyJ-"]
+)
 def test_huge_message_does_not_stall_the_server(piece: str) -> None:
     start = time.perf_counter()
     redact_chat(piece * (300_000 // len(piece)) + "1(")
@@ -98,6 +102,13 @@ async def test_typed_token_reaches_neither_model_session_nor_audit(
     assert TOKEN not in (s.audit_dir / "audit.jsonl").read_text()
     [event] = [d for k, d in audit_kinds(s) if k == "guardrail"]
     assert event["rule"] == "chat_secret" and event["count"] == "1"
+
+
+async def test_telegram_queue_and_title_never_store_a_typed_token(settings: Settings) -> None:
+    await UpdateQueue(settings).put({"update_id": 1, "message": {"text": f"token {TOKEN}"}})
+    stored = dump_config_db(settings)
+    assert "telegram_queue" in stored and TOKEN not in stored
+    assert TOKEN not in TitleBody(title=f"token {TOKEN}").title
 
 
 async def test_later_hooks_still_see_a_cleaned_message(settings: Settings, tmp_path: Path) -> None:

@@ -66,7 +66,11 @@ export function SecretDialog({held, onClose, onToast}: {held?: HeldMessage; onCl
   const titleId = useId();
   const {data, error, setError, load} = useCredentials();
   const [picked, setPicked] = useState('');
-  const [stored, setStored] = useState(false);
+  // Uma mensagem pode ter mais de um segredo: o formulário passa por um de cada vez.
+  const [saved, setSaved] = useState(0);
+  const total = held?.found.length ?? 0;
+  const stored = total > 0 && saved >= total;
+  const value = held?.found[saved] ?? '';
   useEffect(() => {
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();
@@ -98,6 +102,7 @@ export function SecretDialog({held, onClose, onToast}: {held?: HeldMessage; onCl
         {data && servers.length === 0 && (
           <p className="muted">{tr('Nenhum servidor aceita credencial por usuário ainda. O admin disponibiliza no Marketplace (ou no cadastro do servidor).')}</p>
         )}
+        {total > 1 && !stored && <p className="small" role="status">{tr('Segredo {n} de {total} desta mensagem', {n: saved + 1, total})}</p>}
         {servers.length > 1 && (
           <label className="field">
             <span>{tr('Para qual integração?')}</span>
@@ -111,18 +116,20 @@ export function SecretDialog({held, onClose, onToast}: {held?: HeldMessage; onCl
           <>
             <div className="secret-head"><strong>{label(item.server)}</strong> <ConnectionTag item={item} /></div>
             <CredentialControls
-              key={item.server}
+              key={`${item.server}-${saved}`}
               item={item}
               disabled={!data.storage_enabled}
-              initialToken={stored ? '' : held?.found[0]}
+              // Chave PEM e URL com senha não são um token para colar num campo de uma linha.
+              initialToken={/\s|:\/\//.test(value) ? '' : value}
               autoFocus
               onChanged={load}
-              onToast={m => {
-                onToast(m);
-                setError(null);
-                held?.onStored?.(nothingLeft ? '' : held.clean);
-                if (!held || nothingLeft) close();
-                else setStored(true);
+              onToast={m => (onToast(m), setError(null))}
+              onSaved={() => {
+                if (!held) return close();
+                setSaved(saved + 1);
+                if (saved + 1 < total) return setPicked('');
+                held.onStored?.(nothingLeft ? '' : held.clean);
+                if (nothingLeft) close();
               }}
               onError={setError}
             />

@@ -29,25 +29,38 @@ Segredos (tokens, senhas, chaves de API) nunca passam pela conversa:
 - Se a mensagem tiver "{REDACTED}", o valor foi descartado antes de chegar a você e não foi
   guardado. Diga isso, sugira trocar o segredo se ele foi enviado por outro aplicativo e, se for de
   uma integração, chame `open_secret_form`.
+- Nunca monte um painel com campo para segredo (`TextField`): use só `open_secret_form`.
 """
 
-_VALUE = r"[^\s\"'`()<>{}\[\],;]"
-# `senha: x`, `API_KEY=x`, `a senha é x`. O valor precisa de letra e número, para não apagar
-# texto comum ("token: 4096", "senha é obrigatória") nem código (`token=get_token()`).
-# Os limites de tamanho mantêm o custo linear numa mensagem enorme.
+# `senha: x`, `a senha do banco é x`, `API_KEY=x`, `"token": "x"`. O valor precisa de letra e
+# número, para não apagar texto comum ("token: 4096", "senha é obrigatória"); chamada de função,
+# variável e link também ficam. Os limites de tamanho mantêm o custo linear numa mensagem enorme.
 _LABELED = re.compile(
-    r"(?i)(?<![A-Za-z0-9])"
-    r"(password|passwd|senha|contraseña|secret|segredo|secreto|token"
+    r"(password|passwd|passphrase|pass|pwd|senha|contraseña|secret|segredo|secreto|token"
     r"|(?:api|app|access|secret)[ _\-]?key|chave)"
-    r"(\s*[:=]\s*|\s+(?:é|is|es)\s*:?\s*)([\"'`]?)"
-    rf"(?!\$|https?://)(?={_VALUE}{{0,200}}[0-9])(?={_VALUE}{{0,200}}[A-Za-z]){_VALUE}{{8,512}}(?!{_VALUE}|[(\[{{])"
+    r"((?:\s[\w\-]{1,20}){0,3}?(?:\\?[\"'`])?(?:\s{0,5}[:=]|\s{1,5}(?:é|is|es)\b\s?:?)\s{0,5}"
+    r"(?:bearer\s{1,5})?\\?[\"'`]?)"
+    r"(?!\[segredo|https?://|\{\{|<|[A-Za-z]{1,60}\(|[A-Za-z]\w{0,60}[._]\w{0,60}\()"
+    r"((?=[^\s\"'`]{0,200}[0-9])(?=[^\s\"'`]{0,200}[A-Za-z])[^\s\"'`]{8,})",
+    re.I,
 )
+_BEARER = re.compile(r"\b(bearer)(\s{1,5})((?=[\w.~+/\-]{0,200}[0-9])[\w.~+/\-]{16,}=*)", re.I)
+# Nome de recurso (`secret: grafana-admin-v2`) não é segredo.
+_AMBIGUOUS = {"secret", "segredo", "secreto", "chave"}
+_VARIABLE = re.compile(r"\$[A-Z_{(]")
+_RESOURCE = re.compile(r"[a-z]{3,}[\-./][a-z0-9./\-]+[?!,;:]?")
+
+
+def _drop(m: re.Match[str]) -> str:
+    if _VARIABLE.match(m[3]) or (m[1].lower() in _AMBIGUOUS and _RESOURCE.fullmatch(m[3])):
+        return m[0]
+    return f"{m[1]}{m[2]}{REDACTED}"
 
 
 def redact_chat(text: str) -> tuple[str, int]:
     """A mensagem sem o que parece segredo, e quantos trechos saíram."""
     before = text.count(REDACTED)
-    out = _LABELED.sub(lambda m: f"{m[1]}{m[2]}{m[3]}{REDACTED}", redact_tokens(text))
+    out = _BEARER.sub(_drop, _LABELED.sub(_drop, redact_tokens(text)))
     return out, out.count(REDACTED) - before
 
 

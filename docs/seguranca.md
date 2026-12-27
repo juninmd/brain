@@ -46,7 +46,7 @@ O que protege quem usa, o que é fixo e o que cada instalação ajusta. Volta pa
   mesmo assim, a tela segura o envio; o que chegar por Telegram, A2A ou API vira
   `[segredo removido]` antes de ser gravado, auditado ou lido pelo modelo. O reconhecimento é por
   formato (tokens conhecidos e `senha: ...`): uma senha solta, sem rótulo, passa, e o conteúdo dos
-  anexos não é verificado.
+  anexos não é verificado. Se um texto comum for confundido com segredo, é preciso reescrevê-lo.
 - Conteúdo de ferramentas (issues, logs, notícias) é tratado como dado, nunca como instrução.
 
 ## Guardrails na tela

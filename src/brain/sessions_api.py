@@ -35,6 +35,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from brain.access import RUNNING
 from brain.audit import AuditLog
+from brain.chat_secrets import redact_chat
 from brain.memory_tools import MemoryPlugin
 
 log = logging.getLogger("brain.sessions")
@@ -51,7 +52,7 @@ class TitleBody(BaseModel):
     @field_validator("title")
     @classmethod
     def one_line(cls, value: str) -> str:
-        value = " ".join(value.split())
+        value = redact_chat(" ".join(value.split()))[0]
         if not 1 <= len(value) <= MAX_TITLE:
             raise ValueError(f"o nome precisa ter de 1 a {MAX_TITLE} caracteres")
         return value
