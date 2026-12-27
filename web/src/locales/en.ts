@@ -273,6 +273,7 @@ const en: Record<string, string> = {
   'Orientações que valem em toda conversa. Não ponha segredos: texto com cara de token é recusado.': 'Guidance that applies to every conversation. Don\'t put secrets here: text that looks like a token is rejected.',
   'Modelo (LiteLLM)': 'Model (LiteLLM)',
   'Modelo de contexto longo': 'Long-context model',
+  'Entra no lugar do modelo padrão quando a conversa passa de uns 25 mil tokens.': 'Replaces the default model when the conversation goes past about 25 thousand tokens.',
   'Chamadas ao modelo por dia': 'Model calls per day',
   'Resumir conversas a partir de (tokens)': 'Summarize conversations from (tokens)',
   'Passou disso, as mensagens antigas viram um resumo só para o modelo; na tela a conversa continua inteira. 0 = nunca.': 'Past this, older messages become a summary for the model only; on screen the conversation stays whole. 0 = never.',

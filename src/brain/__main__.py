@@ -141,6 +141,8 @@ def _mcp_import(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    # O httpx registra a URL de cada chamada, e a do Telegram leva o token do bot.
+    logging.getLogger("httpx").setLevel(logging.WARNING)
     parser = argparse.ArgumentParser(prog="brain")
     sub = parser.add_subparsers(dest="cmd", required=True)
     serve = sub.add_parser("serve")

@@ -57,6 +57,7 @@ DEFAULT_PATTERNS = (
 )
 MAX_FILE_BYTES = 200_000
 MAX_FILES_PER_REPO = 150
+EMBED_BATCH = 4
 CHUNK_CHARS = 2400
 CHUNK_OVERLAP = 300
 SHORT_SECTION = 160
@@ -268,12 +269,31 @@ class KnowledgeStore:
             self._engine, self._ready = None, False
 
     async def known_shas(self, repo: str) -> dict[str, str]:
+        """sha de cada documento; vazio se faltou o embedding de um pedaço, para refazer."""
+        d, c = self.docs.c, self.chunks.c
         engine = await self.engine()
         async with engine.connect() as conn:
-            rows = await conn.execute(
-                sa.select(self.docs.c.path, self.docs.c.sha).where(self.docs.c.repo == repo)
-            )
-            return {r.path: r.sha for r in rows}
+            rows = await conn.execute(sa.select(d.path, d.sha).where(d.repo == repo))
+            known = {r.path: r.sha for r in rows}
+            if self.embedder is not None:
+                missing = sa.select(c.path).where(c.repo == repo, c.embedding.is_(None)).distinct()
+                for path in await conn.scalars(missing):
+                    known[path] = ""
+        return known
+
+    async def _embed(self, texts: list[str]) -> list[list[float] | None]:
+        """Em lotes pequenos: um documento inteiro de uma vez passa do tempo limite em CPU.
+
+        O que falhar fica sem vetor, só na busca por texto, e `known_shas` manda refazer.
+        """
+        vectors: list[list[float] | None] = []
+        while self.embedder is not None and len(vectors) < len(texts):
+            batch = texts[len(vectors) : len(vectors) + EMBED_BATCH]
+            got = await self.embedder.embed(batch)
+            if got is None:
+                break
+            vectors += got
+        return vectors + [None] * (len(texts) - len(vectors))
 
     async def upsert_document(
         self, *, repo: str, path: str, sha: str, url: str, markdown: str
@@ -285,9 +305,7 @@ class KnowledgeStore:
             f"{repo}/{path} › {p.heading}\n{p.text}" if p.heading else t
             for p, t in zip(pieces, texts, strict=True)
         ]
-        vectors: list[list[float]] | None = None
-        if self.embedder is not None and contexts:
-            vectors = await self.embedder.embed(contexts)
+        vectors = await self._embed(contexts)
         engine = await self.engine()
         rows = [
             {
@@ -298,7 +316,7 @@ class KnowledgeStore:
                 "heading": p.heading[:500],
                 "url": url,
                 "text": p.text,
-                "embedding": vectors[i] if vectors else None,
+                "embedding": vectors[i],
             }
             for i, p in enumerate(pieces)
         ]

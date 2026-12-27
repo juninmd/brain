@@ -3,6 +3,10 @@
 * Só o chat do dono (`TELEGRAM_CHAT_ID`) é atendido; o resto é ignorado e auditado.
 * `/kill` liga o kill switch, `/status` mostra integrações e orçamento, `/new` abre sessão nova,
   `/lang pt|en|es` troca o idioma dos avisos e botões (as respostas seguem o da mensagem).
+* Foto, PDF e arquivo de texto entram como anexo, com a legenda no lugar da mensagem
+  (telegram_files.py). As mesmas conferências da web valem depois (attachments.py).
+* `/kill` e `/status` são atendidos na hora, mesmo com uma resposta em andamento; o resto entra
+  numa fila e sai em ordem, mesmo depois de um reinício do pod (telegram_queue.py).
 * Pedidos de confirmação do ADK (`adk_request_confirmation`) viram botões Aprovar/Negar.
   Os pendentes não vivem só em memória: ao subir, a ponte varre as sessões dela e manda de
   novo os botões dos pedidos sem resposta (um reinício do pod não perde a aprovação).
@@ -18,11 +22,9 @@ import json
 import logging
 import secrets
 from dataclasses import dataclass
-from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-import sqlalchemy as sa
 from google.adk.agents import BaseAgent
 from google.adk.apps import App
 from google.adk.events import Event
@@ -32,14 +34,18 @@ from google.adk.sessions import DatabaseSessionService
 from google.genai import types
 
 from brain.config import Settings
-from brain.config_db import get_engine, platform_settings
+from brain.config_db import read_setting, write_setting
 from brain.guardrails import GuardrailsPlugin
 from brain.i18n import DEFAULT, LANGUAGES, set_lang, tr
+from brain.telegram_files import FileRefused, download_files, merge_albums, open_album, unreadable
+from brain.telegram_queue import UpdateQueue
 
 log = logging.getLogger("brain.telegram")
 CONFIRM = "adk_request_confirmation"
 TG_LIMIT = 4000
 LANG_SETTING = "telegram_lang"
+URGENT = ("/kill", "/status")
+FAILED = "⚠️ O modelo falhou e não terminei de responder. Tente de novo daqui a alguns minutos."
 
 
 def split_message(text: str, limit: int = TG_LIMIT) -> list[str]:
@@ -73,26 +79,12 @@ def confirmation_requests(event: Event) -> list[tuple[str, str, dict[str, Any]]]
 
 
 def load_lang(settings: Settings) -> str:
-    column = platform_settings.c
     try:
-        with get_engine(settings).connect() as conn:
-            query = sa.select(column.value).where(column.key == LANG_SETTING)
-            saved = conn.execute(query).scalar_one_or_none()
+        saved = read_setting(settings, LANG_SETTING)
     except Exception:  # banco fora do ar: a ponte sobe em português
         log.exception("não consegui ler o idioma do Telegram")
         return DEFAULT
     return saved if saved in LANGUAGES else DEFAULT
-
-
-def save_lang(settings: Settings, lang: str) -> None:
-    now = datetime.now(UTC).isoformat(timespec="seconds")
-    with get_engine(settings).begin() as conn:
-        conn.execute(sa.delete(platform_settings).where(platform_settings.c.key == LANG_SETTING))
-        conn.execute(
-            sa.insert(platform_settings).values(
-                key=LANG_SETTING, value=lang, updated_by="telegram", updated_at=now
-            )
-        )
 
 
 class TelegramBridge:
@@ -114,6 +106,7 @@ class TelegramBridge:
         self.chat_id = settings.telegram_chat_id
         token = settings.telegram_bot_token.get_secret_value()
         self._api = f"https://api.telegram.org/bot{token}"
+        self._file_api = f"https://api.telegram.org/file/bot{token}"
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10))
         self._own_runner = runner is None
         self._closing: set[asyncio.Task[None]] = set()
@@ -217,23 +210,53 @@ class TelegramBridge:
         return len(items)
 
     async def run_forever(self) -> None:
+        queue = UpdateQueue(self.settings)
+        await queue.restore()
+        worker = asyncio.create_task(self._work(queue), name="telegram-worker")
+        try:
+            await self._poll(queue)
+        finally:
+            worker.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await worker
+
+    async def _work(self, queue: UpdateQueue) -> None:
+        """Uma mensagem por vez, em ordem: a conversa é uma sessão só."""
+        while True:
+            upd = await queue.get()
+            try:
+                await self.handle_update(upd)
+            except Exception:
+                log.exception("falha ao tratar a mensagem do Telegram")
+
+    async def _poll(self, queue: UpdateQueue) -> None:
         await self.restore_pending()
         while True:
             try:
-                updates = await self._call(
-                    "getUpdates",
-                    offset=self._offset,
-                    timeout=50,
-                    allowed_updates=["message", "callback_query"],
-                )
-                for upd in updates or []:
-                    self._offset = max(self._offset, int(upd["update_id"]) + 1)
-                    await self.handle_update(upd)
+                updates = await self._updates(wait=50)
+                # O resto de um álbum pode vir só na leitura seguinte.
+                while open_album(updates) and (more := await self._updates(wait=1)):
+                    updates += more
+                for upd in merge_albums(updates):
+                    # Esperar a resposta em andamento deixaria o /kill sem efeito até ela acabar.
+                    if ((upd.get("message") or {}).get("text") or "").strip() in URGENT:
+                        await self.handle_update(upd)
+                    else:
+                        await queue.put(upd)
             except asyncio.CancelledError:
                 raise
             except Exception:
                 log.exception("erro no loop do Telegram")
                 await asyncio.sleep(5)
+
+    async def _updates(self, *, wait: int) -> list[dict[str, Any]]:
+        allowed = ["message", "callback_query"]
+        got = await self._call(
+            "getUpdates", offset=self._offset, timeout=wait, allowed_updates=allowed
+        )
+        for upd in got or []:
+            self._offset = max(self._offset, int(upd["update_id"]) + 1)
+        return list(got or [])
 
     async def handle_update(self, upd: dict[str, Any]) -> None:
         set_lang(self.lang)
@@ -245,9 +268,7 @@ class TelegramBridge:
             if g := self.guardrails:
                 g.audit.append("telegram_ignored", chat=(msg.get("chat") or {}).get("id"))
             return
-        text = (msg.get("text") or "").strip()
-        if not text:
-            return
+        text = (msg.get("text") or msg.get("caption") or "").strip()
         if text == "/kill":
             self.settings.kill_file.parent.mkdir(parents=True, exist_ok=True)
             self.settings.kill_file.touch()
@@ -267,13 +288,23 @@ class TelegramBridge:
         if text == "/status":
             await self.send(self._status())
             return
-        await self._run(types.Content(role="user", parts=[types.Part(text=text)]))
+        try:
+            files = await download_files(self._client, self._call, self._file_api, msg)
+        except FileRefused as e:
+            await self.send(f"📎 {e}")
+            return
+        if unreadable(msg) or (not text and not files):
+            await self.send(tr("Só leio texto, foto, PDF e arquivo de texto."))
+            return
+        parts = [types.Part(text=text)] if text else []
+        parts += [types.Part(inline_data=f) for f in files]
+        await self._run(types.Content(role="user", parts=parts))
 
     async def _change_lang(self, lang: str) -> None:
         if lang not in LANGUAGES:
             await self.send(tr("Use /lang pt, /lang en ou /lang es."))
             return
-        await asyncio.to_thread(save_lang, self.settings, lang)
+        await asyncio.to_thread(write_setting, self.settings, LANG_SETTING, lang, "telegram")
         self.lang = lang
         set_lang(lang)
         await self.send(tr("🌐 Avisos e botões agora em português."))
@@ -324,12 +355,28 @@ class TelegramBridge:
         uid = user_id or self.user_id
         await self._call("sendChatAction", chat_id=self.chat_id, action="typing")
         final: list[str] = []
-        async for event in self.runner.run_async(user_id=uid, session_id=sid, new_message=content):
-            for call_id, tool, args in confirmation_requests(event):
-                await self.offer_confirmation(
-                    user_id=uid, session_id=sid, call_id=call_id, tool=tool, args=args
-                )
-            if event.author == self.root.name and event.is_final_response() and event.content:
-                final.extend(p.text for p in event.content.parts or [] if p.text and not p.thought)
+        waiting = failed = False
+        try:
+            async for event in self.runner.run_async(
+                user_id=uid, session_id=sid, new_message=content
+            ):
+                for call_id, tool, args in confirmation_requests(event):
+                    waiting = True
+                    await self.offer_confirmation(
+                        user_id=uid, session_id=sid, call_id=call_id, tool=tool, args=args
+                    )
+                if event.author != self.root.name:
+                    continue
+                failed = bool(event.error_code or event.error_message)
+                if event.is_final_response() and event.content:
+                    parts = event.content.parts or []
+                    final.extend(p.text for p in parts if p.text and not p.thought)
+        except Exception:
+            log.exception("a conversa do Telegram falhou")
+            failed = True
         if final:
             await self.send("\n".join(final))
+        if failed:
+            await self.send(tr(FAILED))
+        elif not final and not waiting:
+            await self.send(tr("(sem resposta)"))

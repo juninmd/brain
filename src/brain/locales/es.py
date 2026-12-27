@@ -31,6 +31,19 @@ TEXTS: dict[str, str] = {
     ),
     # Telegram
     "(sem resposta)": "(sin respuesta)",
+    "⚠️ O modelo falhou e não terminei de responder. Tente de novo daqui a alguns minutos.": (
+        "⚠️ El modelo falló y no terminé de responder. Inténtalo de nuevo en unos minutos."
+    ),
+    "Só leio texto, foto, PDF e arquivo de texto.": (
+        "Solo leo texto, fotos, PDF y archivos de texto."
+    ),
+    "O limite é de 7 MB por mensagem, somando os arquivos.": (
+        "El límite es de 7 MB por mensaje, sumando los archivos."
+    ),
+    "Não consegui baixar o arquivo do Telegram. Mande de novo.": (
+        "No pude descargar el archivo de Telegram. Envíalo de nuevo."
+    ),
+    "foto": "foto",
     "Aprovação necessária": "Aprobación necesaria",
     "Aprovar": "Aprobar",
     "Negar": "Denegar",
@@ -105,6 +118,7 @@ TEXTS: dict[str, str] = {
         "el PDF no tiene texto, parece escaneado; envía las páginas como imagen"
     ),
     "o PDF demorou demais para abrir": "el PDF tardó demasiado en abrirse",
+    "o texto não está em UTF-8": "el texto no está en UTF-8",
     # Credenciais
     "servidor não aceita credencial por usuário": "el servidor no acepta credenciales por usuario",
     "você ainda não conectou este servidor": "todavía no conectaste este servidor",

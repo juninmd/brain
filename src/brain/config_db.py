@@ -14,6 +14,7 @@ Segredos nunca ficam em claro: as colunas `*_enc` guardam Fernet (`MCP_SECRETS_K
 from __future__ import annotations
 
 import threading
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,9 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     create_engine,
+    delete,
+    insert,
+    select,
 )
 from sqlalchemy.engine import make_url
 
@@ -274,6 +278,23 @@ def get_engine(settings: Settings) -> Engine:
         metadata.create_all(engine)
         _engines[url] = engine
         return engine
+
+
+def read_setting(settings: Settings, key: str) -> str | None:
+    c = platform_settings.c
+    with get_engine(settings).connect() as conn:
+        return conn.execute(select(c.value).where(c.key == key)).scalar_one_or_none()
+
+
+def write_setting(settings: Settings, key: str, value: str, updated_by: str) -> None:
+    now = datetime.now(UTC).isoformat(timespec="seconds")
+    with get_engine(settings).begin() as conn:
+        conn.execute(delete(platform_settings).where(platform_settings.c.key == key))
+        conn.execute(
+            insert(platform_settings).values(
+                key=key, value=value, updated_by=updated_by, updated_at=now
+            )
+        )
 
 
 def dispose_all() -> None:

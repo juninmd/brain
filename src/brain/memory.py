@@ -313,6 +313,11 @@ def _table(metadata: sa.MetaData, dim: int) -> sa.Table:
     )
 
 
+def asked_source(event_id: str) -> str:
+    """`source_id` do fato que a pessoa pediu para lembrar no evento: grava uma vez só."""
+    return f"asked:{event_id}"
+
+
 @dataclass(frozen=True)
 class MemoryItem:
     id: str
@@ -670,6 +675,7 @@ class BrainMemoryService(BaseMemoryService):
         texts: Sequence[str],
         reason: str,
         session_id: str | None = None,
+        source_id: str | None = None,
     ) -> list[MemoryItem]:
         owner = self._owner(user_id)
         rows = [
@@ -680,7 +686,7 @@ class BrainMemoryService(BaseMemoryService):
                 text=_clip(redact(" ".join(t.split())), MAX_TEXT),
                 author="user",
                 session_id=session_id,
-                source_id=None,
+                source_id=source_id,
                 created_at=None,
             )
             for t in texts
@@ -709,7 +715,7 @@ class BrainMemoryService(BaseMemoryService):
         return deleted
 
     async def forget_sources(self, *, app_name: str, user_id: str, sources: Sequence[str]) -> int:
-        """Apaga os episódios de perguntas refeitas (`source_id` = evento da pergunta)."""
+        """Apaga o que veio de perguntas refeitas: episódio e pedido para lembrar."""
         owner = self._owner(user_id)
         engine = await self._engine_ready()
         t = self.table
@@ -718,8 +724,7 @@ class BrainMemoryService(BaseMemoryService):
                 sa.delete(t).where(
                     t.c.app == app_name,
                     t.c.owner == owner,
-                    t.c.kind == EPISODE,
-                    t.c.source_id.in_(sources),
+                    t.c.source_id.in_([*sources, *map(asked_source, sources)]),
                 )
             )
         if result.rowcount:

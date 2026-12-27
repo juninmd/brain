@@ -219,6 +219,7 @@ function PlatformForm({onSaved}: {onSaved?: () => void}) {
             <label className="field grow">
               <span>{tr('Modelo de contexto longo')} {fromDb('model_long')}</span>
               <input value={d.model_long} onChange={e => set('model_long', e.target.value.trim())} placeholder="cloud/auto-long" required />
+              <small>{tr('Entra no lugar do modelo padrão quando a conversa passa de uns 25 mil tokens.')}</small>
             </label>
           </div>
 
