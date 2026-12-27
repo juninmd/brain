@@ -22,6 +22,7 @@ from google.genai import types
 from brain.config import Settings
 from brain.factory import build_app
 from brain.knowledge import (
+    EMBED_BATCH,
     GITHUB_API,
     KnowledgeIndexer,
     KnowledgeStore,
@@ -127,6 +128,42 @@ async def store(request: pytest.FixtureRequest, tmp_path: Path) -> AsyncIterator
 def _repo() -> str:
     # Postgres é compartilhado entre testes: cada teste usa repositórios próprios.
     return f"juninmd/t{uuid.uuid4().hex[:10]}"
+
+
+class FailingEmbedder(HashEmbedder):
+    """Falha a partir da n-ésima chamada, até ser consertado."""
+
+    def __init__(self, ok_calls: int) -> None:
+        super().__init__()
+        self.ok_calls, self.sizes = ok_calls, []
+
+    async def embed(self, texts: Any, *, query: bool = False) -> list[list[float]] | None:
+        self.sizes.append(len(texts))
+        if len(self.sizes) > self.ok_calls:
+            return None
+        return await super().embed(texts, query=query)
+
+
+@pytest.mark.parametrize("ok_calls", [0, 1])
+async def test_document_without_vectors_is_indexed_again(
+    store: KnowledgeStore, ok_calls: int
+) -> None:
+    """O sha gravado sem embedding deixava o documento fora da busca por sentido para sempre."""
+    repo = _repo()
+    parts = range(EMBED_BATCH + 2)
+    # Grandes o bastante para não caberem dois no mesmo pedaço.
+    markdown = "\n\n".join(f"## Parte {i}\n\n" + f"Texto da parte {i}. " * 60 for i in parts)
+    doc = {"repo": repo, "path": "a.md", "sha": "s1", "url": "u", "markdown": markdown}
+    broken = store.embedder = FailingEmbedder(ok_calls)
+    await store.upsert_document(**doc)
+    assert max(broken.sizes) <= EMBED_BATCH
+    assert await store.known_shas(repo) == {"a.md": ""}
+    # A busca por texto continua valendo enquanto isso.
+    assert await store.search("texto da parte 3", repo=repo)
+
+    store.embedder = HashEmbedder()
+    await store.upsert_document(**doc)
+    assert await store.known_shas(repo) == {"a.md": "s1"}
 
 
 async def test_store_search_cites_source_and_filters(store: KnowledgeStore) -> None:
