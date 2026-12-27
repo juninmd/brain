@@ -273,6 +273,7 @@ const es: Record<string, string> = {
   'Orientações que valem em toda conversa. Não ponha segredos: texto com cara de token é recusado.': 'Orientaciones que valen en todas las conversaciones. No pongas secretos: se rechaza el texto que parezca un token.',
   'Modelo (LiteLLM)': 'Modelo (LiteLLM)',
   'Modelo de contexto longo': 'Modelo de contexto largo',
+  'Entra no lugar do modelo padrão quando a conversa passa de uns 25 mil tokens.': 'Reemplaza al modelo predeterminado cuando la conversación pasa de unos 25 mil tokens.',
   'Chamadas ao modelo por dia': 'Llamadas al modelo por día',
   'Resumir conversas a partir de (tokens)': 'Resumir conversaciones a partir de (tokens)',
   'Passou disso, as mensagens antigas viram um resumo só para o modelo; na tela a conversa continua inteira. 0 = nunca.': 'Pasado ese límite, los mensajes antiguos se vuelven un resumen solo para el modelo; en pantalla la conversación sigue entera. 0 = nunca.',
