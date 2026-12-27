@@ -29,6 +29,19 @@ TEXTS: dict[str, str] = {
     "Pedido bloqueado pelo hook {name}: {message}": "Request blocked by the {name} hook: {message}",
     # Telegram
     "(sem resposta)": "(no answer)",
+    "⚠️ O modelo falhou e não terminei de responder. Tente de novo daqui a alguns minutos.": (
+        "⚠️ The model failed and I didn't finish answering. Try again in a few minutes."
+    ),
+    "Só leio texto, foto, PDF e arquivo de texto.": (
+        "I only read text, photos, PDFs and text files."
+    ),
+    "O limite é de 7 MB por mensagem, somando os arquivos.": (
+        "The limit is 7 MB per message, adding up the files."
+    ),
+    "Não consegui baixar o arquivo do Telegram. Mande de novo.": (
+        "I couldn't download the file from Telegram. Send it again."
+    ),
+    "foto": "photo",
     "Aprovação necessária": "Approval needed",
     "Aprovar": "Approve",
     "Negar": "Deny",
@@ -103,6 +116,7 @@ TEXTS: dict[str, str] = {
         "the PDF has no text and looks scanned; send the pages as images"
     ),
     "o PDF demorou demais para abrir": "the PDF took too long to open",
+    "o texto não está em UTF-8": "the text is not in UTF-8",
     # Credenciais
     "servidor não aceita credencial por usuário": "this server doesn't accept per-user credentials",
     "você ainda não conectou este servidor": "you haven't connected this server yet",
