@@ -9,6 +9,7 @@ export const MAX_FILES = 5;
 export const MAX_TOTAL_BYTES = 7_000_000;
 const MAX_IMAGE_SIDE = 1568;
 const KEEP_IMAGE_BYTES = 1_000_000;
+const NOT_1252 = new Set([0x81, 0x8d, 0x8f, 0x90, 0x9d]);
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
 
 export const toInlineData = (a: Attachment) => ({mimeType: a.mime, data: a.data, displayName: a.name});
@@ -27,7 +28,9 @@ export function isText(bytes: Uint8Array): boolean {
     new TextDecoder('utf-8', {fatal: true}).decode(bytes);
     return true;
   } catch {
-    return false;
+    // Windows-1252, o CSV que o Excel salva no Brasil. Byte de controle ou marca de UTF-16 é binário.
+    const utf16 = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff);
+    return !utf16 && !bytes.some(b => NOT_1252.has(b) || b === 0x7f || (b < 0x20 && (b < 9 || b > 13)));
   }
 }
 

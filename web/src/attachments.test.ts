@@ -10,6 +10,14 @@ describe('anexos', () => {
     expect(ts.mime).toBe('text/plain');
     expect(isText(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00]))).toBe(false);
     expect(isText(new Uint8Array([0xff, 0xfe, 0x41]))).toBe(false);
+    // JPEG sem nenhum byte zero ainda é binário.
+    expect(isText(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x10, 0x4a]))).toBe(false);
+  });
+
+  it('aceita o CSV que o Excel salva em Windows-1252', async () => {
+    // "ação;1,50"
+    const csv = new Uint8Array([0x61, 0xe7, 0xe3, 0x6f, 0x3b, 0x31, 0x2c, 0x35, 0x30, 0x0d, 0x0a]);
+    expect((await readAttachment(new File([csv], 'custos.csv', {type: 'text/csv'}))).mime).toBe('text/plain');
   });
 
   it('diz o motivo quando recusa', async () => {
