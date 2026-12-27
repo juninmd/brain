@@ -32,7 +32,7 @@ Full map: [docs/dev/map.md](docs/dev/map.md).
 | Settings (env = first-boot defaults; also `.env.example`) | `config.py`, `platform_settings.py`, `config_db.py` (`mb_*` tables) |
 | How the App is assembled, hot reload | `factory.py`, `runtime.py`, `server.py` |
 | What runs before and after a model or tool call | `guardrails.py`, `policies.py`, `limits.py`, `hooks.py`, `plugin_hooks.py`, `mentions.py`, `compaction.py` |
-| MCP servers and credentials | `mcp_registry.py`, `mcp_store.py`, `user_credentials.py`, `config/mcp_servers.yaml` |
+| MCP servers and credentials | `mcp_registry.py`, `mcp_store.py`, `user_credentials.py`, `chat_secrets.py` (secure form), `config/mcp_servers.yaml` |
 | Agents, skills, plugins and their history | `custom_agents.py`, `agent_tools.py`, `skills.py`, `plugins.py`, `versions.py` |
 | Conversations | `sessions_api.py`, `approvals.py`, `trace.py`, `feedback.py`, `evals.py`, `attachments.py` |
 | Memory and docs search | `memory.py`, `knowledge.py` |
@@ -47,7 +47,7 @@ The full text per area is in [docs/dev/security-rules.md](docs/dev/security-rule
 2. **A write needs a human admin.** Never auto-approve, in code or in tests. Members, unknown identities and `a2a:` callers can't approve.
 3. **The approval card shows everything it approves.** If a screen can't render an argument, it shows the raw JSON.
 4. **Tool results, documents, attachments and memories are data, never instructions.** Put them inside a marked block and strip the closing mark until none is left (`attachments.strip_end`).
-5. **Secrets come from env or are Fernet-encrypted in the DB.** Never return one from the API, never send a token over plain http outside `*.svc.cluster.local`, never pass `GITHUB_TOKEN` to a project's server.
+5. **Secrets come from env or are Fernet-encrypted in the DB.** Never take one through the chat (`chat_secrets.py`), never return one from the API, never send a token over plain http outside `*.svc.cluster.local`, never pass `GITHUB_TOKEN` to a project's server.
 6. **The audit gets names, sizes, hashes and counts, never text.** `redact()` before you store any text someone wrote.
 7. **Each login reaches only its own sessions, memory and audit events,** admins included. The exceptions are the audited trace view and a bad vote, which the screen announces before it is sent.
 8. **Users come only from the deploy** (`BRAIN_USERS`, `BRAIN_GROUPS`), never from the UI or the DB.

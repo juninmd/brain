@@ -19,6 +19,7 @@ from brain.a2ui_support import ROOT_A2UI_INSTRUCTION, A2uiRetryGuard, make_a2ui_
 from brain.agent_tools import AGENT_TOOLS_INSTRUCTION, make_agent_tools
 from brain.attachments import ATTACHMENTS_INSTRUCTION, AttachmentsPlugin
 from brain.audit import AuditLog
+from brain.chat_secrets import SECRET_FORM_INSTRUCTION, make_secret_form_tool
 from brain.compaction import make_compaction
 from brain.config import Settings
 from brain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
@@ -331,7 +332,11 @@ def build_app(
         "- (nenhuma integração habilitada: configure os tokens)"
     )
     # A ferramenta A2UI só aparece para sessões da UI web (ver a2ui_support).
-    tools: list[Any] = [make_clock(settings.brain_timezone), make_a2ui_toolset()]
+    tools: list[Any] = [
+        make_clock(settings.brain_timezone),
+        make_a2ui_toolset(),
+        make_secret_form_tool(settings, specs),
+    ]
     instruction = ROOT_INSTRUCTION.format(
         specialists=listing, of_owner=of_owner(settings)
     ) + context_block(settings)
@@ -365,7 +370,7 @@ def build_app(
     if skill_toolset is not None:
         tools.append(skill_toolset)
         instruction += SKILLS_INSTRUCTION
-    instruction += ATTACHMENTS_INSTRUCTION + MENTIONS_INSTRUCTION
+    instruction += SECRET_FORM_INSTRUCTION + ATTACHMENTS_INSTRUCTION + MENTIONS_INSTRUCTION
     full = instruction + ROOT_A2UI_INSTRUCTION
 
     def root_instruction(ctx: ReadonlyContext) -> str:

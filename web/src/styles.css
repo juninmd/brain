@@ -1114,3 +1114,20 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 .bad-answer p { margin: 8px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bad-hint { display: grid; gap: 6px; margin-bottom: 14px; padding: 12px 14px; border-radius: 14px; font-size: 13px; background: rgb(var(--accent-rgb) / 0.08); }
 @media (max-width: 760px) { .vote-foot { justify-content: flex-end; } .vote-foot small { flex-basis: 100%; } }
+
+/* ---------- formulário seguro ---------- */
+.secret-card { display: grid; gap: 10px; justify-items: start; max-width: 100%; padding: 16px; border: 1px solid rgb(var(--accent-rgb) / 0.35); border-radius: var(--radius); background: var(--accent-soft); }
+.secret-card p { margin: 0; }
+.secret-card .field-row { width: 100%; align-items: end; }
+.secret-card .badges:empty, .secret-dialog .badges:empty { display: none; }
+.secret-head { display: flex; align-items: center; gap: 8px; }
+.secret-head strong { font-weight: 500; }
+.secret-dialog { width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.secret-dialog[open] { display: flex; flex-direction: column; }
+.secret-dialog:modal { overscroll-behavior: contain; }
+.secret-dialog::backdrop { overflow: hidden; overscroll-behavior: contain; background: rgb(3 4 8 / 0.55); }
+.secret-dialog h1 { margin: 0 0 4px; font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
+.secret-dialog .icon-btn { flex: none; }
+.secret-dialog .field-row { align-items: end; }
+.secret-preview { margin: 0; }
+.secret-preview blockquote { margin: 6px 0 0; padding: 10px 12px; max-height: 160px; overflow: auto; border-radius: 10px; background: var(--bg); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; }

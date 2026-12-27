@@ -74,6 +74,13 @@ elif KIND == "github":
             ]
         }
 
+elif KIND == "gitlab":
+
+    @server.tool(annotations=RO)
+    def merge_requests_list() -> str:
+        """Merge requests abertos da conta conectada."""
+        return "2 merge requests abertos: loja/api!41 e loja/web!18, os dois com pipeline verde."
+
 elif KIND == "estoque":
 
     @server.tool(annotations=RO)

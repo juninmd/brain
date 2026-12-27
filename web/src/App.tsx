@@ -76,6 +76,8 @@ import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
 import {auditDetail, auditLabel} from './audit';
 import {CopyButton} from './CopyButton';
+import {SecretCard, SecretDialog, type HeldMessage} from './SecretForm';
+import {scanSecrets} from './secretScan';
 import {Recent} from './Recent';
 import {Rich} from './Rich';
 import {getMentions, splitMention, type Mentions} from './mentionsApi';
@@ -422,9 +424,19 @@ export default function App() {
   );
   sendRef.current = send;
 
-  const submit = () => {
-    const text = draft.trim();
+  // Formulário seguro: aberto pela chave do campo de mensagem ou por uma mensagem segurada.
+  const [secret, setSecret] = useState<{held?: HeldMessage} | null>(null);
+  /** Segura a mensagem que parece ter um segredo: nada sai do navegador até a pessoa decidir. */
+  const holdSecret = (text: string, send: (clean: string) => void, onStored?: (clean: string) => void) => {
+    const {clean, found} = scanSecrets(text);
+    if (found.length === 0) return false;
+    setSecret({held: {clean, found, send, onStored}});
+    return true;
+  };
+
+  const submit = (text = draft.trim()) => {
     if ((!text && files.length === 0) || !user || busy) return;
+    if (holdSecret(text, submit, setDraft)) return;
     const attached = files;
     setDraft('');
     setFiles([]);
@@ -441,6 +453,7 @@ export default function App() {
   const redo = async (index: number, text?: string) => {
     const turn = turns[index];
     if (busy || redoing.current || !session || turn?.role !== 'user') return;
+    if (text && holdSecret(text, clean => void redo(index, clean))) return;
     redoing.current = true;
     try {
       const invocation = turn.invocation ?? lostInvocation(turns, turn.text, await getSessionEvents(user, session));
@@ -569,9 +582,10 @@ export default function App() {
       mentions={mentions}
       busy={busy}
       ready={Boolean(user)}
-      onSubmit={submit}
+      onSubmit={() => submit()}
       onStop={() => abortRef.current?.abort()}
       onError={setToast}
+      onSecret={() => setSecret({})}
     />
   );
 
@@ -646,6 +660,7 @@ export default function App() {
           </button>
         </header>
 
+        {secret && <SecretDialog held={secret.held} onClose={() => setSecret(null)} onToast={setToast} />}
         {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (
           <div className="banner"><TriangleAlert size={16} /> {tr('{authError} Recarregue a página para entrar de novo.', {authError})}</div>
@@ -725,6 +740,7 @@ export default function App() {
                       vote={t.answered ? votes[t.answered] : undefined}
                       onVote={t.answered ? (v, note) => void vote(t.answered!, v, note) : undefined}
                       onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
+                      onContinue={index === turns.length - 1 && !busy ? text => void send(userText(text), text) : undefined}
                       onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
                     />
                   ),
@@ -946,6 +962,7 @@ function AgentTurn({
   onVote,
   onSaveSkill,
   onRedo,
+  onContinue,
 }: {
   items: Item[];
   done: boolean;
@@ -956,9 +973,11 @@ function AgentTurn({
   onVote?: (vote: Vote | 'none', note?: string) => void;
   onSaveSkill?: () => void;
   onRedo?: () => void;
+  onContinue?: (text: string) => void;
 }) {
   const tools = items.filter((i): i is ToolStep => i.type === 'tool');
-  const rest = items.filter(i => i.type !== 'tool');
+  // O formulário fica depois do texto que o explica, mesmo quando a ferramenta respondeu antes.
+  const rest = [...items.filter(i => i.type !== 'tool' && i.type !== 'secret'), ...items.filter(i => i.type === 'secret')];
   const copyable = done && answerText(items) !== '';
   const thinking = !done && rest.length === 0;
   return (
@@ -1001,6 +1020,8 @@ function AgentTurn({
                   )}
                 </div>
               );
+            case 'secret':
+              return <SecretCard key={i.key} server={i.server} onContinue={onContinue} />;
             case 'error':
               return <div key={i.key} className="error"><TriangleAlert size={15} /> {i.text}</div>;
             default:

@@ -28,6 +28,7 @@ from brain.a2ui_catalog import CATALOG_ID
 from brain.a2ui_support import A2UI_TOOL_NAME, ACTION_PREFIX
 from brain.config import Settings
 from brain.github_auth import GitHubTokenVerifier
+from brain.memory import REDACTED
 from brain.runtime import AppRuntime
 from brain.server import create_server
 
@@ -329,6 +330,16 @@ class DemoLlm(BaseLlm):
                     return _text(f"Anotado na memória: _{saved.get('text')}_.")
                 return _text(f"Não guardei: {saved.get('error')}")
             low = text.lower()
+            if fr and fr.name == "open_secret_form":
+                return _text("Abri o formulário seguro. O valor não passa por esta conversa.")
+            if fr and fr.name == "gitlab_agent":
+                return _text(_mcp_text(fr.response))
+            if "gitlab" in low and "gitlab_agent" in tools:
+                if re.search(r"\b(conectar|trocar|token|senha)\b", low):
+                    return _call("open_secret_form", server="gitlab")
+                return _call("gitlab_agent", request="merge requests abertos")
+            if REDACTED in text:
+                return _text("O segredo foi descartado antes de chegar a mim. Nada foi guardado.")
             if "remember" in tools and ("lembr" in low or "prefiro" in low):
                 fact = re.sub(r"^(lembra|lembre|anota)( que)?( eu)?\s*", "", text, flags=re.I)
                 return _call("remember", fact=f"Lucas {fact.rstrip('.')}")
@@ -377,6 +388,8 @@ class DemoLlm(BaseLlm):
                 "meu-blog e as vendas da loja-exemplo. O que você quer ver?"
             )
         # especialistas
+        if fr and fr.name == "gitlab_conectar_conta":
+            return _text("Falta conectar a sua conta do GitLab. Use o formulário seguro abaixo.")
         if fr:
             return _text(_mcp_text(fr.response))
         if "cluster_restart_deployment" in tools and "reinicie" in text:
@@ -385,6 +398,10 @@ class DemoLlm(BaseLlm):
             return _call("cluster_pods_list")
         if "github_list_pull_requests" in tools:
             return _call("github_list_pull_requests", owner="juninmd")
+        if "gitlab_conectar_conta" in tools:
+            return _call("gitlab_conectar_conta")
+        if "gitlab_merge_requests_list" in tools:
+            return _call("gitlab_merge_requests_list")
         return _text("{}")
 
 
@@ -853,10 +870,13 @@ async def seed_memory(runtime: AppRuntime) -> None:
 
 ESTOQUE_HOST = "estoque.estoque.svc.cluster.local"
 ESTOQUE_PORT = 8765
+# Aceitam a conta de cada usuário (qualquer valor serve): mostram o formulário seguro.
+GITLAB_HOST, GITLAB_PORT = "gitlab.demo.svc.cluster.local", 8766
+CHAMADOS_HOST, CHAMADOS_PORT = "chamados.demo.svc.cluster.local", 8767
 
 
-def start_estoque_http() -> None:
-    """MCP HTTP fictício do "estoque", para demonstrar a tela de configurações.
+def start_demo_http(kind: str, service_host: str, port: int) -> None:
+    """MCP HTTP fictício, para demonstrar a tela de configurações e as contas por usuário.
 
     O nome DNS de cluster aponta para 127.0.0.1 só dentro deste processo de demo, assim a
     URL passa pela mesma validação de produção (que bloqueia loopback).
@@ -870,16 +890,16 @@ def start_estoque_http() -> None:
     def fake_getaddrinfo(host: Any, *args: Any, **kwargs: Any) -> Any:
         # anyio passa o host já codificado (bytes, idna).
         name = host.decode() if isinstance(host, bytes) else host
-        return real("127.0.0.1" if name == ESTOQUE_HOST else host, *args, **kwargs)
+        return real("127.0.0.1" if name == service_host else host, *args, **kwargs)
 
     socket.getaddrinfo = fake_getaddrinfo  # type: ignore[assignment]
     # Se houver proxy de saída no ambiente, o nome "de cluster" não pode passar por ele.
     import os
 
     for var in ("NO_PROXY", "no_proxy"):
-        os.environ[var] = ",".join(filter(None, [os.environ.get(var, ""), ESTOQUE_HOST]))
-    sys.argv = [sys.argv[0], "estoque"]
-    spec = importlib.util.spec_from_file_location("demo_estoque", HERE / "demo_mcp.py")
+        os.environ[var] = ",".join(filter(None, [os.environ.get(var, ""), service_host]))
+    sys.argv = [sys.argv[0], kind]
+    spec = importlib.util.spec_from_file_location(f"demo_{kind}", HERE / "demo_mcp.py")
     if spec is None or spec.loader is None:
         raise RuntimeError("demo_mcp.py não encontrado")
     module = importlib.util.module_from_spec(spec)
@@ -887,19 +907,21 @@ def start_estoque_http() -> None:
     from mcp.server.transport_security import TransportSecuritySettings
 
     security = TransportSecuritySettings(
-        allowed_hosts=[f"{ESTOQUE_HOST}:{ESTOQUE_PORT}"], allowed_origins=[]
+        allowed_hosts=[f"{service_host}:{port}"], allowed_origins=[]
     )
     app = module.server.streamable_http_app(
         stateless_http=True, json_response=True, transport_security=security
     )
-    config = uvicorn.Config(app, host="127.0.0.1", port=ESTOQUE_PORT, log_level="warning")
+    config = uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning")
     threading.Thread(target=uvicorn.Server(config).run, daemon=True).start()
 
 
 def main() -> None:
     from cryptography.fernet import Fernet
 
-    start_estoque_http()
+    start_demo_http("estoque", ESTOQUE_HOST, ESTOQUE_PORT)
+    start_demo_http("gitlab", GITLAB_HOST, GITLAB_PORT)
+    start_demo_http("chamados", CHAMADOS_HOST, CHAMADOS_PORT)
     sys.path.insert(0, str(HERE))
     import demo_plugins
 
@@ -934,6 +956,18 @@ servers:
     transport: stdio
     command: {Path(sys.executable).as_posix()}
     args: ["{(HERE / "demo_mcp.py").as_posix()}", "loja"]
+  - name: gitlab
+    kind: scm
+    description: Projetos, merge requests e pipelines do GitLab
+    transport: http
+    url: http://{GITLAB_HOST}:{GITLAB_PORT}/mcp
+    user_credentials: {{modes: [token], fallback: false}}
+  - name: chamados
+    kind: docs
+    description: Chamados do suporte
+    transport: http
+    url: http://{CHAMADOS_HOST}:{CHAMADOS_PORT}/mcp
+    user_credentials: {{modes: [token], fallback: false}}
 """,
         encoding="utf-8",
     )
@@ -973,7 +1007,7 @@ servers:
     asyncio.run(seed_memory(runtime))
     asyncio.run(seed_extras(runtime))
     api = create_server(settings, runtime, web=False, verifier=AnyVerifier())
-    # loop asyncio (não uvloop): o DNS passa pelo socket.getaddrinfo do start_estoque_http.
+    # loop asyncio (não uvloop): o DNS passa pelo socket.getaddrinfo do start_demo_http.
     uvicorn.run(api, host="127.0.0.1", port=8080, log_level="warning", loop="asyncio")
 
 

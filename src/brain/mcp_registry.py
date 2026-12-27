@@ -519,10 +519,13 @@ def _connect_tool(spec: ServerSpec, reason: str, how_to: str | None = None) -> B
             "status": "credencial_necessaria",
             "servidor": spec.name,
             "motivo": reason,
+            # A tela lê este campo e mostra o formulário seguro junto da resposta.
+            **({"secret_form": spec.name} if spec.user_creds else {}),
             "como_resolver": how_to
             or (
-                f"Abra Integrações > Minhas contas no Brain e conecte {spec.name} "
-                f"com {modes}. Depois é só perguntar de novo."
+                f"Conecte {spec.name} com {modes}: no navegador, pelo formulário seguro que "
+                "aparece junto desta resposta; em outro canal, em Integrações > Minhas contas. "
+                "Nunca peça o segredo na conversa. Depois é só perguntar de novo."
             ),
         }
 

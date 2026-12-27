@@ -13,6 +13,23 @@ Dois jeitos, escolhidos por servidor:
 
 O token nunca volta ao navegador. A tela mostra só o tipo, os 4 últimos caracteres e a data.
 
+## Formulário seguro na conversa
+
+Ninguém precisa digitar um segredo no chat. O formulário aparece em três momentos:
+
+- **a integração pede conta**: quem pergunta algo a um servidor sem ter conectado a própria conta
+  recebe o formulário dele junto da resposta. Depois de salvar, *Continuar a conversa* segue;
+- **a pessoa pede** ("quero trocar meu token do GitLab") ou clica na **chave** do campo de mensagem;
+- **a mensagem parece ter um segredo**: ela não é enviada. Dá para guardar o valor no formulário,
+  mandar a mensagem sem ele ou voltar e editar.
+
+O valor vai do navegador para `PUT /api/credentials/{servidor}/token`, o mesmo caminho de *Minhas
+contas*. O agente só diz qual integração precisa dele (`open_secret_form`) e não recebe o valor. No
+Telegram e no A2A não há formulário: o agente manda o link da tela. A credencial compartilhada de
+um servidor continua só em *Integrações > Servidores* (admin).
+
+![Formulário seguro na conversa](img/ui-segredo.png)
+
 ## Configuração (GitOps)
 
 ```yaml
