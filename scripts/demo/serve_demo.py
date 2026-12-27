@@ -278,13 +278,16 @@ class DemoLlm(BaseLlm):
             return
         # Um pouco de espera e tokens plausíveis, para o rastro da conversa ter o que mostrar.
         await asyncio.sleep(0.35)
-        yield _metered(llm_request, self._step(tools, last))
+        # O pedido vem repetido depois dos arquivos: o anexo não é a última parte da mensagem.
+        said = llm_request.contents[-1].parts or [] if llm_request.contents else []
+        attached = any("<ANEXO" in (p.text or "") or p.inline_data for p in said)
+        yield _metered(llm_request, self._step(tools, last, attached))
 
-    def _step(self, tools: set[str], last: types.Part | None) -> LlmResponse:
+    def _step(self, tools: set[str], last: types.Part | None, attached: bool) -> LlmResponse:
         fr = last.function_response if last else None
         text = (last.text or "") if last else ""
         if "cluster_agent" in tools or "github_agent" in tools:  # coordenador
-            if "<ANEXO" in text or (last and last.inline_data):
+            if attached:
                 return _text(ATTACHMENT_ANSWER)
             if text.startswith("[Rotina agendada"):
                 return _text(ROUTINE_ANSWER)

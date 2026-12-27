@@ -35,7 +35,7 @@ from google.genai import types
 
 from brain.config import Settings
 from brain.config_db import read_setting, write_setting
-from brain.guardrails import GuardrailsPlugin
+from brain.guardrails import GuardrailsPlugin, from_brain
 from brain.i18n import DEFAULT, LANGUAGES, set_lang, tr
 from brain.telegram_files import FileRefused, download_files, merge_albums, open_album, unreadable
 from brain.telegram_queue import UpdateQueue
@@ -365,7 +365,7 @@ class TelegramBridge:
                     await self.offer_confirmation(
                         user_id=uid, session_id=sid, call_id=call_id, tool=tool, args=args
                     )
-                if event.author != self.root.name:
+                if not from_brain(event.author, self.root.name):
                     continue
                 failed = bool(event.error_code or event.error_message)
                 if event.is_final_response() and event.content:

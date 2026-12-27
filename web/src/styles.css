@@ -243,7 +243,7 @@ a { color: var(--accent); }
 /* ---------- boas-vindas ---------- */
 .welcome {
   flex: 1; min-height: 0; overflow-y: auto;
-  display: grid; align-content: center; justify-content: center; grid-template-columns: min(720px, 100%);
+  display: grid; align-content: safe center; justify-content: center; grid-template-columns: min(720px, 100%);
   padding: 24px 24px 72px;
   animation: rise 0.4s both;
 }
@@ -303,7 +303,7 @@ a { color: var(--accent); }
 .user-turn { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 82%; min-width: 0; }
 .user-turn .bubble { max-width: 100%; overflow-wrap: anywhere; }
 .sent-files { justify-content: flex-end; align-items: flex-end; }
-.sent-files img { display: block; max-width: min(260px, 100%); max-height: 200px; border: 1px solid var(--line); border-radius: 12px; }
+.sent-files img { display: block; margin-left: auto; max-width: min(260px, 100%); max-height: 200px; border: 1px solid var(--line); border-radius: 12px; }
 .edit-bubble { width: min(620px, 100%); padding: 10px; border: 1px solid rgb(var(--accent-rgb) / 0.55); border-radius: var(--radius); background: var(--surface-2); }
 .edit-bubble textarea { display: block; width: 100%; max-height: 320px; padding: 4px 6px; border: 0; outline: 0; resize: none; background: none; color: var(--text); font: inherit; font-size: 15px; field-sizing: content; }
 .edit-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
@@ -336,7 +336,7 @@ a { color: var(--accent); }
 .diff .add { background: rgb(var(--green-rgb) / 0.13); }
 .diff .del { background: rgb(var(--red-rgb) / 0.13); }
 .approval .diff { max-height: 340px; margin-bottom: 14px; overflow: auto; }
-.approval pre.agent-text { white-space: pre-wrap; font-family: inherit; }
+.approval pre.agent-text { max-height: 340px; white-space: pre-wrap; font-family: inherit; }
 .removed-list { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); list-style: none; }
 .removed-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-height: 52px; padding: 8px 10px 8px 16px; }
 .removed-list li + li { border-top: 1px solid var(--line); }
@@ -808,6 +808,12 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 .recent-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; outline: none; }
 .recent-search:focus-within { border-color: rgb(var(--accent-rgb) / 0.55); }
 .recent-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; max-height: 42vh; overflow-y: auto; scrollbar-width: thin; }
+/* Em tela baixa quem encolhe são as conversas: Configurações fica sempre à vista. */
+@media (min-width: 781px) {
+  .rail > .recent { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 148px; }
+  .recent > * { flex: none; }
+  .recent > .recent-list { flex: 0 1 auto; min-height: 0; }
+}
 .recent-group { padding: 8px 10px 2px; font-size: 11.5px; color: var(--muted); }
 .recent-item { display: flex; align-items: center; border-radius: 9px; }
 .recent-item:hover, .recent-item:focus-within { background: rgb(var(--ink-rgb) / 0.06); }

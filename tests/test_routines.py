@@ -18,6 +18,7 @@ from brain.audit import AuditLog
 from brain.config import Settings
 from brain.factory import build_app
 from brain.feedback import FeedbackStore, VoteBody
+from brain.guardrails import KILL_MESSAGE
 from brain.routines import (
     NO_NEWS,
     Routine,
@@ -153,6 +154,15 @@ async def test_routine_runs_delivers_and_replaces_previous_session(
     assert votes.open() == []  # e leva junto o texto guardado com o voto
     audit = (s.audit_dir / "audit.jsonl").read_text()
     assert '"routine_run"' in audit and "Algum pod em erro" not in audit
+
+
+async def test_routine_under_the_kill_switch_says_why(tmp_path: Path, settings: Settings) -> None:
+    s, sched, _, notifier = _scheduler(tmp_path, settings, [])
+    s.kill_file.parent.mkdir(parents=True, exist_ok=True)
+    s.kill_file.touch()
+    item = sched.store.create(Routine(name="Vigia", prompt="Algum pod em erro?"), login="juninmd")
+    await sched.run(item, by="test")
+    assert notifier.sent == [f"⏰ Vigia\n\n{KILL_MESSAGE}"]
 
 
 async def test_routine_write_waits_for_human_approval(tmp_path: Path, settings: Settings) -> None:

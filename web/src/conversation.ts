@@ -91,7 +91,8 @@ export function applyEvent(turns: Turn[], ev: AdkEvent): Turn[] {
 
 function reduceEvent(turns: Turn[], ev: AdkEvent): Turn[] {
   const parts = ev.content?.parts ?? [];
-  const author = ev.author ?? APP;
+  // O ADK assina como `model` a resposta de um bloqueio antes do modelo (kill switch, hook).
+  const author = !ev.author || ev.author === 'model' ? APP : ev.author;
 
   // Respostas de ferramenta também vêm com role "user", mas o author é o agente.
   if (author === 'user') {

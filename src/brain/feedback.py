@@ -32,6 +32,7 @@ from brain.audit import AuditLog
 from brain.config import Settings
 from brain.config_db import feedback as table
 from brain.config_db import get_engine
+from brain.guardrails import from_brain
 from brain.memory import redact
 
 log = logging.getLogger(__name__)
@@ -67,7 +68,7 @@ def exchange(events: list[Event], invocation_id: str, root: str) -> dict[str, An
             continue
         if event.author == "user":
             question = question or _said(event)
-        elif event.author != root:
+        elif not from_brain(event.author, root):
             agents.add(event.author)
         elif not event.partial and (said := _said(event)):
             answer.append(said)

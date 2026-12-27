@@ -18,6 +18,11 @@ describe('parseSseChunk', () => {
 });
 
 describe('applyEvent', () => {
+  it('mostra o motivo quando o servidor bloqueia a mensagem antes do modelo', () => {
+    const t = applyEvent([userTurn('oi')], ev('model', [{text: 'Pedido bloqueado pelo hook sem-senha.'}]));
+    expect(conversationText(closeTurns(t))).toContain('Pedido bloqueado pelo hook sem-senha.');
+  });
+
   it('junta streaming parcial e troca pelo texto final', () => {
     let t: Turn[] = [userTurn('oi')];
     t = applyEvent(t, ev('brain', [{text: 'Ol'}], true));

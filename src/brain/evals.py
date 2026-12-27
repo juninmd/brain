@@ -37,6 +37,7 @@ from sqlalchemy import delete, desc, insert, select, update
 from brain.audit import AuditLog
 from brain.config import Settings
 from brain.config_db import eval_runs, eval_suites, get_engine
+from brain.guardrails import from_brain
 from brain.memory import redact
 from brain.settings_api import require_same_origin
 from brain.users import UserDirectory
@@ -191,7 +192,7 @@ async def observe(app: App, user_id: str, suite: str, prompt: str) -> Observed:
             async for event in runner.run_async(
                 user_id=user_id, session_id=session.id, new_message=message
             ):
-                if event.author and event.author not in ("user", root):
+                if event.author != "user" and not from_brain(event.author, root):
                     seen.agents.add(event.author)
                 if event.usage_metadata:
                     seen.tokens += int(event.usage_metadata.prompt_token_count or 0) + int(
@@ -203,7 +204,7 @@ async def observe(app: App, user_id: str, suite: str, prompt: str) -> Observed:
                         seen.approvals.append(str(original.get("name") or "?"))
                     elif fc.name and fc.name != "transfer_to_agent":
                         seen.tools.append(fc.name)
-                if event.author == root and event.is_final_response() and event.content:
+                if from_brain(event.author, root) and event.is_final_response() and event.content:
                     final.extend(
                         p.text for p in event.content.parts or [] if p.text and not p.thought
                     )
