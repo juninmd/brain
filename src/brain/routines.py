@@ -48,6 +48,7 @@ from brain.audit import AuditLog
 from brain.config import Settings
 from brain.config_db import get_engine, routines
 from brain.feedback import FeedbackStore
+from brain.guardrails import from_brain
 from brain.memory import redact
 from brain.users import UserDirectory
 
@@ -452,7 +453,7 @@ class RoutineScheduler:
                         original = (fc.args or {}).get("originalFunctionCall") or {}
                         name = str(original.get("name", "?"))
                         asks.append((fc.id, name, dict(original.get("args") or {})))
-                if event.author == root_name and event.is_final_response():
+                if from_brain(event.author, root_name) and event.is_final_response():
                     final.extend(
                         p.text
                         for p in (event.content.parts if event.content else None) or []

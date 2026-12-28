@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from brain.config import Settings
+from brain.guardrails import KILL_MESSAGE
 from brain.runtime import AppRuntime
 from brain.server import create_server
 from tests.conftest import ScriptedLlm, fake_server_yaml
@@ -122,5 +123,6 @@ def test_the_audit_has_who_and_which_tool_only(mcp: Mcp) -> None:
 
 def test_kill_switch_stops_the_agent(mcp: Mcp) -> None:
     mcp.settings.kill_file.write_text("")
-    mcp.tool("ask_brain", question="tudo bem?")
+    result = mcp.tool("ask_brain", question="tudo bem?")
     assert mcp.model.requests == []
+    assert KILL_MESSAGE in json.dumps(result, ensure_ascii=False, default=str)

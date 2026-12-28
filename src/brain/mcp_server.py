@@ -34,6 +34,7 @@ from pydantic import Field
 from starlette.types import Receive, Scope, Send
 
 from brain import __version__
+from brain.guardrails import from_brain
 from brain.memory import redact
 from brain.runtime import AppRuntime
 
@@ -143,7 +144,7 @@ async def _ask(runner: Runner, user: str, question: str, conversation: str) -> t
             session_id=session.id,
             new_message=types.Content(role="user", parts=[types.Part(text=question)]),
         ):
-            if event.author == app_name and event.is_final_response() and event.content:
+            if from_brain(event.author, app_name) and event.is_final_response() and event.content:
                 said += [p.text for p in event.content.parts or [] if p.text and not p.thought]
     return "\n".join(said).strip() or "No answer.", session.id
 

@@ -41,6 +41,11 @@ MEMBER_WRITE_MESSAGE = (
 )
 
 
+def from_brain(author: str | None, root: str) -> bool:
+    """É fala do Brain? O ADK assina como `model` a resposta de um bloqueio antes do modelo."""
+    return author in (root, "model")
+
+
 def _text(msg: str) -> types.Content:
     return types.Content(role="model", parts=[types.Part(text=tr(msg))])
 

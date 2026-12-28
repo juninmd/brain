@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from brain.config import Settings
 from brain.evals import EvalCase, EvalSuite, Observed, grade, observe
 from brain.factory import build_app
+from brain.guardrails import KILL_MESSAGE
 from brain.runtime import AppRuntime
 from brain.server import create_server
 from brain.users import UserDirectory
@@ -101,6 +102,14 @@ async def test_observe_runs_the_real_app(s: Settings) -> None:
     )
     seen = await observe(app, "juninmd", "smoke", "como está o cluster?")
     assert seen.answer == "Tudo certo no cluster." and seen.tokens == 260 and not seen.error
+
+
+async def test_observe_sees_a_blocked_message_as_the_answer(s: Settings) -> None:
+    s.kill_file.parent.mkdir(parents=True, exist_ok=True)
+    s.kill_file.touch()
+    app = build_app(s, {}, model=ScriptedLlm(script=[], requests=[]))
+    seen = await observe(app, "juninmd", "smoke", "como está o cluster?")
+    assert seen.answer == KILL_MESSAGE and seen.agents == set()
 
 
 def test_api_admin_only_runs_in_background_and_audits(s: Settings) -> None:

@@ -17,6 +17,7 @@ from pydantic import SecretStr
 from brain.__main__ import main as cli
 from brain.config import Settings
 from brain.factory import build_app
+from brain.guardrails import KILL_MESSAGE
 from brain.telegram import TelegramBridge, split_message
 from brain.telegram_files import merge_albums
 from brain.telegram_queue import UpdateQueue
@@ -82,6 +83,14 @@ async def test_ignores_other_chats_and_kill(tmp_path: Path, settings: Settings) 
     assert s.kill_file.exists()
     await bridge.handle_update(msg("/status"))
     assert "Kill switch: LIGADO" in tg.sent()[-1]["text"]
+
+
+async def test_a_blocked_message_says_why(tmp_path: Path, settings: Settings) -> None:
+    s, bridge, tg = _bridge(tmp_path, settings, [])
+    s.kill_file.parent.mkdir(parents=True, exist_ok=True)
+    s.kill_file.touch()
+    await bridge.handle_update(msg("como está o cluster?"))
+    assert tg.sent()[-1]["text"] == KILL_MESSAGE
 
 
 async def test_chat_with_human_approval(tmp_path: Path, settings: Settings) -> None:
