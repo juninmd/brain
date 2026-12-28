@@ -58,6 +58,18 @@ não roda com um diálogo modal aberto.
 
 ![Buscar na conversa](evidence/chat-find/after.png)
 
+## Índice da conversa
+
+Num botão na barra do topo (ou em `Ctrl+K` → *Índice da conversa*), você vê todas as perguntas da conversa aberta em ordem, com número, trecho e selo de anexo, e salta para qualquer uma com um clique ou com as setas + `Enter`. A pergunta em que você está fica destacada; `Esc` ou clique fora fecha e devolve o foco ao botão. Nada sai do navegador: o índice lê só os turnos já carregados do seu próprio login, sem rota, API, banco, configuração ou dependência nova.
+
+| Antes | Depois |
+|---|---|
+| ![Antes](evidence/chat-outline/before.png) | ![Depois](evidence/chat-outline/after.png) |
+
+![Salto para a quinta pergunta](evidence/chat-outline/after-salto.png)
+
+Veja mais capturas, comandos e asserts em [evidence/chat-outline/README.md](evidence/chat-outline/README.md).
+
 ## Rascunho por conversa
 
 O que você começou a escrever fica preso a cada conversa: trocar de conversa, abrir outra tela ou
