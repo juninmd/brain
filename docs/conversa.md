@@ -58,6 +58,18 @@ não roda com um diálogo modal aberto.
 
 ![Buscar na conversa](evidence/chat-find/after.png)
 
+## Rascunho por conversa
+
+O que você começou a escrever fica preso a cada conversa: trocar de conversa, abrir outra tela ou
+clicar em *Nova conversa* não apaga o texto nem o joga na conversa errada. Ao voltar, o rascunho
+continua no campo, e a lista *Recentes* marca com um lápis as conversas que têm rascunho não
+enviado. Tudo fica só na memória do navegador: nada é salvo em disco, enviado ao servidor ou
+misturado com outro login, e recarregar a página limpa os rascunhos.
+
+![Antes: o texto vaza para outra conversa](evidence/chat-drafts/before.png)
+
+![Depois: rascunho marcado na conversa certa](evidence/chat-drafts/after.png)
+
 ## Acompanhar a resposta sem perder a leitura
 
 A conversa só rola sozinha para a última resposta quando você já está no fim. Se subiu para ler

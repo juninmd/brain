@@ -910,6 +910,7 @@ const es: Record<string, string> = {
   'Nenhum resultado': 'Sin resultados',
   '{n} de {total}': '{n} de {total}',
   'Resultados na conversa': 'Resultados en la conversación',
+  'Rascunho não enviado': 'Borrador sin enviar',
   'Voltar ao fim': 'Volver al final',
   '{n} nova resposta': '{n} respuesta nueva',
   '{n} novas respostas': '{n} respuestas nuevas',
