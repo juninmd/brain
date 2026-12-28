@@ -318,6 +318,11 @@ a { color: var(--accent); }
 .user-turn .bubble { max-width: 100%; overflow-wrap: anywhere; }
 .sent-files { justify-content: flex-end; align-items: flex-end; }
 .sent-files img { display: block; margin-left: auto; max-width: min(260px, 100%); max-height: 200px; border: 1px solid var(--line); border-radius: 12px; }
+.image-thumb { position: relative; display: block; margin-left: auto; padding: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: zoom-in; transition: border-color 0.15s; }
+.image-thumb img { display: block; max-width: min(260px, 100%); max-height: 200px; border: 0; border-radius: 11px; }
+.image-thumb svg { position: absolute; right: 7px; bottom: 7px; padding: 3px; border-radius: 7px; background: var(--surface-2); color: var(--text); box-shadow: var(--shadow); opacity: 0; transition: opacity 0.15s; }
+.image-thumb:hover svg, .image-thumb:focus-visible svg { opacity: 1; }
+.image-thumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .edit-bubble { width: min(620px, 100%); padding: 10px; border: 1px solid rgb(var(--accent-rgb) / 0.55); border-radius: var(--radius); background: var(--surface-2); }
 .edit-bubble textarea { display: block; width: 100%; max-height: 320px; padding: 4px 6px; border: 0; outline: 0; resize: none; background: none; color: var(--text); font: inherit; font-size: 15px; field-sizing: content; }
 .edit-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-top: 8px; }
@@ -1014,6 +1019,8 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
   .approvals-panel { position: fixed; left: 12px; right: 12px; top: calc(60px + env(safe-area-inset-top)); width: auto; }
   .activity { width: 100%; margin: 0; border: 0; border-radius: 0; padding-top: calc(12px + env(safe-area-inset-top)); }
   .toast { left: 12px; right: 12px; translate: none; bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .lightbox { width: calc(100vw - 16px); }
+  .lightbox-img { max-height: calc(100dvh - 160px); }
 }
 .hook-templates { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .hook-templates > p { grid-column: 1 / -1; margin: 0; }
@@ -1183,6 +1190,20 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
   .palette-dialog { width: calc(100vw - 16px); max-height: min(80dvh, 640px); }
   .palette-foot > span:first-child { font-size: 11.5px; }
 }
+
+/* ---------- visor de imagens anexadas ---------- */
+.lightbox { width: min(96vw, 1440px); max-height: 96dvh; padding: 0; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow); overflow: clip; }
+.lightbox[open] { display: flex; flex-direction: column; }
+.lightbox:modal { overscroll-behavior: contain; }
+.lightbox::backdrop { background: rgb(3 4 8 / 0.78); backdrop-filter: blur(3px); }
+.lightbox-head { display: flex; align-items: center; gap: 10px; flex: none; padding: 10px 14px; border-bottom: 1px solid var(--line-2); }
+.lightbox-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.lightbox-head .icon-btn { flex: none; }
+.lightbox-stage { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 0; padding: 12px; overflow: auto; background: var(--bg); }
+.lightbox-img { display: block; max-width: 100%; max-height: calc(96dvh - 140px); object-fit: contain; }
+.lightbox-nav { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.lightbox-nav:hover { background: var(--surface-2); }
+.lightbox-foot { display: flex; align-items: center; justify-content: flex-end; flex: none; padding: 8px 14px; border-top: 1px solid var(--line-2); background: var(--surface-2); }
 
 /* ---------- busca na conversa (Ctrl+F) ---------- */
 .find-bar { position: absolute; top: 56px; right: 16px; z-index: 40; width: min(380px, calc(100% - 32px)); max-height: min(60dvh, 460px); display: flex; flex-direction: column; overflow: clip; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
