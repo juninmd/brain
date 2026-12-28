@@ -910,6 +910,9 @@ const en: Record<string, string> = {
   'Nenhum resultado': 'No matches',
   '{n} de {total}': '{n} of {total}',
   'Resultados na conversa': 'Matches in conversation',
+  'Voltar ao fim': 'Back to latest',
+  '{n} nova resposta': '{n} new reply',
+  '{n} novas respostas': '{n} new replies',
 };
 
 export default en;
