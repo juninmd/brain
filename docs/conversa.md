@@ -42,6 +42,12 @@ abre uma conversa já endereçada.
 - Nada muda nas permissões: orçamento, limites, hooks e aprovação de escrita valem igual.
 - `@nome` que não existe, sozinho ou junto de um anexo segue para o modelo decidir.
 
+## Busca rápida (Ctrl+K)
+
+Aperte `Ctrl+K` (`⌘K` no Mac) de qualquer tela para abrir a paleta de comandos: encontre uma conversa recente ou vá a qualquer tela ou ação sem sair do teclado. A busca ignora acentos e maiúsculas, as setas navegam, `Enter` abre e `Esc` fecha devolvendo o foco ao botão. O filtro respeita as mesmas permissões da tela (um membro não vê telas de admin) e só lista as conversas do próprio login já carregadas na tela.
+
+![Paleta de comandos](evidence/command-palette/after.png)
+
 ## Refazer uma resposta ou editar a pergunta
 
 A seta circular da última resposta pede outra; o lápis de qualquer mensagem sua abre o texto para

@@ -894,6 +894,14 @@ const es: Record<string, string> = {
   'Segredo guardado': 'Secreto guardado',
   'A mensagem ainda não foi enviada. Se quiser, mande sem o segredo.': 'El mensaje aún no se envió. Si quieres, envíalo sin el secreto.',
   'Segredo {n} de {total} desta mensagem': 'Secreto {n} de {total} de este mensaje',
+  'Busca rápida': 'Búsqueda rápida',
+  'Ações': 'Acciones',
+  'Telas': 'Pantallas',
+  'Abrir busca rápida': 'Abrir búsqueda rápida',
+  'Buscar tela, conversa ou ação': 'Buscar pantalla, conversación o acción',
+  'Nenhum resultado.': 'Sin resultados.',
+  '↑↓ navegar · Enter abrir · Esc fechar': '↑↓ navegar · Enter abrir · Esc cerrar',
+  '<code>Ctrl+K</code> abre a busca rápida.': '<code>Ctrl+K</code> abre la búsqueda rápida.',
 };
 
 export default es;

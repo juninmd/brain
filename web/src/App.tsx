@@ -26,6 +26,7 @@ import {
   Route,
   Menu,
   PanelLeft,
+  Search,
   SquarePen,
   Settings2,
   Brain,
@@ -77,6 +78,8 @@ import {Composer} from './Composer';
 import {auditDetail, auditLabel} from './audit';
 import {CopyButton} from './CopyButton';
 import {SecretCard, SecretDialog, type HeldMessage} from './SecretForm';
+import {CommandPalette, shortcutLabel} from './CommandPalette';
+import {buildCommands, type Command} from './commandPalette';
 import {scanSecrets} from './secretScan';
 import {Recent} from './Recent';
 import {Rich} from './Rich';
@@ -206,6 +209,8 @@ export default function App() {
   const background = useBackground();
   const [activityOpen, setActivityOpen] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const paletteButton = useRef<HTMLButtonElement>(null);
   // Celular: o menu lateral vira gaveta (fechada por padrão, fecha ao navegar).
   const [navOpen, setNavOpen] = useState(false);
   const [overviewTick, setOverviewTick] = useState(0);
@@ -275,6 +280,19 @@ export default function App() {
   useEffect(() => {
     if (user) getMentions().then(setMentions).catch(() => {});
   }, [user, overviewTick]);
+
+  // Paleta de comandos: Ctrl+K / ⌘K em qualquer tela, sem atropelar outro diálogo modal.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'k') return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (document.querySelector('dialog[open]:not(.palette-dialog)')) return;
+      e.preventDefault();
+      setPaletteOpen(open => !open);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Links diretos e voltar/avançar do navegador (ex.: #integracoes/contas).
   useEffect(() => {
@@ -527,6 +545,40 @@ export default function App() {
     }
   };
 
+  const closePalette = useCallback(() => {
+    setPaletteOpen(false);
+    requestAnimationFrame(() => paletteButton.current?.focus());
+  }, []);
+  const copyConversation = useCallback(() => {
+    void navigator.clipboard?.writeText(conversationText(turns)).catch(() => setToast(tr('Não consegui copiar')));
+  }, [turns]);
+  const commands = useMemo(
+    () =>
+      buildCommands({
+        sessions,
+        isAdmin,
+        hasChat: shown === 'chat',
+        busy,
+        handlers: {
+          go,
+          goTab,
+          newChat,
+          openConversation,
+          setDraft,
+          changeTheme,
+          stop: () => abortRef.current?.abort(),
+          copyConversation: turns.length > 0 ? copyConversation : undefined,
+          openTrace: shown === 'chat' && session ? () => (setActivityOpen(false), setTraceOpen(true)) : undefined,
+          openActivity: () => (setTraceOpen(false), setActivityOpen(true)),
+        },
+      }),
+    [sessions, isAdmin, shown, busy, turns, session, copyConversation],
+  );
+  const runCommand = (command: Command) => {
+    closePalette();
+    command.run();
+  };
+
   // Aprovar/negar pelo sino: na conversa aberta usa o card dela; nas outras, responde na
   // sessão de origem (mesmo functionResponse) e a resposta fica guardada lá.
   const [deciding, setDeciding] = useState<string | null>(null);
@@ -622,6 +674,17 @@ export default function App() {
             {overview?.model ?? '—'}
           </span>
           <div className="topbar-spacer" />
+          <button
+            ref={paletteButton}
+            className="top-btn palette-trigger"
+            onClick={() => setPaletteOpen(true)}
+            aria-label={tr('Abrir busca rápida')}
+            aria-haspopup="dialog"
+            title={`${tr('Busca rápida')} (${shortcutLabel()})`}
+          >
+            <Search size={18} />
+            <span className="palette-key">{shortcutLabel()}</span>
+          </button>
           <ThemeMenu theme={theme} onTheme={changeTheme} background={background} />
           {isAdmin && (
             <div className="bell-wrap">
@@ -664,6 +727,7 @@ export default function App() {
         </header>
 
         {secret && <SecretDialog held={secret.held} onClose={() => setSecret(null)} onToast={setToast} />}
+        {paletteOpen && <CommandPalette commands={commands} onClose={closePalette} onRun={runCommand} />}
         {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (
           <div className="banner"><TriangleAlert size={16} /> {tr('{authError} Recarregue a página para entrar de novo.', {authError})}</div>
@@ -863,6 +927,7 @@ function Welcome({
       <p>{tr('Por onde começamos?')}</p>
       {composer}
       <p className="composer-hint muted small"><Rich text="<code>@</code> chama um agente e <code>/</code> usa uma skill." /></p>
+      <p className="composer-hint muted small"><Rich text="<code>Ctrl+K</code> abre a busca rápida." /></p>
       <div className="starters">
         {suggestionsFor(integrations).map(s => (
           <button key={s.title} onClick={() => onPick(s.text)}>
