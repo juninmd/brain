@@ -2,7 +2,7 @@ import {useEffect, useState} from 'react';
 import {Check, Copy, X} from 'lucide-react';
 import {tr} from './i18n';
 
-export function CopyButton({text, label, className = 'copy-btn', size = 15}: {text: () => string; label: string; className?: string; size?: number}) {
+export function useCopy(text: () => string) {
   const [state, setState] = useState<{ok: boolean} | null>(null);
   useEffect(() => {
     if (!state) return;
@@ -17,6 +17,11 @@ export function CopyButton({text, label, className = 'copy-btn', size = 15}: {te
       setState({ok: false}); // sem permissão ou fora de https
     }
   };
+  return {state, copy};
+}
+
+export function CopyButton({text, label, className = 'copy-btn', size = 15}: {text: () => string; label: string; className?: string; size?: number}) {
+  const {state, copy} = useCopy(text);
   const Icon = state ? (state.ok ? Check : X) : Copy;
   return (
     <span className="copy">

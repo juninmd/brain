@@ -382,6 +382,8 @@ class DemoLlm(BaseLlm):
                     servers=["github"],
                     skills=["resumo-de-prs"],
                 )
+            if "comando" in low and "pods" in low:
+                return _text(CODE_ANSWER)
             if "pr" in low.split() or "prs" in low:
                 return _call("github_agent", request="PRs abertos esperando o juninmd")
             if "cluster" in low or "pod" in low:
@@ -408,6 +410,13 @@ class DemoLlm(BaseLlm):
         return _text("{}")
 
 
+CODE_ANSWER = (
+    "Para listar os pods e reiniciar o worker do **fila**, use estes comandos:\n\n"
+    "```bash\n"
+    "kubectl -n fila get pods\n"
+    "kubectl -n fila rollout restart deploy/fila-worker\n"
+    "```"
+)
 ATTACHMENT_ANSWER = (
     "Li o que você anexou. Três pontos chamam atenção:\n\n"
     "1. O **fila-worker** reiniciou 7 vezes desde ontem.\n"

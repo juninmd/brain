@@ -130,6 +130,7 @@ const en: Record<string, string> = {
   'Aprovações pendentes: {n}': 'Pending approvals: {n}',
   'Aprovações pendentes': 'Pending approvals',
   'Copiar conversa': 'Copy conversation',
+  'Copiar código': 'Copy code',
   'Rastro desta conversa': 'Trace of this conversation',
   'Atividade auditada': 'Audited activity',
   '{authError} Recarregue a página para entrar de novo.': '{authError} Reload the page to sign in again.',

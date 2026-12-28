@@ -13,14 +13,53 @@ md.renderer.rules.link_open = (tokens, idx, options, env, self) => {
   return defaultLink(tokens, idx, options, env, self);
 };
 
-export const renderMd = (text: string): string =>
+const clean = (html: string): string =>
   DOMPurify.sanitize(
-    md
-      .render(text)
-      .replace(/<table>/g, '<div class="table-wrap"><table>')
-      .replace(/<\/table>/g, '</table></div>'),
+    html.replace(/<table>/g, '<div class="table-wrap"><table>').replace(/<\/table>/g, '</table></div>'),
     {ADD_ATTR: ['target']},
   );
+
+export const renderMd = (text: string): string => clean(md.render(text));
+
+type Tokens = ReturnType<typeof md.parse>;
+export type MdPart =
+  | {type: 'html'; html: string}
+  | {type: 'code'; html: string; text: string; lang: string};
+
+/** Separa o markdown em HTML sanitizado e blocos de código, preservando a ordem. */
+export function renderMdParts(text: string): MdPart[] {
+  const env = {};
+  const tokens = md.parse(text, env);
+  const lines = text.split('\n');
+  const closedFence = (token: Tokens[number]): boolean => {
+    if (!token.map) return false;
+    const end = (lines[token.map[1] - 1] ?? '').trim();
+    return end.startsWith(token.markup) && [...end].every(ch => ch === token.markup[0]);
+  };
+  const parts: MdPart[] = [];
+  let buf: Tokens = [];
+  const flush = () => {
+    if (!buf.length) return;
+    parts.push({type: 'html', html: clean(md.renderer.render(buf, md.options, env))});
+    buf = [];
+  };
+  for (const token of tokens) {
+    const code = token.type === 'code_block' || (token.type === 'fence' && closedFence(token));
+    if (code) {
+      flush();
+      parts.push({
+        type: 'code',
+        html: clean(md.renderer.render([token], md.options, env)),
+        text: token.content.replace(/\n$/, ''),
+        lang: (token.info.trim().split(/\s+/)[0] ?? '').slice(0, 24),
+      });
+    } else {
+      buf.push(token);
+    }
+  }
+  flush();
+  return parts;
+}
 
 /** Uma linha de markdown (negrito, itálico, código, links) sem blocos: para resumos e listas. */
 export const renderMdInline = (text: string): string =>
