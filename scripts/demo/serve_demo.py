@@ -479,6 +479,37 @@ async def seed_extras(runtime: AppRuntime) -> None:
         msg = types.Content(role="user", parts=[types.Part(text=question)])
         async for _ in runner.run_async(user_id="juninmd", session_id=session.id, new_message=msg):
             pass
+    # Conversa longa para a busca na conversa (Ctrl+F): 5 turnos com várias ocorrências reais.
+    long_session = await service.create_session(
+        app_name=runtime.app.name,
+        user_id="juninmd",
+        state={"a2ui_client": True, "title": "Investigar o fila-worker"},
+    )
+    long_turns: list[tuple[str, str | None]] = [
+        ("Como está o cluster e o fila-worker agora?", None),
+        ("Resuma a conversa abaixo sobre o fila-worker", None),
+        (
+            "O que esse log do fila-worker diz?",
+            "21:40 OOMKilled fila-worker · 7 reinícios desde ontem · memória do nó em 82%",
+        ),
+        ("Resuma a conversa abaixo: o fila-worker reiniciou de novo?", None),
+        ("Resuma a conversa abaixo: o fila-worker precisa de atenção?", None),
+    ]
+    for question, log in long_turns:
+        parts = [types.Part(text=question)]
+        if log is not None:
+            parts.append(
+                types.Part(
+                    inline_data=types.Blob(
+                        mime_type="text/plain", data=log.encode(), display_name="fila-worker.log"
+                    )
+                )
+            )
+        msg = types.Content(role="user", parts=parts)
+        async for _ in runner.run_async(
+            user_id="juninmd", session_id=long_session.id, new_message=msg
+        ):
+            pass
     await runner.close()
 
     from brain.feedback import FeedbackStore, VoteBody

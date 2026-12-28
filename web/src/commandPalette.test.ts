@@ -13,6 +13,7 @@ function handlers(): PaletteHandlers {
     copyConversation: vi.fn(),
     openTrace: vi.fn(),
     openActivity: vi.fn(),
+    openFind: vi.fn(),
   };
 }
 
@@ -110,6 +111,19 @@ describe('paleta de comandos', () => {
     const out = filterCommands(commands, 'memoria');
     expect(commands).toEqual(before);
     expect(out).not.toBe(commands);
+  });
+
+  it('buscar na conversa aparece só com conversa aberta e executa o handler', () => {
+    const h = handlers();
+    const findAction = (over: Partial<Parameters<typeof buildCommands>[0]> = {}) =>
+      build({handlers: h, ...over}).find(c => c.id === 'action:find');
+    const action = findAction();
+    expect(action?.title).toBe('Buscar na conversa');
+    action?.run();
+    expect(h.openFind).toHaveBeenCalledTimes(1);
+    expect(findAction({hasChat: false})).toBeUndefined();
+    expect(findAction({handlers: {...h, openFind: undefined}})).toBeUndefined();
+    expect(filterCommands(build(), 'ctrl f').map(c => c.id)).toContain('action:find');
   });
 
   it('ações executam os handlers sem duplicar lógica', () => {

@@ -48,6 +48,16 @@ Aperte `Ctrl+K` (`⌘K` no Mac) de qualquer tela para abrir a paleta de comandos
 
 ![Paleta de comandos](evidence/command-palette/after.png)
 
+## Buscar na conversa (Ctrl+F)
+
+Aperte `Ctrl+F` (`⌘F` no Mac) numa conversa aberta para encontrar qualquer palavra ou trecho das
+mensagens, ver quantas ocorrências existem e pular entre elas com `Enter`/`F3`, `↑`/`↓` ou clicando
+num trecho. A contagem é circular, `Esc` fecha e devolve o foco, e a busca ignora acentos e
+maiúsculas. Nada sai do navegador: só os turnos já carregados do próprio login entram na busca, que
+não roda com um diálogo modal aberto.
+
+![Buscar na conversa](evidence/chat-find/after.png)
+
 ## Refazer uma resposta ou editar a pergunta
 
 A seta circular da última resposta pede outra; o lápis de qualquer mensagem sua abre o texto para
