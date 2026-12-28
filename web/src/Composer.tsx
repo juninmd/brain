@@ -18,6 +18,7 @@ export function Composer({
   onStop,
   onError,
   onSecret,
+  focusToken,
 }: {
   draft: string;
   onDraft: (text: string) => void;
@@ -30,12 +31,18 @@ export function Composer({
   onStop: () => void;
   onError: (message: string) => void;
   onSecret: () => void;
+  focusToken?: number;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [reading, setReading] = useState(0);
   const [dragging, setDragging] = useState(false);
   const canSend = ready && reading === 0 && (draft.trim() !== '' || files.length > 0);
+
+  useEffect(() => {
+    if (!focusToken) return;
+    input.current?.focus();
+  }, [focusToken]);
 
   const add = async (list: File[]) => {
     if (list.length === 0) return;

@@ -20,6 +20,7 @@ import {
   Newspaper,
   Pencil,
   Puzzle,
+  Quote,
   MessageSquare,
   Blocks,
   History,
@@ -86,6 +87,7 @@ import {CommandPalette, shortcutLabel} from './CommandPalette';
 import {ChatFind} from './ChatFind';
 import {findInTurns, type ChatMatch} from './chatFind';
 import {Drafts, NEW_CHAT_KEY} from './chatDrafts';
+import {insertQuote, quoteSource, quoteText} from './chatQuote';
 import {initialFollow, nearBottom, onJump, onTurns, onUserScroll, shouldFollow, type FollowState} from './chatScroll';
 import {buildCommands, type Command} from './commandPalette';
 import {scanSecrets} from './secretScan';
@@ -247,6 +249,20 @@ export default function App() {
     draftKeyRef.current = next;
     setDraftState(draftsRef.current.get(next));
   }, []);
+  const [quoteFocus, setQuoteFocus] = useState(0);
+  const quote = useCallback(
+    (text: string) => {
+      const next = insertQuote(draftsRef.current.get(draftKeyRef.current), quoteText(text));
+      if (next === null) {
+        setToast(tr('Muitas citações no campo'));
+        return;
+      }
+      setDraft(next);
+      setQuoteFocus(n => n + 1);
+      setToast(tr('Trecho citado no campo'));
+    },
+    [setDraft],
+  );
   const [files, setFiles] = useState<Attachment[]>([]);
   const [mentions, setMentions] = useState<Mentions>({agents: [], skills: []});
   const abortRef = useRef<AbortController | null>(null);
@@ -807,6 +823,7 @@ export default function App() {
       onStop={() => abortRef.current?.abort()}
       onError={setToast}
       onSecret={() => setSecret({})}
+      focusToken={quoteFocus}
     />
   );
 
@@ -988,7 +1005,7 @@ export default function App() {
                 >
                   {turns.map((t, index) =>
                     t.role === 'user' ? (
-                      <UserBubble key={t.id} turn={t} onZoom={openZoom} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
+                      <UserBubble key={t.id} turn={t} onZoom={openZoom} onQuote={quoteSource(t) !== '' ? quote : undefined} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
                     ) : (
                       <AgentTurn
                         key={t.id}
@@ -1002,6 +1019,7 @@ export default function App() {
                         onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
                         onContinue={index === turns.length - 1 && !busy ? text => void send(userText(text), text) : undefined}
                         onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
+                        onQuote={quoteSource(t) !== '' ? quote : undefined}
                       />
                     ),
                   )}
@@ -1151,7 +1169,7 @@ function Welcome({
   );
 }
 
-function UserBubble({turn, onEdit, onZoom}: {turn: Extract<Turn, {role: 'user'}>; /** `false` = a mensagem foi segurada, e o texto continua aberto. */ onEdit?: (text: string) => boolean; onZoom?: (images: ImageItem[], index: number, trigger: HTMLElement) => void}) {
+function UserBubble({turn, onEdit, onZoom, onQuote}: {turn: Extract<Turn, {role: 'user'}>; /** `false` = a mensagem foi segurada, e o texto continua aberto. */ onEdit?: (text: string) => boolean; onZoom?: (images: ImageItem[], index: number, trigger: HTMLElement) => void; onQuote?: (text: string) => void}) {
   const [editing, setEditing] = useState(false);
   const images = toImageItems(turn.files ?? []);
   if (turn.action) {
@@ -1195,6 +1213,9 @@ function UserBubble({turn, onEdit, onZoom}: {turn: Extract<Turn, {role: 'user'}>
               <button className="copy-btn" onClick={() => setEditing(true)} aria-label={tr('Editar e mandar de novo')} title={tr('Editar e mandar de novo')}><Pencil size={15} /></button>
             )}
             <CopyButton label={tr('Copiar mensagem')} text={() => turn.text} />
+            {onQuote && (
+              <button type="button" className="copy-btn quote-btn" onClick={() => onQuote(turn.text)} aria-label={tr('Citar mensagem')} title={tr('Citar mensagem')}><Quote size={15} /></button>
+            )}
           </div>
         )}
       </div>
@@ -1255,6 +1276,7 @@ function AgentTurn({
   onSaveSkill,
   onRedo,
   onContinue,
+  onQuote,
 }: {
   items: Item[];
   done: boolean;
@@ -1266,6 +1288,7 @@ function AgentTurn({
   onSaveSkill?: () => void;
   onRedo?: () => void;
   onContinue?: (text: string) => void;
+  onQuote?: (text: string) => void;
 }) {
   const tools = items.filter((i): i is ToolStep => i.type === 'tool');
   // O formulário fica depois do texto que o explica, mesmo quando a ferramenta respondeu antes.
@@ -1322,9 +1345,12 @@ function AgentTurn({
               return null;
           }
         })}
-        {done && (copyable || onRedo || (onSaveSkill && tools.length > 0)) && (
+        {done && (copyable || onQuote || onRedo || (onSaveSkill && tools.length > 0)) && (
           <div className="turn-tools">
             {copyable && <CopyButton label={tr('Copiar resposta')} text={() => answerText(items)} />}
+            {onQuote && (
+              <button type="button" className="copy-btn quote-btn" onClick={() => onQuote(answerText(items))} aria-label={tr('Citar resposta')} title={tr('Citar resposta')}><Quote size={15} /></button>
+            )}
             {onRedo && (
               <button className="copy-btn" onClick={onRedo} aria-label={tr('Refazer resposta')} title={tr('Refazer resposta')}><RefreshCw size={15} /></button>
             )}

@@ -98,6 +98,20 @@ disco e nenhuma permissão muda.
 
 ![Imagem ampliada com o nome do arquivo](evidence/attachment-lightbox/after-ampliado.png)
 
+## Citar mensagem na resposta
+
+Clique em **Citar** em qualquer mensagem sua ou do Brain: o trecho entra no campo como citação
+Markdown (`> ...`) sem apagar o que já foi escrito, e o foco volta para o campo. Cada rascunho
+aceita até 5 citações, com 600 caracteres e 12 linhas por trecho. `Esc` e o envio funcionam como
+sempre. Nada sai do navegador: só entram turnos já carregados do próprio login, e as citações
+reusam os rascunhos por conversa.
+
+| Antes | Depois |
+|---|---|
+| ![Antes: sem como citar a mensagem](evidence/chat-quote/before.png) | ![Depois: trecho citado no campo](evidence/chat-quote/after.png) |
+
+![Mensagem citada no rascunho](evidence/chat-quote/after-citado.png)
+
 ## Acompanhar a resposta sem perder a leitura
 
 A conversa só rola sozinha para a última resposta quando você já está no fim. Se subiu para ler
