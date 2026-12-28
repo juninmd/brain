@@ -81,6 +81,7 @@ import {SecretCard, SecretDialog, type HeldMessage} from './SecretForm';
 import {CommandPalette, shortcutLabel} from './CommandPalette';
 import {ChatFind} from './ChatFind';
 import {findInTurns, type ChatMatch} from './chatFind';
+import {Drafts, NEW_CHAT_KEY} from './chatDrafts';
 import {buildCommands, type Command} from './commandPalette';
 import {scanSecrets} from './secretScan';
 import {Recent} from './Recent';
@@ -224,7 +225,17 @@ export default function App() {
   const [findIndex, setFindIndex] = useState(0);
   const findMatches = useMemo(() => findInTurns(turns, findQuery), [turns, findQuery]);
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState('');
+  const draftsRef = useRef(new Drafts());
+  const draftKeyRef = useRef(NEW_CHAT_KEY);
+  const [draft, setDraftState] = useState('');
+  const setDraft = useCallback((text: string) => {
+    draftsRef.current.set(draftKeyRef.current, text);
+    setDraftState(text);
+  }, []);
+  const switchDraftKey = useCallback((next: string) => {
+    draftKeyRef.current = next;
+    setDraftState(draftsRef.current.get(next));
+  }, []);
   const [files, setFiles] = useState<Attachment[]>([]);
   const [mentions, setMentions] = useState<Mentions>({agents: [], skills: []});
   const abortRef = useRef<AbortController | null>(null);
@@ -497,6 +508,8 @@ export default function App() {
   const ensureSession = useCallback(async (title?: string) => {
     if (session) return session;
     const id = await createSession(user, title);
+    draftsRef.current.move(NEW_CHAT_KEY, id);
+    draftKeyRef.current = id;
     localStorage.setItem(SESSION_KEY, id);
     setSession(id);
     return id;
@@ -560,12 +573,13 @@ export default function App() {
     if ((!text && files.length === 0) || !user || busy) return;
     if (holdSecret(text, submit, setDraft)) return;
     const attached = files;
+    const key = draftKeyRef.current;
     setDraft('');
     setFiles([]);
     void send(userText(text, attached.map(toInlineData)), text).then(ok => {
       // Recusado antes de chegar ao modelo (413, 403…): devolve o rascunho para corrigir e reenviar.
       if (ok) return;
-      setDraft(d => d || text);
+      if (draftsRef.current.get(key) === '' && draftKeyRef.current === key) setDraft(text);
       setFiles(f => (f.length ? f : attached));
     });
   };
@@ -608,16 +622,20 @@ export default function App() {
     setSession(null);
     setTurns([]);
     setConversation(c => c + 1);
+    switchDraftKey(NEW_CHAT_KEY);
   };
 
   /** Conversa nova já endereçada ao agente (botão da tela Agentes). */
   const talkTo = (agent: string) => {
     newChat();
-    setDraft(`@${mentions.agents.find(a => a.agent === agent)?.mention ?? agent} `);
+    const text = `@${mentions.agents.find(a => a.agent === agent)?.mention ?? agent} `;
+    draftsRef.current.set(NEW_CHAT_KEY, text);
+    setDraftState(text);
     go('chat');
   };
 
   const openConversation = (id: string) => {
+    switchDraftKey(id);
     setApprovalsOpen(false);
     go('chat');
     if (id === session && turns.length > 0) return;
@@ -675,7 +693,7 @@ export default function App() {
           openFind: shown === 'chat' && turns.length > 0 ? openFind : undefined,
         },
       }),
-    [sessions, isAdmin, shown, busy, turns, session, copyConversation, openFind],
+    [sessions, isAdmin, shown, busy, turns, session, copyConversation, openFind, setDraft],
   );
   const runCommand = (command: Command) => {
     closePalette();
@@ -766,6 +784,7 @@ export default function App() {
         onOpen={id => (setNavOpen(false), openConversation(id))}
         onDelete={id => void removeConversation(id)}
         onRename={(id, title) => void renameConversation(id, title)}
+        draftIds={new Set(draftsRef.current.sessionIds())}
       />
       <main className={`main ${empty ? 'empty' : ''}`}>
         <header className="topbar">
@@ -959,12 +978,14 @@ function Sidebar({
   onOpen,
   onDelete,
   onRename,
+  draftIds,
 }: {
   sessions: SessionMeta[];
   current: string | null;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
+  draftIds: ReadonlySet<string>;
   mobileOpen: boolean;
   onClose: () => void;
   overview: Overview | null;
@@ -1015,7 +1036,7 @@ function Sidebar({
         {isAdmin && item('routines', AlarmClock, tr('Rotinas'))}
         {isAdmin && item('evals', FlaskConical, tr('Avaliações'))}
       </nav>
-      {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} onRename={onRename} />}
+      {(open || mobileOpen) && <Recent sessions={sessions} current={current} onOpen={onOpen} onDelete={onDelete} onRename={onRename} draftIds={draftIds} />}
       <div className="rail-spacer" />
       <nav className="nav" aria-label={tr('Sistema')}>
         {item('settings', Settings2, tr('Configurações'), overview?.login ?? undefined)}
