@@ -82,6 +82,21 @@ misturado com outro login, e recarregar a página limpa os rascunhos.
 
 ![Depois: rascunho marcado na conversa certa](evidence/chat-drafts/after.png)
 
+## Baixar a conversa em Markdown
+
+Com um clique no botão **Baixar conversa em Markdown** no topo da conversa, o registro completo
+(título, data, perguntas, respostas em Markdown com blocos de código preservados e nomes dos
+anexos) é baixado como `<titulo>.md`, pronto para um post-mortem, PR ou wiki. O arquivo sai direto
+do navegador: só entram os turnos já carregados do próprio login, nada é enviado ao servidor, e
+chamadas A2UI vazadas como texto não são exportadas. O nome do arquivo
+é normalizado para ASCII (`[a-z0-9-]`), sem caminhos, e o aviso confirma o nome baixado.
+
+| Antes | Depois |
+|---|---|
+| ![Antes: só Copiar conversa](evidence/chat-markdown-export/before.png) | ![Depois: botão Baixar conversa em Markdown](evidence/chat-markdown-export/after.png) |
+
+![Conversa baixada com aviso e arquivo .md](evidence/chat-markdown-export/after-baixado.png)
+
 ## Apagar uma conversa sem susto
 
 No lixo de uma conversa em *Recentes*, a linha ganha o aviso **Apagar esta conversa?** com os
@@ -176,7 +191,7 @@ O Brain não espera só você perguntar:
   com uma resposta em andamento. O que está na fila sobrevive a um reinício do pod.
 - **Conversa longa**: quando o pedido passa de uns 25 mil tokens, o *Modelo de contexto longo* de
   *Configurações* (`BRAIN_MODEL_LONG`) entra no lugar do modelo padrão.
-- **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela. Cada bloco de código cercado ganha um cabeçalho com a linguagem e o botão **Copiar código**, que copia só o código, sem markdown nem quebras extras.
+- **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela. O botão **Baixar conversa em Markdown** ao lado baixa a conversa inteira como arquivo `.md`. Cada bloco de código cercado ganha um cabeçalho com a linguagem e o botão **Copiar código**, que copia só o código, sem markdown nem quebras extras.
 
   ![Botão Copiar código](evidence/code-copy/after.png)
 - **Aprovações pendentes**: o sino na barra de cima lista toda ação de escrita parada nas suas

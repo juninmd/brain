@@ -16,6 +16,7 @@ import {
   Library,
   CircleStop,
   Cpu,
+  Download,
   GitPullRequest,
   Newspaper,
   Pencil,
@@ -97,6 +98,7 @@ import {scanSecrets} from './secretScan';
 import {Recent} from './Recent';
 import {Rich} from './Rich';
 import {getMentions, splitMention, type Mentions} from './mentionsApi';
+import {markdownDocument, safeFilename} from './chatExport';
 import {locale, tr} from './i18n';
 
 // Páginas fora da conversa carregam sob demanda: o primeiro paint fica só com o chat.
@@ -777,6 +779,27 @@ export default function App() {
   const copyConversation = useCallback(() => {
     void navigator.clipboard?.writeText(conversationText(turns)).catch(() => setToast(tr('Não consegui copiar')));
   }, [turns]);
+  const downloadConversation = useCallback(() => {
+    let url: string | undefined;
+    try {
+      const first = turns.find((t): t is Extract<Turn, {role: 'user'}> => t.role === 'user' && !t.action);
+      const title = sessions.find(s => s.id === session)?.title?.trim() || (first?.text.trim() ?? '').slice(0, 120) || tr('Conversa sem título');
+      const blob = new Blob([markdownDocument(title, turns)], {type: 'text/markdown;charset=utf-8'});
+      url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = safeFilename(title);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      const revoke = url;
+      setTimeout(() => URL.revokeObjectURL(revoke), 1000);
+      setToast(tr('Conversa baixada: {name}', {name: a.download}));
+    } catch {
+      if (url) URL.revokeObjectURL(url);
+      setToast(tr('Não foi possível baixar a conversa'));
+    }
+  }, [sessions, session, turns]);
   const commands = useMemo(
     () =>
       buildCommands({
@@ -958,6 +981,11 @@ export default function App() {
             </button>
           )}
           {shown === 'chat' && turns.length > 0 && <CopyButton className="top-btn" size={18} label={tr('Copiar conversa')} text={() => conversationText(turns)} />}
+          {shown === 'chat' && turns.length > 0 && (
+            <button type="button" className="top-btn chat-export" onClick={downloadConversation} aria-label={tr('Baixar conversa em Markdown')} title={tr('Baixar conversa em Markdown')}>
+              <Download size={18} />
+            </button>
+          )}
           {shown === 'chat' && session && (
             <button
               className={`top-btn ${traceOpen ? 'on' : ''}`}

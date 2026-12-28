@@ -967,6 +967,9 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
   .mobile-menu { display: grid; margin-left: -6px; }
 
   .topbar { height: 48px; padding: calc(4px + env(safe-area-inset-top)) 6px 4px; box-sizing: content-box; }
+  .topbar .model-chip { display: none; }
+  .topbar .palette-key { display: none; }
+  .topbar .palette-trigger { width: 44px; padding: 0; justify-content: center; }
 
   .thread { padding: 4px 14px 20px; }
   .follow-btn { bottom: 10px; }
