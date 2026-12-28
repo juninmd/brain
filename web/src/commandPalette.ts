@@ -37,6 +37,7 @@ export type PaletteHandlers = {
   openTrace?: () => void;
   openActivity?: () => void;
   openFind?: () => void;
+  openOutline?: () => void;
 };
 
 export type PaletteSession = {
@@ -119,6 +120,16 @@ export function buildCommands({
       subtitle: tr('Conversa'),
       keywords: 'buscar find ctrl f ocorrencia conversa',
       run: handlers.openFind,
+    });
+  }
+  if (hasChat && handlers.openOutline) {
+    actions.push({
+      id: 'action:outline',
+      kind: 'action',
+      title: tr('Índice da conversa'),
+      subtitle: tr('Conversa'),
+      keywords: 'indice indice da conversa outline mapa perguntas navegar',
+      run: handlers.openOutline,
     });
   }
   if (handlers.openActivity) {

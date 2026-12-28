@@ -43,6 +43,7 @@ import {
   X,
   Zap,
   ZoomIn,
+  ListTree,
 } from 'lucide-react';
 import {
   ACTION_PREFIX,
@@ -86,6 +87,8 @@ import {toImageItems, type ImageItem} from './lightbox';
 import {CommandPalette, shortcutLabel} from './CommandPalette';
 import {ChatFind} from './ChatFind';
 import {findInTurns, type ChatMatch} from './chatFind';
+import {ChatOutline} from './ChatOutline';
+import {activeOutlineIndex, buildOutline} from './chatOutline';
 import {Drafts, NEW_CHAT_KEY} from './chatDrafts';
 import {insertQuote, quoteSource, quoteText} from './chatQuote';
 import {initialFollow, nearBottom, onJump, onTurns, onUserScroll, shouldFollow, type FollowState} from './chatScroll';
@@ -237,6 +240,11 @@ export default function App() {
   const [gallery, setGallery] = useState<{images: ImageItem[]; index: number} | null>(null);
   const zoomTrigger = useRef<HTMLElement | null>(null);
   const findMatches = useMemo(() => findInTurns(turns, findQuery), [turns, findQuery]);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [outlineActive, setOutlineActive] = useState(0);
+  const outlineButton = useRef<HTMLButtonElement>(null);
+  const outlineMarked = useRef<HTMLElement | null>(null);
+  const outline = useMemo(() => buildOutline(turns), [turns]);
   const [busy, setBusy] = useState(false);
   const draftsRef = useRef(new Drafts());
   const draftKeyRef = useRef(NEW_CHAT_KEY);
@@ -297,6 +305,11 @@ export default function App() {
     findMarked.current = null;
     listRef.current?.querySelectorAll<HTMLElement>('.row[data-find-active]').forEach(el => el.removeAttribute('data-find-active'));
   }, []);
+  const clearOutlineMarker = useCallback(() => {
+    outlineMarked.current?.removeAttribute('data-outline-active');
+    outlineMarked.current = null;
+    listRef.current?.querySelectorAll<HTMLElement>('.row[data-outline-active]').forEach(el => el.removeAttribute('data-outline-active'));
+  }, []);
   const jumpTo = useCallback(
     (match: ChatMatch | undefined) => {
       clearFindMarker();
@@ -317,13 +330,15 @@ export default function App() {
     clearFindMarker();
   }, [clearFindMarker]);
   const openFind = useCallback(() => {
+    setOutlineOpen(false);
+    clearOutlineMarker();
     if (!findOpen) {
       const active = document.activeElement;
       findReturn.current = active instanceof HTMLElement && active !== document.body ? active : null;
       setFindOpen(true);
     }
     requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.find-bar input')?.focus());
-  }, [findOpen]);
+  }, [findOpen, clearOutlineMarker]);
   const closeFind = useCallback(() => {
     const previous = findReturn.current;
     setFindOpen(false);
@@ -336,6 +351,34 @@ export default function App() {
       else document.querySelector<HTMLElement>('.composer textarea')?.focus();
     });
   }, [clearFindMarker]);
+  const openOutline = useCallback(() => {
+    if (findOpen) closeFind();
+    setOutlineActive(0);
+    setOutlineOpen(true);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>('.outline-item')?.focus());
+  }, [findOpen, closeFind]);
+  const closeOutline = useCallback(() => {
+    setOutlineOpen(false);
+    clearOutlineMarker();
+    requestAnimationFrame(() => {
+      if (outlineButton.current?.isConnected) outlineButton.current.focus();
+    });
+  }, [clearOutlineMarker]);
+  const jumpToOutline = useCallback(
+    (rowIndex: number) => {
+      const paused = {following: false, unseen: 0};
+      followRef.current = paused;
+      setFollow(paused);
+      clearOutlineMarker();
+      const row = listRef.current?.querySelectorAll<HTMLElement>(':scope > .row')[rowIndex];
+      if (!row) return;
+      row.setAttribute('data-outline-active', '1');
+      outlineMarked.current = row;
+      row.scrollIntoView({block: 'center', behavior: 'smooth'});
+      setOutlineActive(activeOutlineIndex(outline, rowIndex));
+    },
+    [outline, clearOutlineMarker],
+  );
   const onFindQuery = useCallback((query: string) => {
     setFindQuery(query);
     setFindIndex(0);
@@ -429,8 +472,12 @@ export default function App() {
   }, [findOpen, findMatches, findIndex, clearFindMarker, jumpTo]);
 
   useEffect(() => {
-    if (shown !== 'chat') clearFind();
-  }, [shown, clearFind]);
+    if (shown !== 'chat') {
+      clearFind();
+      setOutlineOpen(false);
+      clearOutlineMarker();
+    }
+  }, [shown, clearFind, clearOutlineMarker]);
 
   // Links diretos e voltar/avançar do navegador (ex.: #integracoes/contas).
   useEffect(() => {
@@ -669,6 +716,8 @@ export default function App() {
 
   const newChat = () => {
     clearFind();
+    setOutlineOpen(false);
+    clearOutlineMarker();
     setGallery(null);
     abortRef.current?.abort();
     localStorage.removeItem(SESSION_KEY);
@@ -694,6 +743,8 @@ export default function App() {
     go('chat');
     if (id === session && turns.length > 0) return;
     clearFind();
+    setOutlineOpen(false);
+    clearOutlineMarker();
     abortRef.current?.abort();
     setTurns([]);
     setConversation(c => c + 1);
@@ -745,9 +796,10 @@ export default function App() {
           openTrace: shown === 'chat' && session ? () => (setActivityOpen(false), setTraceOpen(true)) : undefined,
           openActivity: () => (setTraceOpen(false), setActivityOpen(true)),
           openFind: shown === 'chat' && turns.length > 0 ? openFind : undefined,
+          openOutline: shown === 'chat' && outline.length > 0 ? openOutline : undefined,
         },
       }),
-    [sessions, isAdmin, shown, busy, turns, session, copyConversation, openFind, setDraft],
+    [sessions, isAdmin, shown, busy, turns, session, copyConversation, openFind, openOutline, outline.length, setDraft],
   );
   const runCommand = (command: Command) => {
     closePalette();
@@ -893,6 +945,18 @@ export default function App() {
               )}
             </div>
           )}
+          {shown === 'chat' && outline.length > 0 && (
+            <button
+              ref={outlineButton}
+              className={`top-btn ${outlineOpen ? 'on' : ''}`}
+              onClick={() => (outlineOpen ? closeOutline() : openOutline())}
+              aria-label={tr('Abrir índice da conversa')}
+              aria-expanded={outlineOpen}
+              title={tr('Índice da conversa')}
+            >
+              <ListTree size={18} />
+            </button>
+          )}
           {shown === 'chat' && turns.length > 0 && <CopyButton className="top-btn" size={18} label={tr('Copiar conversa')} text={() => conversationText(turns)} />}
           {shown === 'chat' && session && (
             <button
@@ -928,6 +992,9 @@ export default function App() {
             onStep={stepFind}
             onClose={closeFind}
           />
+        )}
+        {outlineOpen && shown === 'chat' && outline.length > 0 && (
+          <ChatOutline items={outline} activeIndex={outlineActive} onJump={jumpToOutline} onClose={closeOutline} />
         )}
 
         <Boundary key={shown}>
@@ -996,10 +1063,26 @@ export default function App() {
                   onScroll={() => {
                     const el = listRef.current;
                     if (!el) return;
-                    const next = onUserScroll(followRef.current, nearBottom(el));
-                    if (next !== followRef.current) {
-                      followRef.current = next;
-                      setFollow(next);
+                    if (!outlineOpen) {
+                      const next = onUserScroll(followRef.current, nearBottom(el));
+                      if (next !== followRef.current) {
+                        followRef.current = next;
+                        setFollow(next);
+                      }
+                    }
+                    if (outlineOpen) {
+                      const top = el.getBoundingClientRect().top;
+                      let current = 0;
+                      let best = Infinity;
+                      el.querySelectorAll<HTMLElement>(':scope > .row').forEach((row, index) => {
+                        const distance = Math.abs(row.getBoundingClientRect().top - top - 96);
+                        if (distance < best) {
+                          best = distance;
+                          current = index;
+                        }
+                      });
+                      const active = activeOutlineIndex(outline, current);
+                      setOutlineActive(prev => (prev === active ? prev : active));
                     }
                   }}
                 >

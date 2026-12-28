@@ -922,6 +922,9 @@ const en: Record<string, string> = {
   'Voltar ao fim': 'Back to latest',
   '{n} nova resposta': '{n} new reply',
   '{n} novas respostas': '{n} new replies',
+  'Índice da conversa': 'Conversation outline',
+  'Abrir índice da conversa': 'Open conversation outline',
+  'Ir para a pergunta {n}': 'Go to question {n}',
   'Apagar esta conversa?': 'Delete this conversation?',
   'Cancelar exclusão': 'Cancel deletion',
 };

@@ -922,6 +922,9 @@ const es: Record<string, string> = {
   'Voltar ao fim': 'Volver al final',
   '{n} nova resposta': '{n} respuesta nueva',
   '{n} novas respostas': '{n} respuestas nuevas',
+  'Índice da conversa': 'Índice de la conversación',
+  'Abrir índice da conversa': 'Abrir índice de la conversación',
+  'Ir para a pergunta {n}': 'Ir a la pregunta {n}',
   'Apagar esta conversa?': '¿Eliminar esta conversación?',
   'Cancelar exclusão': 'Cancelar eliminación',
 };

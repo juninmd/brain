@@ -14,6 +14,7 @@ function handlers(): PaletteHandlers {
     openTrace: vi.fn(),
     openActivity: vi.fn(),
     openFind: vi.fn(),
+    openOutline: vi.fn(),
   };
 }
 
@@ -124,6 +125,19 @@ describe('paleta de comandos', () => {
     expect(findAction({hasChat: false})).toBeUndefined();
     expect(findAction({handlers: {...h, openFind: undefined}})).toBeUndefined();
     expect(filterCommands(build(), 'ctrl f').map(c => c.id)).toContain('action:find');
+  });
+
+  it('índice da conversa aparece só com conversa aberta e executa o handler', () => {
+    const h = handlers();
+    const outlineAction = (over: Partial<Parameters<typeof buildCommands>[0]> = {}) =>
+      build({handlers: h, ...over}).find(c => c.id === 'action:outline');
+    const action = outlineAction();
+    expect(action?.title).toBe('Índice da conversa');
+    action?.run();
+    expect(h.openOutline).toHaveBeenCalledTimes(1);
+    expect(outlineAction({hasChat: false})).toBeUndefined();
+    expect(outlineAction({handlers: {...h, openOutline: undefined}})).toBeUndefined();
+    expect(filterCommands(build(), 'indice').map(c => c.id)).toContain('action:outline');
   });
 
   it('ações executam os handlers sem duplicar lógica', () => {
