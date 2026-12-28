@@ -9,12 +9,14 @@ export function Recent({
   onOpen,
   onDelete,
   onRename,
+  draftIds,
 }: {
   sessions: SessionMeta[];
   current: string | null;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
   onRename: (id: string, title: string) => void;
+  draftIds: ReadonlySet<string>;
 }) {
   const [q, setQ] = useState('');
   const [confirm, setConfirm] = useState<string | null>(null);
@@ -53,6 +55,11 @@ export function Recent({
                   <button className="recent-open" onClick={() => onOpen(s.id)} aria-current={s.id === current ? 'page' : undefined} title={s.title || undefined}>
                     {s.routine && <AlarmClock size={13} aria-label={tr('rotina')} />}
                     <span>{s.title || tr('Conversa sem título')}</span>
+                    {draftIds.has(s.id) && (
+                      <span className="recent-draft" role="img" title={tr('Rascunho não enviado')} aria-label={tr('Rascunho não enviado')}>
+                        <Pencil size={12} aria-hidden />
+                      </span>
+                    )}
                   </button>
                   <button className="recent-act" onClick={() => (setConfirm(null), setEditing(s.id))} aria-label={tr('Renomear {title}', {title: s.title || tr('conversa')})} title={tr('Renomear')}>
                     <Pencil size={13} />

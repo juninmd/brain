@@ -910,6 +910,7 @@ const es: Record<string, string> = {
   'Nenhum resultado': 'Sin resultados',
   '{n} de {total}': '{n} de {total}',
   'Resultados na conversa': 'Resultados en la conversación',
+  'Rascunho não enviado': 'Borrador sin enviar',
 };
 
 export default es;

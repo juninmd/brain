@@ -910,6 +910,7 @@ const en: Record<string, string> = {
   'Nenhum resultado': 'No matches',
   '{n} de {total}': '{n} of {total}',
   'Resultados na conversa': 'Matches in conversation',
+  'Rascunho não enviado': 'Unsent draft',
 };
 
 export default en;
