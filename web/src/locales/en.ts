@@ -916,6 +916,9 @@ const en: Record<string, string> = {
   'Imagem anterior': 'Previous image',
   'Próxima imagem': 'Next image',
   'Esc fecha': 'Esc closes',
+  'Voltar ao fim': 'Back to latest',
+  '{n} nova resposta': '{n} new reply',
+  '{n} novas respostas': '{n} new replies',
 };
 
 export default en;

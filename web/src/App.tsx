@@ -2,6 +2,7 @@ import {Suspense, useCallback, useEffect, useMemo, useRef, useState} from 'react
 import type {ActionPayload} from '@a2ui/web_core';
 import {
   AlarmClock,
+  ArrowDown,
   Bell,
   BookmarkPlus,
   ExternalLink,
@@ -85,6 +86,7 @@ import {CommandPalette, shortcutLabel} from './CommandPalette';
 import {ChatFind} from './ChatFind';
 import {findInTurns, type ChatMatch} from './chatFind';
 import {Drafts, NEW_CHAT_KEY} from './chatDrafts';
+import {initialFollow, nearBottom, onJump, onTurns, onUserScroll, shouldFollow, type FollowState} from './chatScroll';
 import {buildCommands, type Command} from './commandPalette';
 import {scanSecrets} from './secretScan';
 import {Recent} from './Recent';
@@ -223,6 +225,10 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [session, setSession] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [follow, setFollow] = useState<FollowState>(initialFollow);
+  const followRef = useRef(follow);
+  const agentTurns = useMemo(() => turns.reduce((n, t) => n + (t.role === 'agent' ? 1 : 0), 0), [turns]);
+  const prevAgentTurns = useRef(0);
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
@@ -507,8 +513,23 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
-    listRef.current?.scrollTo({top: listRef.current.scrollHeight, behavior: 'smooth'});
-  }, [turns]);
+    const el = listRef.current;
+    const added = Math.max(0, agentTurns - prevAgentTurns.current);
+    prevAgentTurns.current = agentTurns;
+    const paused = findOpen;
+    const shouldScrollNow = shouldFollow(followRef.current, paused);
+    const next = onTurns(followRef.current, added, paused);
+    followRef.current = next;
+    setFollow(next);
+    if (shouldScrollNow && el) el.scrollTo({top: el.scrollHeight, behavior: 'auto'});
+  }, [turns, agentTurns, findOpen]);
+
+  useEffect(() => {
+    const next = onJump();
+    followRef.current = next;
+    setFollow(next);
+    prevAgentTurns.current = 0;
+  }, [conversation]);
 
   const ensureSession = useCallback(async (title?: string) => {
     if (session) return session;
@@ -764,6 +785,13 @@ export default function App() {
     go('skills');
   };
 
+  const jumpToBottom = () => {
+    const next = onJump();
+    followRef.current = next;
+    setFollow(next);
+    listRef.current?.scrollTo({top: listRef.current.scrollHeight, behavior: 'auto'});
+  };
+
   const changed = () => setOverviewTick(t => t + 1);
   const empty = shown === 'chat' && turns.length === 0;
   const composer = (
@@ -944,25 +972,51 @@ export default function App() {
             />
           ) : (
             <>
-              <div className="thread" ref={listRef}>
-                {turns.map((t, index) =>
-                  t.role === 'user' ? (
-                    <UserBubble key={t.id} turn={t} onZoom={openZoom} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
-                  ) : (
-                    <AgentTurn
-                      key={t.id}
-                      items={t.items}
-                      done={t.done}
-                      processor={processor}
-                      onAnswer={answer}
-                      busy={busy}
-                      vote={t.answered ? votes[t.answered] : undefined}
-                      onVote={t.answered ? (v, note) => void vote(t.answered!, v, note) : undefined}
-                      onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
-                      onContinue={index === turns.length - 1 && !busy ? text => void send(userText(text), text) : undefined}
-                      onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
-                    />
-                  ),
+              <div className="thread-wrap">
+                <div
+                  className="thread"
+                  ref={listRef}
+                  onScroll={() => {
+                    const el = listRef.current;
+                    if (!el) return;
+                    const next = onUserScroll(followRef.current, nearBottom(el));
+                    if (next !== followRef.current) {
+                      followRef.current = next;
+                      setFollow(next);
+                    }
+                  }}
+                >
+                  {turns.map((t, index) =>
+                    t.role === 'user' ? (
+                      <UserBubble key={t.id} turn={t} onZoom={openZoom} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
+                    ) : (
+                      <AgentTurn
+                        key={t.id}
+                        items={t.items}
+                        done={t.done}
+                        processor={processor}
+                        onAnswer={answer}
+                        busy={busy}
+                        vote={t.answered ? votes[t.answered] : undefined}
+                        onVote={t.answered ? (v, note) => void vote(t.answered!, v, note) : undefined}
+                        onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
+                        onContinue={index === turns.length - 1 && !busy ? text => void send(userText(text), text) : undefined}
+                        onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
+                      />
+                    ),
+                  )}
+                </div>
+                {shown === 'chat' && !findOpen && turns.length > 0 && !follow.following && (
+                  <button type="button" className="follow-btn" onClick={jumpToBottom} aria-label={tr('Voltar ao fim')}>
+                    <ArrowDown size={15} />
+                    <span>
+                      {follow.unseen === 0
+                        ? tr('Voltar ao fim')
+                        : follow.unseen === 1
+                          ? tr('{n} nova resposta', {n: follow.unseen})
+                          : tr('{n} novas respostas', {n: follow.unseen})}
+                    </span>
+                  </button>
                 )}
               </div>
               <div className="dock">
