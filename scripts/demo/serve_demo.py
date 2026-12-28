@@ -43,8 +43,8 @@ class AnyVerifier(GitHubTokenVerifier):
         super().__init__(["juninmd"])
 
     async def login_for(self, token: str) -> str | None:
-        # "Bearer maria" mostra a tela como usuária comum (aviso de limite); o resto é o admin.
-        return "maria" if token == "maria" else "juninmd"  # noqa: S105 - login fictício, não é segredo
+        # "maria" (ou "tok-maria") mostra a tela como usuária comum; o resto é o admin.
+        return "maria" if token.removeprefix("tok-") == "maria" else "juninmd"
 
 
 def _call(name: str, text: str | None = None, /, **args: Any) -> LlmResponse:
@@ -458,6 +458,10 @@ async def seed_extras(runtime: AppRuntime) -> None:
         ("Como está o cluster agora?", "Como está o cluster agora?"),
         ("PRs que precisam de mim", "Quais PRs abertos estão esperando por mim?"),
         ("Reiniciar o fila-worker", None),
+        ("Deploy do meu-blog", "Como está o cluster agora?"),
+        ("CI do app-charts", "Como está o cluster agora?"),
+        ("Memória do nó", "Como está o cluster agora?"),
+        ("Erro no fila-worker", "Como está o cluster agora?"),
     ]
     for title, question in convs:
         session = await service.create_session(
