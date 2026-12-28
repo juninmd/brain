@@ -12,6 +12,7 @@ import json
 import logging
 from typing import Any
 
+from brain.chat_secrets import redact_chat
 from brain.config import Settings
 from brain.config_db import read_setting, write_setting
 
@@ -35,6 +36,11 @@ class UpdateQueue:
             self._ready.set()
 
     async def put(self, upd: dict[str, Any]) -> None:
+        # A fila vai para o banco: um segredo digitado sai antes.
+        message = upd.get("message")
+        if isinstance(message, dict):
+            typed = {k: redact_chat(message[k])[0] for k in ("text", "caption") if message.get(k)}
+            upd = {**upd, "message": {**message, **typed}}
         self._items.append(upd)
         await self._save()
         self._ready.set()

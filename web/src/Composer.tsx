@@ -1,5 +1,5 @@
 import {useEffect, useId, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent} from 'react';
-import {ArrowUp, BookMarked, Bot, FileText, Paperclip, Puzzle, Server, Square, X} from 'lucide-react';
+import {ArrowUp, BookMarked, Bot, FileText, KeyRound, Paperclip, Puzzle, Server, Square, X} from 'lucide-react';
 import {addWithinLimits, readAttachment, type Attachment} from './attachments';
 import {suggest, type Mention, type Mentions} from './mentionsApi';
 import {tr} from './i18n';
@@ -17,6 +17,7 @@ export function Composer({
   onSubmit,
   onStop,
   onError,
+  onSecret,
 }: {
   draft: string;
   onDraft: (text: string) => void;
@@ -28,6 +29,7 @@ export function Composer({
   onSubmit: () => void;
   onStop: () => void;
   onError: (message: string) => void;
+  onSecret: () => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -170,6 +172,9 @@ export function Composer({
       />
       <button type="button" className="attach" onClick={() => picker.current?.click()} aria-label={tr('Anexar arquivos')} title={tr('Anexar imagem, PDF ou texto')}>
         <Paperclip size={18} />
+      </button>
+      <button type="button" className="attach" onClick={onSecret} aria-label={tr('Informar um segredo')} title={tr('Informar um segredo (token, chave) sem escrever na conversa')}>
+        <KeyRound size={18} />
       </button>
       <textarea
         ref={input}

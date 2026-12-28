@@ -76,6 +76,8 @@ import {toInlineData, type Attachment} from './attachments';
 import {Composer} from './Composer';
 import {auditDetail, auditLabel} from './audit';
 import {CopyButton} from './CopyButton';
+import {SecretCard, SecretDialog, type HeldMessage} from './SecretForm';
+import {scanSecrets} from './secretScan';
 import {Recent} from './Recent';
 import {Rich} from './Rich';
 import {getMentions, splitMention, type Mentions} from './mentionsApi';
@@ -216,6 +218,7 @@ export default function App() {
   const [mentions, setMentions] = useState<Mentions>({agents: [], skills: []});
   const abortRef = useRef<AbortController | null>(null);
   const sendRef = useRef<(c: Content, label?: string) => unknown>(() => {});
+  const holdRef = useRef<(text: string, send: (clean: string) => void) => boolean>(() => false);
   const listRef = useRef<HTMLDivElement>(null);
   const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
@@ -240,7 +243,9 @@ export default function App() {
 
   const onAction = useCallback((a: ActionPayload) => {
     const text = `${ACTION_PREFIX} ${JSON.stringify({name: a.name, surfaceId: a.surfaceId, context: a.context})}`;
-    sendRef.current(userText(text), text);
+    // Um painel do agente também pode ter um campo de texto.
+    const send = (clean: string) => void sendRef.current(userText(clean), clean);
+    if (!holdRef.current(text, send)) send(text);
   }, []);
   // Um processador A2UI por conversa (não muda quando a sessão é criada no 1º envio).
   const [conversation, setConversation] = useState(0);
@@ -422,9 +427,20 @@ export default function App() {
   );
   sendRef.current = send;
 
-  const submit = () => {
-    const text = draft.trim();
+  // Formulário seguro: aberto pela chave do campo de mensagem ou por uma mensagem segurada.
+  const [secret, setSecret] = useState<{held?: HeldMessage} | null>(null);
+  /** Segura a mensagem que parece ter um segredo: nada sai do navegador até a pessoa decidir. */
+  const holdSecret = (text: string, send: (clean: string) => void, onStored?: (clean: string) => void) => {
+    const {clean, found} = scanSecrets(text);
+    if (found.length === 0) return false;
+    setSecret({held: {clean, found, send, onStored}});
+    return true;
+  };
+  holdRef.current = holdSecret;
+
+  const submit = (text = draft.trim()) => {
     if ((!text && files.length === 0) || !user || busy) return;
+    if (holdSecret(text, submit, setDraft)) return;
     const attached = files;
     setDraft('');
     setFiles([]);
@@ -569,9 +585,10 @@ export default function App() {
       mentions={mentions}
       busy={busy}
       ready={Boolean(user)}
-      onSubmit={submit}
+      onSubmit={() => submit()}
       onStop={() => abortRef.current?.abort()}
       onError={setToast}
+      onSecret={() => setSecret({})}
     />
   );
 
@@ -646,6 +663,7 @@ export default function App() {
           </button>
         </header>
 
+        {secret && <SecretDialog held={secret.held} onClose={() => setSecret(null)} onToast={setToast} />}
         {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (
           <div className="banner"><TriangleAlert size={16} /> {tr('{authError} Recarregue a página para entrar de novo.', {authError})}</div>
@@ -713,7 +731,7 @@ export default function App() {
               <div className="thread" ref={listRef}>
                 {turns.map((t, index) =>
                   t.role === 'user' ? (
-                    <UserBubble key={t.id} turn={t} onEdit={busy ? undefined : text => void redo(index, text)} />
+                    <UserBubble key={t.id} turn={t} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
                   ) : (
                     <AgentTurn
                       key={t.id}
@@ -725,6 +743,7 @@ export default function App() {
                       vote={t.answered ? votes[t.answered] : undefined}
                       onVote={t.answered ? (v, note) => void vote(t.answered!, v, note) : undefined}
                       onSaveSkill={isAdmin ? () => saveAsSkill(t.id) : undefined}
+                      onContinue={index === turns.length - 1 && !busy ? text => void send(userText(text), text) : undefined}
                       onRedo={canRedo(turns, index) && !busy ? () => void redo(index - 1) : undefined}
                     />
                   ),
@@ -859,7 +878,7 @@ function Welcome({
   );
 }
 
-function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; onEdit?: (text: string) => void}) {
+function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; /** `false` = a mensagem foi segurada, e o texto continua aberto. */ onEdit?: (text: string) => boolean}) {
   const [editing, setEditing] = useState(false);
   if (turn.action) {
     return (
@@ -869,7 +888,7 @@ function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; onEdit
     );
   }
   const mention = splitMention(turn.text);
-  if (editing) return <EditBubble text={turn.text} onCancel={() => setEditing(false)} onSend={text => (setEditing(false), onEdit?.(text))} />;
+  if (editing) return <EditBubble text={turn.text} onCancel={() => setEditing(false)} onSend={text => onEdit?.(text) && setEditing(false)} />;
   return (
     <div className="row user">
       <div className="user-turn">
@@ -946,6 +965,7 @@ function AgentTurn({
   onVote,
   onSaveSkill,
   onRedo,
+  onContinue,
 }: {
   items: Item[];
   done: boolean;
@@ -956,9 +976,11 @@ function AgentTurn({
   onVote?: (vote: Vote | 'none', note?: string) => void;
   onSaveSkill?: () => void;
   onRedo?: () => void;
+  onContinue?: (text: string) => void;
 }) {
   const tools = items.filter((i): i is ToolStep => i.type === 'tool');
-  const rest = items.filter(i => i.type !== 'tool');
+  // O formulário fica depois do texto que o explica, mesmo quando a ferramenta respondeu antes.
+  const rest = [...items.filter(i => i.type !== 'tool' && i.type !== 'secret'), ...items.filter(i => i.type === 'secret')];
   const copyable = done && answerText(items) !== '';
   const thinking = !done && rest.length === 0;
   return (
@@ -1001,6 +1023,8 @@ function AgentTurn({
                   )}
                 </div>
               );
+            case 'secret':
+              return <SecretCard key={i.key} server={i.server} onContinue={onContinue} />;
             case 'error':
               return <div key={i.key} className="error"><TriangleAlert size={15} /> {i.text}</div>;
             default:

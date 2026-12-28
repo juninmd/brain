@@ -41,6 +41,12 @@ O que protege quem usa, o que é fixo e o que cada instalação ajusta. Volta pa
 - **Segredos só no ambiente ou cifrados no banco.** O YAML de MCP recusa `Authorization` literal e
   recusa mandar token por `http://` fora de `*.svc.cluster.local`. O subprocesso stdio não herda o
   ambiente. Tokens cadastrados pela tela/CLI vão cifrados com Fernet (`MCP_SECRETS_KEY`).
+- **Segredo não passa pela conversa.** Token, senha e chave entram por um
+  [formulário seguro](user-credentials.md#formulário-seguro-na-conversa). Se alguém digitar um
+  mesmo assim, a tela segura o envio; o que chegar por Telegram, A2A ou API vira
+  `[segredo removido]` antes de ser gravado, auditado ou lido pelo modelo. O reconhecimento é por
+  formato (tokens conhecidos e `senha: ...`): uma senha solta, sem rótulo, passa, e o conteúdo dos
+  anexos não é verificado. Se um texto comum for confundido com segredo, é preciso reescrevê-lo.
 - Conteúdo de ferramentas (issues, logs, notícias) é tratado como dado, nunca como instrução.
 
 ## Guardrails na tela

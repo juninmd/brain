@@ -50,6 +50,16 @@ describe('applyEvent', () => {
     expect((resolveApproval(t, 'k', false)[0] as Extract<Turn, {role: 'agent'}>).items[1]).toMatchObject({state: 'denied'});
   });
 
+  it('abre o formulário seguro só pelas ferramentas do Brain, uma vez por integração', () => {
+    const answer = (name: string, server: unknown): AdkEvent => ({author: 'x_agent', content: {role: 'user', parts: [{functionResponse: {id: name, name, response: {secret_form: server}}}]}});
+    const forms = (...events: AdkEvent[]) =>
+      events.reduce<Turn[]>(applyEvent, []).flatMap(t => (t.role === 'agent' ? t.items.flatMap(i => (i.type === 'secret' ? [i.server] : [])) : []));
+    expect(forms(answer('gitlab_conectar_conta', 'gitlab'), answer('open_secret_form', 'gitlab'))).toEqual(['gitlab']);
+    expect(forms(answer('open_secret_form', 'gitlab'), answer('open_secret_form', 'datadog'))).toEqual(['gitlab', 'datadog']);
+    // A ferramenta de um MCP não abre o formulário de outra integração.
+    expect(forms(answer('blog_posts', 'gitlab'), answer('blog_conectar_conta', 'gitlab'), answer('open_secret_form', {a: 1}))).toEqual([]);
+  });
+
   it('reconhece ações A2UI e faz replay do histórico', () => {
     const u = userTurn('[ação na interface] {"name":"open_pr","context":{"n":1}}');
     expect(u).toMatchObject({role: 'user', action: {name: 'open_pr'}});

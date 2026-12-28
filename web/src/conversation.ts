@@ -2,10 +2,12 @@
 import {
   A2UI_KEY,
   A2UI_TOOL,
+  SECRET_FORM_TOOL,
   ACTION_PREFIX,
   APP,
   CONFIRM_TOOL,
   type AdkEvent,
+  type FunctionResponse,
   type Part,
 } from './adk';
 import {tr} from './i18n';
@@ -32,6 +34,8 @@ export type Item =
       hint: string;
       state: 'pending' | 'approved' | 'denied';
     }
+  /** Formulário seguro: o valor vai direto para a API de credenciais, nunca para a conversa. */
+  | {type: 'secret'; key: string; server: string}
   | {type: 'error'; key: string; text: string};
 
 export type SentFile = {name: string; image?: string};
@@ -186,9 +190,20 @@ function reduceEvent(turns: Turn[], ev: AdkEvent): Turn[] {
           finishedAt: ev.timestamp ? ev.timestamp * 1000 : Date.now(),
         };
       }
+      const server = secretForm(resp);
+      if (server && !turn.items.some(it => it.type === 'secret' && it.server === server)) {
+        turn.items.push({type: 'secret', key: uid('k'), server});
+      }
     }
   }
   return next;
+}
+
+/** Integração que pede credencial. Só as duas ferramentas do Brain abrem o formulário, não as dos MCPs. */
+function secretForm(resp: FunctionResponse): string | undefined {
+  const server = resp.response?.secret_form;
+  if (typeof server !== 'string' || !server) return undefined;
+  return resp.name === SECRET_FORM_TOOL || resp.name === `${server}_conectar_conta` ? server : undefined;
 }
 
 export function closeTurns(turns: Turn[]): Turn[] {

@@ -7,6 +7,7 @@ import {tr} from './i18n';
 export const APP = 'brain';
 export const A2UI_TOOL = 'send_a2ui_json_to_client';
 export const A2UI_KEY = 'validated_a2ui_json';
+export const SECRET_FORM_TOOL = 'open_secret_form';
 export const CONFIRM_TOOL = 'adk_request_confirmation';
 export const ACTION_PREFIX = '[ação na interface]';
 export const A2UI_STATE = {a2ui_client: true};

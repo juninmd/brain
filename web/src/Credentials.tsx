@@ -125,11 +125,16 @@ type ControlsProps = {
   onChanged: () => void;
   onToast: (m: string) => void;
   onError: (m: string) => void;
+  /** Valor tirado de uma mensagem que não foi enviada: já vem no campo, mesmo com a conta conectada. */
+  initialToken?: string;
+  autoFocus?: boolean;
+  onSaved?: () => void;
 };
 
 /** Conectar/testar/desconectar a própria conta (em Minhas contas e no card do marketplace). */
-export function CredentialControls({item: s, disabled, onChanged, onToast, onError}: ControlsProps) {
-  const [token, setToken] = useState('');
+export function CredentialControls({item: s, disabled, onChanged, onToast, onError, initialToken = '', autoFocus, onSaved}: ControlsProps) {
+  const [token, setToken] = useState(initialToken);
+  const [replacing, setReplacing] = useState(initialToken !== '');
   const [busy, setBusy] = useState<string | null>(null);
   const [probe, setProbe] = useState<string | null>(null);
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -149,6 +154,8 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
     void run('token', async () => {
       await saveToken(s.server, token.trim());
       setToken('');
+      setReplacing(false);
+      onSaved?.();
       onToast(tr('Token salvo para {server}.', {server: s.server}));
       onChanged();
     });
@@ -191,13 +198,14 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
         )}
       </div>
 
-      {!s.connected && s.modes.includes('token') && (
+      {(!s.connected || replacing) && s.modes.includes('token') && (
         <form className="field-row" onSubmit={submitToken}>
           <label className="field grow">
             <span>{tr('Token pessoal')}</span>
             <input
               type="password"
               autoComplete="off"
+              autoFocus={autoFocus || (s.connected && replacing)}
               value={token}
               onChange={e => setToken(e.target.value)}
               placeholder={tr('cole o seu token (de preferência só leitura)')}
@@ -221,6 +229,11 @@ export function CredentialControls({item: s, disabled, onChanged, onToast, onErr
             <button className="btn ghost" onClick={test} disabled={busy !== null}>
               {busy === 'test' ? <Loader2 className="spin" size={14} /> : <Plug size={14} />} {tr('Testar')}
             </button>
+            {s.modes.includes('token') && !replacing && (
+              <button className="btn ghost" onClick={() => setReplacing(true)} disabled={disabled || busy !== null}>
+                <KeyRound size={14} /> {tr('Trocar')}
+              </button>
+            )}
             <span className="spacer" />
             <button className="btn ghost" onClick={remove} disabled={busy !== null} aria-label={tr('Desconectar {server}', {server: s.server})}>
               <Trash2 size={14} /> {tr('Desconectar')}

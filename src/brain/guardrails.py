@@ -21,6 +21,7 @@ from google.adk.tools.tool_context import ToolContext
 from google.genai import types
 
 from brain.audit import AuditLog
+from brain.chat_secrets import redact_chat
 from brain.i18n import tr
 from brain.users import UserDirectory
 
@@ -141,6 +142,21 @@ class GuardrailsPlugin(BasePlugin):
     ) -> types.Content | None:
         RUN_USER.set(str(invocation_context.user_id))
         RUN_INVOCATION.set(invocation_context.invocation_id)
+        # Troca o texto na própria mensagem: devolver outra encerraria a fila de plugins, e os
+        # hooks e anexos que vêm depois não a veriam. Antes do hash, que também não o leva.
+        removed = 0
+        for part in user_message.parts or []:
+            if part.text:
+                part.text, n = redact_chat(part.text)
+                removed += n
+        if removed:
+            self.audit.append(
+                "guardrail",
+                rule="chat_secret",
+                user=invocation_context.user_id,
+                session=invocation_context.session.id,
+                count=removed,
+            )
         text = "".join(p.text or "" for p in (user_message.parts or []))
         self.audit.append(
             "user_message",
