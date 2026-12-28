@@ -621,7 +621,6 @@ const en: Record<string, string> = {
   'Recentes': 'Recent',
   'Buscar conversas': 'Search conversations',
   'Renomear': 'Rename',
-  'Confirmar exclusão': 'Confirm deletion',
   'Nome da conversa': 'Conversation name',
   'entregue': 'delivered',
   'nada novo': 'nothing new',
@@ -922,6 +921,8 @@ const en: Record<string, string> = {
   'Índice da conversa': 'Conversation outline',
   'Abrir índice da conversa': 'Open conversation outline',
   'Ir para a pergunta {n}': 'Go to question {n}',
+  'Apagar esta conversa?': 'Delete this conversation?',
+  'Cancelar exclusão': 'Cancel deletion',
 };
 
 export default en;

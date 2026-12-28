@@ -1,7 +1,8 @@
-import {useMemo, useRef, useState, type KeyboardEvent} from 'react';
-import {AlarmClock, Check, Pencil, Search, Trash2} from 'lucide-react';
+import {useEffect, useMemo, useRef, useState, type KeyboardEvent} from 'react';
+import {AlarmClock, Check, Pencil, Search, Trash2, X} from 'lucide-react';
 import {groupSessions, type SessionMeta} from './adk';
 import {tr} from './i18n';
+import {DeleteConfirm} from './recentDelete';
 
 export function Recent({
   sessions,
@@ -19,8 +20,46 @@ export function Recent({
   draftIds: ReadonlySet<string>;
 }) {
   const [q, setQ] = useState('');
-  const [confirm, setConfirm] = useState<string | null>(null);
+  const confirmRef = useRef(new DeleteConfirm());
+  const [armed, setArmed] = useState<string | null>(null);
+  const armedFrom = useRef<HTMLButtonElement | null>(null);
+  const section = useRef<HTMLElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  const sync = () => setArmed(confirmRef.current.get());
+  const arm = (id: string, from: HTMLButtonElement) => {
+    armedFrom.current = from;
+    confirmRef.current.arm(id);
+    sync();
+  };
+  const cancel = () => {
+    if (!confirmRef.current.cancel()) return;
+    sync();
+    requestAnimationFrame(() => armedFrom.current?.isConnected && armedFrom.current.focus());
+  };
+  useEffect(() => {
+    if (!armed || editing !== null) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    };
+    const onPointer = (e: globalThis.PointerEvent) => {
+      if (!section.current?.contains(e.target as Node)) cancel();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [armed, editing]);
+  useEffect(() => {
+    if (armed && !sessions.some(s => s.id === armed)) {
+      confirmRef.current.cancel(armed);
+      sync();
+    }
+  }, [sessions, armed]);
   const filtered = useMemo(() => {
     const term = q.trim().toLowerCase();
     return term ? sessions.filter(s => (s.title || tr('conversa sem título')).toLowerCase().includes(term)) : sessions;
@@ -28,7 +67,7 @@ export function Recent({
   const groups = useMemo(() => groupSessions(filtered.slice(0, 80)), [filtered]);
   if (sessions.length === 0) return null;
   return (
-    <section className="recent" aria-label={tr('Conversas recentes')}>
+    <section className="recent" aria-label={tr('Conversas recentes')} ref={section}>
       <div className="recent-head">{tr('Recentes')}</div>
       {sessions.length > 6 && (
         <label className="recent-search">
@@ -51,7 +90,7 @@ export function Recent({
                   }}
                 />
               ) : (
-                <div key={s.id} className={`recent-item ${s.id === current ? 'on' : ''}`}>
+                <div key={s.id} className={`recent-item ${s.id === current ? 'on' : ''} ${armed === s.id ? 'confirming' : ''}`}>
                   <button className="recent-open" onClick={() => onOpen(s.id)} aria-current={s.id === current ? 'page' : undefined} title={s.title || undefined}>
                     {s.routine && <AlarmClock size={13} aria-label={tr('rotina')} />}
                     <span>{s.title || tr('Conversa sem título')}</span>
@@ -61,18 +100,31 @@ export function Recent({
                       </span>
                     )}
                   </button>
-                  <button className="recent-act" onClick={() => (setConfirm(null), setEditing(s.id))} aria-label={tr('Renomear {title}', {title: s.title || tr('conversa')})} title={tr('Renomear')}>
+                  <button className="recent-act" onClick={() => (confirmRef.current.cancel(), sync(), setEditing(s.id))} aria-label={tr('Renomear {title}', {title: s.title || tr('conversa')})} title={tr('Renomear')}>
                     <Pencil size={13} />
                   </button>
-                  {confirm === s.id ? (
-                    <button className="recent-act recent-del sure" onClick={() => (setConfirm(null), onDelete(s.id))} aria-label={tr('Confirmar exclusão')}>
-                      <Check size={14} />
-                    </button>
-                  ) : (
-                    <button className="recent-act recent-del" onClick={() => setConfirm(s.id)} aria-label={tr('Apagar {title}', {title: s.title || tr('conversa')})} title={tr('Apagar')}>
-                      <Trash2 size={14} />
-                    </button>
+                  {armed === s.id && (
+                    <div className="recent-confirm" role="group" aria-label={tr('Apagar esta conversa?')}>
+                      <span className="recent-confirm-text" role="status">{tr('Apagar esta conversa?')}</span>
+                      <button
+                        className="recent-act recent-del sure"
+                        onClick={() => {
+                          if (confirmRef.current.take(s.id)) onDelete(s.id);
+                          sync();
+                        }}
+                        aria-label={tr('Apagar {title}', {title: s.title || tr('conversa')})}
+                        title={tr('Apagar')}
+                      >
+                        <Check size={14} />
+                      </button>
+                      <button className="recent-act recent-cancel" onClick={cancel} aria-label={tr('Cancelar exclusão')} title={tr('Cancelar')}>
+                        <X size={14} />
+                      </button>
+                    </div>
                   )}
+                  <button className="recent-act recent-del" onClick={e => arm(s.id, e.currentTarget)} aria-label={tr('Apagar {title}', {title: s.title || tr('conversa')})} title={tr('Apagar')}>
+                    <Trash2 size={14} />
+                  </button>
                 </div>
               ),
             )}
