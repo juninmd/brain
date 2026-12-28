@@ -70,6 +70,18 @@ misturado com outro login, e recarregar a página limpa os rascunhos.
 
 ![Depois: rascunho marcado na conversa certa](evidence/chat-drafts/after.png)
 
+## Acompanhar a resposta sem perder a leitura
+
+A conversa só rola sozinha para a última resposta quando você já está no fim. Se subiu para ler
+uma mensagem antiga, conferir um painel ou revisar uma aprovação, os novos trechos não puxam a
+tela para baixo. No lugar aparece o botão flutuante **Voltar ao fim**, com a quantidade de
+respostas novas; um clique devolve você ao fim e retoma o acompanhamento. Esse estado fica só na
+memória do navegador: nada muda em rota, API, configuração ou persistência.
+
+| Antes | Depois |
+|---|---|
+| ![Antes](evidence/chat-scroll-follow/before.png) | ![Depois](evidence/chat-scroll-follow/after.png) |
+
 ## Refazer uma resposta ou editar a pergunta
 
 A seta circular da última resposta pede outra; o lápis de qualquer mensagem sua abre o texto para

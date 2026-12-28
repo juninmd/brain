@@ -138,11 +138,19 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 .page { flex: 1; min-height: 0; overflow-y: auto; padding: 0 24px 48px; scrollbar-width: thin; scrollbar-color: rgb(var(--ink-rgb) / 0.14) transparent; }
 .page-loading { padding-top: 24px; }
 
+.thread-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .thread {
   flex: 1; min-height: 0; overflow-y: auto;
   padding: 8px max(20px, calc((100% - 720px) / 2)) 32px;
   scrollbar-width: thin; scrollbar-color: rgb(var(--ink-rgb) / 0.14) transparent;
 }
+.follow-btn {
+  position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); z-index: 5;
+  display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px;
+  border: 1px solid var(--line-2); border-radius: 99px; background: var(--surface-2); color: var(--text);
+  box-shadow: var(--shadow); font-size: 13px;
+}
+.follow-btn:hover { background: var(--hover); }
 .row { display: flex; gap: 16px; margin: 24px 0; animation: rise 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .row.user { justify-content: flex-end; }
@@ -948,6 +956,7 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
   .topbar { height: 48px; padding: calc(4px + env(safe-area-inset-top)) 6px 4px; box-sizing: content-box; }
 
   .thread { padding: 4px 14px 20px; }
+  .follow-btn { bottom: 10px; }
   .row { gap: 10px; margin: 18px 0; }
   .user-turn { max-width: 88%; }
   .bubble { padding: 10px 14px; }

@@ -911,6 +911,9 @@ const en: Record<string, string> = {
   '{n} de {total}': '{n} of {total}',
   'Resultados na conversa': 'Matches in conversation',
   'Rascunho não enviado': 'Unsent draft',
+  'Voltar ao fim': 'Back to latest',
+  '{n} nova resposta': '{n} new reply',
+  '{n} novas respostas': '{n} new replies',
 };
 
 export default en;

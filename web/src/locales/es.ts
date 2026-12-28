@@ -911,6 +911,9 @@ const es: Record<string, string> = {
   '{n} de {total}': '{n} de {total}',
   'Resultados na conversa': 'Resultados en la conversación',
   'Rascunho não enviado': 'Borrador sin enviar',
+  'Voltar ao fim': 'Volver al final',
+  '{n} nova resposta': '{n} respuesta nueva',
+  '{n} novas respostas': '{n} respuestas nuevas',
 };
 
 export default es;
