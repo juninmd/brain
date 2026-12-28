@@ -1,9 +1,11 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {Fragment, useCallback, useEffect, useRef, useState} from 'react';
 import {BookOpen, CircleAlert, Database, ExternalLink, FileText, FolderGit2, Layers, Loader2, RefreshCw, Search, X} from 'lucide-react';
 import {getKnowledge, listDocuments, reindexKnowledge, repoRows, searchKnowledge, shortRepo, type KnowledgeDoc, type KnowledgeOverview, type Passage} from './knowledgeApi';
 import {relativeDay} from './memoryApi';
 import {tr} from './i18n';
 import {Rich} from './Rich';
+import {splitHighlights} from './knowledgeHighlight';
+import './knowledgeHighlight.css';
 
 const BACKEND_LABEL: Record<string, string> = {'postgres+pgvector': 'Postgres + pgvector', sqlite: tr('SQLite local')};
 
@@ -137,7 +139,17 @@ export function KnowledgePage({onChanged, canReindex = true}: {onChanged: () => 
                   <span className="relevance" title={tr('relevância')}><span style={{width: `${Math.round((p.score / maxScore) * 100)}%`}} /></span>
                   <a className="icon-btn" href={p.url} target="_blank" rel="noreferrer" aria-label={tr('Abrir no GitHub')}><ExternalLink size={14} /></a>
                 </div>
-                <p className="passage-text">{p.text}</p>
+                <p className="passage-text">
+                  {splitHighlights(p.text, query).map((s, j) =>
+                    s.hit ? (
+                      <mark key={j} className="khit">
+                        {s.text}
+                      </mark>
+                    ) : (
+                      <Fragment key={j}>{s.text}</Fragment>
+                    ),
+                  )}
+                </p>
               </article>
             ))
           )}
