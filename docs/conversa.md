@@ -70,6 +70,20 @@ misturado com outro login, e recarregar a página limpa os rascunhos.
 
 ![Depois: rascunho marcado na conversa certa](evidence/chat-drafts/after.png)
 
+## Ampliar imagem anexada
+
+Clique numa imagem que você anexou à conversa para abri-la ampliada, com o nome do arquivo, sem
+sair do Brain. Se a mensagem tiver mais de uma imagem, as setas do teclado ou os botões do visor
+passam de uma para outra; `Esc` ou clique fora fecha e devolve o foco para a miniatura. A imagem
+ampliada vem dos dados já carregados na conversa: nada é enviado ao servidor, nada é salvo em
+disco e nenhuma permissão muda.
+
+| Antes | Depois |
+|---|---|
+| ![Antes: miniatura sem como ampliar](evidence/attachment-lightbox/before.png) | ![Depois: miniatura clicável](evidence/attachment-lightbox/after.png) |
+
+![Imagem ampliada com o nome do arquivo](evidence/attachment-lightbox/after-ampliado.png)
+
 ## Acompanhar a resposta sem perder a leitura
 
 A conversa só rola sozinha para a última resposta quando você já está no fim. Se subiu para ler
@@ -112,7 +126,8 @@ O Brain não espera só você perguntar:
   imagem (até 5) quando há `BRAIN_MODEL_VISION`; sem ele, ou se o formato não ajuda, a resposta
   diz qual página não foi lida. PDF cortado por tamanho diz até que página foi. Word e Excel não
   são lidos. O conteúdo vai ao modelo marcado como dado, seguido de um lembrete para não obedecer
-  a ordens escondidas nele, não vira memória e não aparece na auditoria. Conversa com imagem usa `BRAIN_MODEL_VISION`: defina um modelo que
+  a ordens escondidas nele, não vira memória e não aparece na auditoria. Clique numa imagem anexada
+  para ampliá-la no visor, com setas entre várias imagens e `Esc` para fechar. Conversa com imagem usa `BRAIN_MODEL_VISION`: defina um modelo que
   enxergue imagem, se nem todos por trás do `BRAIN_MODEL` enxergam.
 - **Telegram**: foto (ou álbum), PDF e arquivo de texto valem como anexo, com a legenda no lugar da
   mensagem. Se o modelo falhar, a ponte avisa. `/kill` e `/status` são atendidos na hora, mesmo

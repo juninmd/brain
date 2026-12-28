@@ -41,6 +41,7 @@ import {
   Wrench,
   X,
   Zap,
+  ZoomIn,
 } from 'lucide-react';
 import {
   ACTION_PREFIX,
@@ -79,6 +80,8 @@ import {Composer} from './Composer';
 import {auditDetail, auditLabel} from './audit';
 import {CopyButton} from './CopyButton';
 import {SecretCard, SecretDialog, type HeldMessage} from './SecretForm';
+import {Lightbox} from './Lightbox';
+import {toImageItems, type ImageItem} from './lightbox';
 import {CommandPalette, shortcutLabel} from './CommandPalette';
 import {ChatFind} from './ChatFind';
 import {findInTurns, type ChatMatch} from './chatFind';
@@ -229,6 +232,8 @@ export default function App() {
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
+  const [gallery, setGallery] = useState<{images: ImageItem[]; index: number} | null>(null);
+  const zoomTrigger = useRef<HTMLElement | null>(null);
   const findMatches = useMemo(() => findInTurns(turns, findQuery), [turns, findQuery]);
   const [busy, setBusy] = useState(false);
   const draftsRef = useRef(new Drafts());
@@ -636,8 +641,19 @@ export default function App() {
     void send(confirmation(callId, ok));
   };
 
+  const openZoom = (images: ImageItem[], index: number, trigger: HTMLElement) => {
+    if (images.length === 0) return;
+    zoomTrigger.current = trigger;
+    setGallery({images, index});
+  };
+  const closeZoom = () => {
+    setGallery(null);
+    requestAnimationFrame(() => zoomTrigger.current?.focus());
+  };
+
   const newChat = () => {
     clearFind();
+    setGallery(null);
     abortRef.current?.abort();
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
@@ -658,6 +674,7 @@ export default function App() {
   const openConversation = (id: string) => {
     switchDraftKey(id);
     setApprovalsOpen(false);
+    setGallery(null);
     go('chat');
     if (id === session && turns.length > 0) return;
     clearFind();
@@ -878,6 +895,7 @@ export default function App() {
 
         {secret && <SecretDialog held={secret.held} onClose={() => setSecret(null)} onToast={setToast} />}
         {paletteOpen && <CommandPalette commands={commands} onClose={closePalette} onRun={runCommand} />}
+        {gallery && <Lightbox images={gallery.images} index={gallery.index} onIndex={i => setGallery(g => (g ? {...g, index: i} : null))} onClose={closeZoom} />}
         {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (
           <div className="banner"><TriangleAlert size={16} /> {tr('{authError} Recarregue a página para entrar de novo.', {authError})}</div>
@@ -970,7 +988,7 @@ export default function App() {
                 >
                   {turns.map((t, index) =>
                     t.role === 'user' ? (
-                      <UserBubble key={t.id} turn={t} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
+                      <UserBubble key={t.id} turn={t} onZoom={openZoom} onEdit={busy ? undefined : text => !holdSecret(text, clean => void redo(index, clean)) && (void redo(index, text), true)} />
                     ) : (
                       <AgentTurn
                         key={t.id}
@@ -1133,8 +1151,9 @@ function Welcome({
   );
 }
 
-function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; /** `false` = a mensagem foi segurada, e o texto continua aberto. */ onEdit?: (text: string) => boolean}) {
+function UserBubble({turn, onEdit, onZoom}: {turn: Extract<Turn, {role: 'user'}>; /** `false` = a mensagem foi segurada, e o texto continua aberto. */ onEdit?: (text: string) => boolean; onZoom?: (images: ImageItem[], index: number, trigger: HTMLElement) => void}) {
   const [editing, setEditing] = useState(false);
+  const images = toImageItems(turn.files ?? []);
   if (turn.action) {
     return (
       <div className="row user">
@@ -1150,7 +1169,22 @@ function UserBubble({turn, onEdit}: {turn: Extract<Turn, {role: 'user'}>; /** `f
         {turn.files && (
           <ul className="sent-files" aria-label={tr('Anexos')}>
             {turn.files.map((f, i) => (
-              <li key={i}>{f.image ? <img src={f.image} alt={f.name} /> : <span className="file-chip"><FileText size={15} aria-hidden /> <span>{f.name}</span></span>}</li>
+              <li key={i}>
+                {f.image ? (
+                  <button
+                    type="button"
+                    className="image-thumb"
+                    onClick={e => onZoom?.(images, images.findIndex(x => x.src === f.image), e.currentTarget)}
+                    aria-label={tr('Ampliar {name}', {name: f.name})}
+                    title={tr('Ampliar imagem')}
+                  >
+                    <img src={f.image} alt={f.name} />
+                    <ZoomIn size={14} aria-hidden />
+                  </button>
+                ) : (
+                  <span className="file-chip"><FileText size={15} aria-hidden /> <span>{f.name}</span></span>
+                )}
+              </li>
             ))}
           </ul>
         )}
