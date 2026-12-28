@@ -911,6 +911,11 @@ const en: Record<string, string> = {
   '{n} de {total}': '{n} of {total}',
   'Resultados na conversa': 'Matches in conversation',
   'Rascunho não enviado': 'Unsent draft',
+  'Ampliar {name}': 'Zoom in on {name}',
+  'Ampliar imagem': 'Zoom in on image',
+  'Imagem anterior': 'Previous image',
+  'Próxima imagem': 'Next image',
+  'Esc fecha': 'Esc closes',
 };
 
 export default en;
