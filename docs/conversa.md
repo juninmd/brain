@@ -70,6 +70,18 @@ Num botão na barra do topo (ou em `Ctrl+K` → *Índice da conversa*), você v�
 
 Veja mais capturas, comandos e asserts em [evidence/chat-outline/README.md](evidence/chat-outline/README.md).
 
+## Recolher blocos de código longos
+
+Blocos de código, log ou manifesto com mais de 20 linhas (ou mais de 3000 caracteres) nascem recolhidos numa janela de 260 px com degradê e o botão **Expandir {n} linhas**. Um clique mostra todas as linhas (**Recolher {n} linhas**) e outro recolhe de novo; o botão **Copiar código** copia o bloco inteiro nos dois estados. Blocos curtos ficam exatamente como antes, sem botão novo. O estado vive só na memória do navegador: sem servidor, API, banco ou dependência nova.
+
+| Antes | Depois |
+|---|---|
+| ![Antes](evidence/code-fold/before.png) | ![Depois](evidence/code-fold/after.png) |
+
+![Bloco expandido](evidence/code-fold/after-expandido.png)
+
+Veja mais capturas, comandos e asserts em [evidence/code-fold/README.md](evidence/code-fold/README.md).
+
 ## Rascunho por conversa
 
 O que você começou a escrever fica preso a cada conversa: trocar de conversa, abrir outra tela ou

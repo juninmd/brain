@@ -386,6 +386,8 @@ class DemoLlm(BaseLlm):
                 return _text(CODE_ANSWER)
             if "pr" in low.split() or "prs" in low:
                 return _call("github_agent", request="PRs abertos esperando o juninmd")
+            if "logs completos" in low:
+                return _text(LONG_LOG_ANSWER)
             if "cluster" in low or "pod" in low:
                 return _call("cluster_agent", request="liste os pods e a saúde do nó")
             return _text(
@@ -410,6 +412,75 @@ class DemoLlm(BaseLlm):
         return _text("{}")
 
 
+LONG_LOG_ANSWER = (
+    "Rodei `kubectl -n fila logs deploy/fila-worker --tail=40` e este foi o final do log:\n\n"
+    "```text\n"
+    + "\n".join(
+        [
+            "2026-12-27T21:40:02.114Z [fila-worker] INFO  iniciando consumidor da "
+            "fila (pid=1, versao=2.14.3)",
+            "2026-12-27T21:40:02.876Z [fila-worker] INFO  conectado ao broker "
+            "amqp://rabbitmq.fila.svc.cluster.local:5672",
+            "2026-12-27T21:40:02.901Z [fila-worker] INFO  concorrencia configurada: 8 workers",
+            "2026-12-27T21:41:12.530Z [fila-worker] INFO  processando pedido 8412 (bytes=2097152)",
+            "2026-12-27T21:41:14.887Z [fila-worker] WARN  uso de memoria em 192Mi/256Mi (75%)",
+            "2026-12-27T21:41:16.204Z [fila-worker] INFO  pedido 8412 concluido em 3.67s",
+            "2026-12-27T21:42:38.719Z [fila-worker] INFO  processando pedido 8413 (bytes=4194304)",
+            "2026-12-27T21:42:41.006Z [fila-worker] WARN  uso de memoria em 238Mi/256Mi (93%)",
+            "2026-12-27T21:42:41.441Z [fila-worker] ERROR falha ao serializar "
+            "payload do pedido 8413: memoria insuficiente",
+            "2026-12-27T21:42:41.442Z [fila-worker] ERROR container encerrado pelo "
+            "kernel: OOMKilled",
+            "2026-12-27T21:42:42.118Z [fila-worker] INFO  sinal recebido: SIGKILL (exit code 137)",
+            "2026-12-27T21:42:44.390Z [kubelet] Normal  Killing  Container "
+            "fila-worker falhou com exit code 137",
+            "2026-12-27T21:42:46.702Z [fila-worker] INFO  iniciando consumidor da "
+            "fila (pid=1, versao=2.14.3)",
+            "2026-12-27T21:42:47.144Z [fila-worker] INFO  conectado ao broker "
+            "amqp://rabbitmq.fila.svc.cluster.local:5672",
+            "2026-12-27T21:43:55.821Z [fila-worker] INFO  processando pedido 8414 (bytes=3145728)",
+            "2026-12-27T21:44:01.509Z [fila-worker] WARN  uso de memoria em 244Mi/256Mi (95%)",
+            "2026-12-27T21:44:01.990Z [fila-worker] ERROR container encerrado pelo "
+            "kernel: OOMKilled (exit code 137)",
+            "2026-12-27T21:44:04.213Z [kubelet] Warning BackOff  Reiniciando "
+            "container fila-worker (restarts=7)",
+            "2026-12-27T21:44:06.550Z [fila-worker] INFO  iniciando consumidor da "
+            "fila (pid=1, versao=2.14.3)",
+            "2026-12-27T21:44:09.042Z [fila-worker] INFO  conectado ao broker "
+            "amqp://rabbitmq.fila.svc.cluster.local:5672",
+            "2026-12-27T21:45:18.337Z [fila-worker] INFO  processando pedido 8415 (bytes=6291456)",
+            "2026-12-27T21:45:20.115Z [fila-worker] WARN  uso de memoria em 201Mi/256Mi (79%)",
+            "2026-12-27T21:45:22.871Z [fila-worker] WARN  uso de memoria em 250Mi/256Mi (98%)",
+            "2026-12-27T21:45:23.009Z [fila-worker] ERROR container encerrado pelo "
+            "kernel: OOMKilled (exit code 137)",
+            "2026-12-27T21:45:24.556Z [kubelet] Warning Unhealthy  Liveness probe "
+            "falhou: connection refused",
+            "2026-12-27T21:45:26.010Z [fila-worker] INFO  iniciando consumidor da "
+            "fila (pid=1, versao=2.14.3)",
+            "2026-12-27T21:45:28.449Z [fila-worker] INFO  conectado ao broker "
+            "amqp://rabbitmq.fila.svc.cluster.local:5672",
+            "2026-12-27T21:46:37.772Z [fila-worker] INFO  processando pedido 8416 (bytes=8388608)",
+            "2026-12-27T21:46:40.018Z [fila-worker] WARN  uso de memoria em 255Mi/256Mi (100%)",
+            "2026-12-27T21:46:40.224Z [fila-worker] ERROR container encerrado pelo "
+            "kernel: OOMKilled (exit code 137)",
+            "2026-12-27T21:46:42.631Z [kubelet] Warning BackOff  Reiniciando "
+            "container fila-worker (restarts=7)",
+            "2026-12-27T21:46:45.103Z [fila-worker] INFO  iniciando consumidor da "
+            "fila (pid=1, versao=2.14.3)",
+            "2026-12-27T21:46:45.508Z [fila-worker] INFO  conectado ao broker "
+            "amqp://rabbitmq.fila.svc.cluster.local:5672",
+            "2026-12-27T21:46:46.112Z [fila-worker] INFO  readiness probe "
+            "respondendo em :8080/healthz",
+            "2026-12-27T21:47:02.480Z [fila-worker] INFO  pedido 8416 retornou para"
+            " a fila (visibility timeout)",
+            "2026-12-27T21:47:03.006Z [kubelet] Warning OOMKilled  Container "
+            "fila-worker excedeu limits.memory=256Mi (restarts=7)",
+        ]
+    )
+    + "\n```\n\n"
+    "O container está sendo encerrado por memória (`limits.memory=256Mi`). "
+    "Quer que eu proponha um aumento de limite para revisão?"
+)
 CODE_ANSWER = (
     "Para listar os pods e reiniciar o worker do **fila**, use estes comandos:\n\n"
     "```bash\n"

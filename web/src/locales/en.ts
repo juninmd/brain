@@ -927,6 +927,8 @@ const en: Record<string, string> = {
   'Ir para a pergunta {n}': 'Go to question {n}',
   'Apagar esta conversa?': 'Delete this conversation?',
   'Cancelar exclusão': 'Cancel deletion',
+  'Expandir {n} linhas': 'Expand {n} lines',
+  'Recolher {n} linhas': 'Collapse {n} lines',
 };
 
 export default en;

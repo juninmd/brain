@@ -180,7 +180,16 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 .code-lang { font-family: var(--mono); font-size: 11px; color: var(--text-2); }
 .code-copy { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 12px; }
 .code-copy:hover { background: var(--hover); color: var(--text); }
+.code-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.code-fold { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 12px; }
+.code-fold:hover { background: var(--hover); color: var(--text); }
+.code-body.collapsed { max-height: 260px; overflow: hidden; position: relative; }
+.code-body.collapsed::after { content: ''; position: absolute; inset: auto 0 0; height: 48px; background: linear-gradient(to bottom, transparent, var(--surface)); pointer-events: none; }
 .code-body pre { margin: 0; border-radius: 0; background: transparent; }
+@media (max-width: 600px) {
+  .code-head { flex-wrap: wrap; }
+  .code-actions { margin-left: auto; }
+}
 .md table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .md .table-wrap { margin: 0 0 12px; max-width: 100%; overflow-x: auto; border: 1px solid var(--line-2); border-radius: 12px; }
 .md .table-wrap table { width: max-content; min-width: 100%; margin: 0; }
