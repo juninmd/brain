@@ -14,7 +14,7 @@ from google.adk.runners import InMemoryRunner
 from brain.a2ui_catalog import CATALOG_ID as CATALOG
 from brain.a2ui_support import A2UI_TOOL_NAME, A2UI_VALIDATED_JSON_KEY, STATE_KEY
 from brain.config import Settings
-from tests.test_agent_flow import _setup, call, declared, run, text, user
+from tests.test_agent_flow import _setup, call, declared, final_texts, run, text, user
 
 PAYLOAD = [
     {"version": "1.0", "createSurface": {"surfaceId": "prs-1", "catalogId": CATALOG}},
@@ -215,6 +215,27 @@ async def test_leaked_xml_tool_call_is_rescued(tmp_path: Path, settings: Setting
     events = await run(runner, sid, user("mostre"))
     (resp,) = responses(events, A2UI_TOOL_NAME)
     assert A2UI_VALIDATED_JSON_KEY in resp
+
+
+async def test_a2ui_block_written_in_the_reply_becomes_the_tool_call(
+    tmp_path: Path, settings: Settings
+) -> None:
+    leaked = f"Veja:\n<a2ui-json>\n{json.dumps(PAYLOAD)}\n</a2ui-json>\nSó um admin aprova."
+    _s, _m, runner, sid = await _setup(tmp_path, settings, [text(leaked), text("pronto")])
+    await enable_web(runner, sid)
+    events = await run(runner, sid, user("mostre"))
+    (resp,) = responses(events, A2UI_TOOL_NAME)
+    assert A2UI_VALIDATED_JSON_KEY in resp
+    assert final_texts(events)[0] == "Veja:\n\nSó um admin aprova."  # sem o JSON cru
+
+
+async def test_prompt_never_asks_for_a2ui_in_the_reply(tmp_path: Path, settings: Settings) -> None:
+    _s, model, runner, sid = await _setup(tmp_path, settings, [text("oi")])
+    await enable_web(runner, sid)
+    await run(runner, sid, user("oi"))
+    system = str(model.requests[0].config.system_instruction)
+    assert "A2UI JSON SCHEMA" in system and "as the tool argument" in system
+    assert "<a2ui-json>" not in system
 
 
 async def test_leak_rescue_only_for_web_clients(tmp_path: Path, settings: Settings) -> None:

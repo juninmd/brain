@@ -23,6 +23,7 @@ from brain.chat_secrets import SECRET_FORM_INSTRUCTION, make_secret_form_tool
 from brain.compaction import make_compaction
 from brain.config import Settings
 from brain.custom_agents import CUSTOM_AGENTS_INSTRUCTION, make_custom_agents
+from brain.empty_reply import EmptyReplyPlugin
 from brain.guardrails import DailyBudget, GuardrailsPlugin
 from brain.hooks import make_hooks_plugin
 from brain.i18n import language_note
@@ -410,6 +411,7 @@ def build_app(
     if memory is not None:
         plugins.append(memory)
     plugins.append(A2uiRetryGuard())
+    plugins.append(EmptyReplyPlugin(APP_NAME))
     if plugin_hooks is not None:
         plugins.append(PluginHooksPlugin(plugin_hooks))
     # Por último: quem bloqueia uma chamada ao modelo bloqueia antes de a menção virar chamada.

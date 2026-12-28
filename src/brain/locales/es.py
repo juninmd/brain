@@ -1,6 +1,19 @@
 """Espanhol: textos do servidor. Quem guarda a regra é `tests/test_i18n.py`."""
 
 TEXTS: dict[str, str] = {
+    ("O modelo não respondeu. Mande a mensagem de novo."): (
+        "El modelo no respondió. Envía el mensaje de nuevo."
+    ),
+    (
+        "A ferramenta {tool} rodou, mas o modelo não escreveu a resposta. Confira o resultado "
+        "antes de pedir de novo."
+    ): (
+        "La herramienta {tool} se ejecutó, pero el modelo no escribió la respuesta. Revisa el "
+        "resultado antes de pedirlo de nuevo."
+    ),
+    ("A ferramenta {tool} não concluiu a ação, e o modelo não escreveu a resposta."): (
+        "La herramienta {tool} no completó la acción y el modelo no escribió la respuesta."
+    ),
     "⛔ Kill switch ativo: o Brain está parado. Remova o arquivo KILL para religar.": (
         "⛔ Kill switch activo: Brain está detenido. Elimina el archivo KILL para reactivarlo."
     ),

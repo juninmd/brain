@@ -152,7 +152,7 @@ async def test_model_failure_is_told_to_the_person(tmp_path: Path, settings: Set
 async def test_empty_answer_is_told_to_the_person(tmp_path: Path, settings: Settings) -> None:
     _, bridge, tg = _bridge(tmp_path, settings, [text("")])
     await bridge.handle_update(msg("oi"))
-    assert [m["text"] for m in tg.sent()] == ["(sem resposta)"]
+    assert [m["text"] for m in tg.sent()] == ["O modelo não respondeu. Mande a mensagem de novo."]
 
 
 def file_msg(caption: str = "", **file: Any) -> dict[str, Any]:
