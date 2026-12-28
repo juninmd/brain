@@ -95,7 +95,9 @@ O Brain não espera só você perguntar:
   com uma resposta em andamento. O que está na fila sobrevive a um reinício do pod.
 - **Conversa longa**: quando o pedido passa de uns 25 mil tokens, o *Modelo de contexto longo* de
   *Configurações* (`BRAIN_MODEL_LONG`) entra no lugar do modelo padrão.
-- **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela.
+- **Copiar**: uma mensagem, uma resposta (em markdown) ou a conversa inteira, no topo da tela. Cada bloco de código cercado ganha um cabeçalho com a linguagem e o botão **Copiar código**, que copia só o código, sem markdown nem quebras extras.
+
+  ![Botão Copiar código](evidence/code-copy/after.png)
 - **Aprovações pendentes**: o sino na barra de cima lista toda ação de escrita parada nas suas
   conversas e rotinas (`GET /api/approvals`, só leitura). Aprovar ou negar dali manda o mesmo
   `functionResponse` na sessão de origem. O Telegram reenvia os botões dos pedidos sem resposta

@@ -167,6 +167,12 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 .md code { font-family: var(--mono); font-size: 0.85em; padding: 2px 6px; border-radius: 6px; background: var(--surface-2); }
 .md pre { padding: 14px 16px; border-radius: 16px; background: var(--surface); overflow: auto; }
 .md pre code { background: none; padding: 0; }
+.code-wrap { margin: 0 0 12px; border: 1px solid var(--line-2); border-radius: 16px; background: var(--surface); overflow: hidden; }
+.code-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 4px 8px 4px 14px; background: var(--surface-2); border-bottom: 1px solid var(--line-2); }
+.code-lang { font-family: var(--mono); font-size: 11px; color: var(--text-2); }
+.code-copy { display: inline-flex; align-items: center; gap: 4px; padding: 4px 9px; border: 0; border-radius: 8px; background: none; color: var(--text-2); font-size: 12px; }
+.code-copy:hover { background: var(--hover); color: var(--text); }
+.code-body pre { margin: 0; border-radius: 0; background: transparent; }
 .md table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
 .md .table-wrap { margin: 0 0 12px; max-width: 100%; overflow-x: auto; border: 1px solid var(--line-2); border-radius: 12px; }
 .md .table-wrap table { width: max-content; min-width: 100%; margin: 0; }
@@ -947,6 +953,7 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
   .md .table-wrap { border-radius: 10px; }
   .md .table-wrap table { width: max-content; }
   .md pre { max-width: calc(100vw - 60px); }
+  .code-wrap { max-width: calc(100vw - 60px); }
   .trace-steps .args { display: none; }
   .surface-body { padding: 14px; }
   .mb-metric { padding: 10px 12px; }

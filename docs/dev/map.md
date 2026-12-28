@@ -39,3 +39,4 @@ What lives where, area by area. [AGENTS.md](../../AGENTS.md) has the short versi
 | Empty answer | `empty_reply.py`: when the model stops without text after a tool, the coordinator answers with the specialist's text or says which tool ran (never the raw tool result) |
 | A2A / A2UI / Telegram | `a2a_support.py` (`/a2a/brain`, off unless `A2A_ENABLED`), `a2ui_support.py` (web sessions only), `telegram.py`, `telegram_files.py` (photos and documents as attachments), `telegram_queue.py` (waiting messages, kept in `mb_settings`) |
 | Tests | `tests/` (`conftest.py` isolates every path in `tmp_path`; `fixtures/fake_mcp_server.py` is a real stdio MCP server) |
+| Markdown da conversa | `web/src/markdown.ts` (`renderMdParts`), `web/src/MdBody.tsx` (cabeçalho e Copiar código por bloco), `web/src/CopyButton.tsx` (`useCopy`) |

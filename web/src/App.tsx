@@ -68,7 +68,7 @@ import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {Boundary, page} from './Crash';
-import {renderMd} from './markdown';
+import {MdBody} from './MdBody';
 import {applyTheme, savedTheme, THEME_KEY, type Theme} from './theme';
 import {ThemeMenu} from './ThemePicker';
 import {useBackground} from './background';
@@ -1174,7 +1174,9 @@ function AgentTurn({
           switch (i.type) {
             case 'text':
               return (
-                <div key={i.key} className={`md ${i.streaming ? 'streaming' : ''}`} dangerouslySetInnerHTML={{__html: renderMd(hideLeakedCall(i.text))}} />
+                <div key={i.key} className={`md ${i.streaming ? 'streaming' : ''}`}>
+                  <MdBody text={hideLeakedCall(i.text)} />
+                </div>
               );
             case 'surface':
               return (
