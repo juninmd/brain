@@ -927,6 +927,10 @@ const es: Record<string, string> = {
   'Ir para a pergunta {n}': 'Ir a la pregunta {n}',
   'Apagar esta conversa?': '¿Eliminar esta conversación?',
   'Cancelar exclusão': 'Cancelar eliminación',
+  'Baixar conversa em Markdown': 'Descargar conversación en Markdown',
+  'Conversa baixada: {name}': 'Conversación descargada: {name}',
+  'Não foi possível baixar a conversa': 'No se pudo descargar la conversación',
+  'Exportada em {date}': 'Exportada el {date}',
   'Expandir {n} linhas': 'Expandir {n} líneas',
   'Recolher {n} linhas': 'Contraer {n} líneas',
 };
