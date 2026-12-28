@@ -13,11 +13,24 @@ import functools
 import json
 import re
 import warnings
+from collections.abc import Sequence
 from typing import Any
 
 from a2ui.adk import SendA2uiToClientToolset
-from a2ui.constants import A2UI_TOOL_NAME, A2UI_VALIDATED_JSON_KEY
-from a2ui.inference_formats.direct_json import DirectJsonFormatFactory
+from a2ui.constants import (
+    A2UI_CLOSE_TAG,
+    A2UI_OPEN_TAG,
+    A2UI_TOOL_NAME,
+    A2UI_VALIDATED_JSON_KEY,
+    DEFAULT_WORKFLOW_RULES,
+)
+from a2ui.core import CatalogApi
+from a2ui.core.schema import AgentToRendererMessage
+from a2ui.inference_formats.direct_json import (
+    DirectJsonFormat,
+    DirectJsonFormatFactory,
+)
+from a2ui.inference_formats.direct_json.prompt_generator import DirectJsonPromptGenerator
 from a2ui.processor import A2uiGenerator, A2uiRequestProcessor, CatalogConfig
 from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.readonly_context import ReadonlyContext
@@ -62,12 +75,48 @@ Interface rica (A2UI):
 )
 
 
+# As regras padrão do SDK mandam escrever o bloco na resposta, entre tags; aqui ele só vai como
+# argumento da ferramenta. Com as duas ordens no prompt, o modelo às vezes mostra o JSON à pessoa.
+TOOL_RULES = f"""
+The `{A2UI_TOOL_NAME}` payload MUST follow these rules:
+- Pass it only as the tool argument. NEVER write A2UI JSON or A2UI tags in your reply.
+- It MUST be a JSON array of A2UI messages, each following the provided A2UI JSON SCHEMA.
+- Within the `components` list of a message, the 'root' component MUST be the FIRST element and
+  parent components MUST appear before their child components.
+"""
+
+
+class _ToolPrompt(DirectJsonPromptGenerator):
+    def generate_base_rules(self, allowed_messages: Sequence[str] | None = None) -> str:
+        rules = super().generate_base_rules(allowed_messages)
+        return rules.replace(DEFAULT_WORKFLOW_RULES, TOOL_RULES)
+
+
+class _ToolFormat(DirectJsonFormat):
+    @functools.cached_property
+    def _tool_prompt(self) -> _ToolPrompt:
+        return _ToolPrompt(self.catalogs, examples=self.examples)
+
+    @property
+    def prompt_generator(self) -> DirectJsonPromptGenerator:
+        return self._tool_prompt
+
+
+class _ToolFormatFactory(DirectJsonFormatFactory):
+    def create_format(
+        self,
+        catalogs: Sequence[CatalogApi],
+        examples: Sequence[Sequence[AgentToRendererMessage]] | None = None,
+    ) -> DirectJsonFormat:
+        return _ToolFormat(catalogs, examples=examples)
+
+
 @functools.cache
 def a2ui_processor() -> A2uiRequestProcessor:
     """Processador compartilhado (sem RendererState ligado: seguro entre conversas)."""
     generator = A2uiGenerator(
         [CatalogConfig(devops_catalog())],
-        inference_format_factory=DirectJsonFormatFactory(),
+        inference_format_factory=_ToolFormatFactory(),
     )
     ids = [c.transformed_catalog.catalog_id for c in generator.catalogs]
     return generator.create_processor({"1.0": {"supportedCatalogIds": ids}})
@@ -135,13 +184,20 @@ _LEAKED_CALL = re.compile(
     r"(?P<payload>\[.*\])\s*(?:</parameter>)?\s*(?:</" + re.escape(A2UI_TOOL_NAME) + r">)?",
     re.DOTALL,
 )
+_LEAKED_BLOCK = re.compile(
+    re.escape(A2UI_OPEN_TAG) + r"(?P<payload>.*?)(?:" + re.escape(A2UI_CLOSE_TAG) + r"|\Z)",
+    re.DOTALL,
+)
 
 
 def rescue_leaked_call(text: str) -> tuple[str, str] | None:
-    """Alguns modelos "escrevem" a chamada da ferramenta como texto XML em vez de chamá-la.
+    """Alguns modelos "escrevem" a chamada da ferramenta (ou o bloco A2UI) em vez de chamá-la.
 
-    Devolve (texto antes da chamada, payload JSON) quando acha esse padrão; senão None.
+    Devolve (texto em volta, payload JSON) quando acha esse padrão; senão None.
     """
+    if block := _LEAKED_BLOCK.search(text):
+        around = (text[: block.start()].strip(), text[block.end() :].strip())
+        return "\n\n".join(filter(None, around)), block.group("payload").strip()
     m = _LEAKED_CALL.search(text)
     if not m:
         return None
@@ -191,7 +247,7 @@ class A2uiRetryGuard(BasePlugin):
         if not parts or any(p.function_call for p in parts):
             return None
         text = "".join(p.text or "" for p in parts if not p.thought)
-        found = rescue_leaked_call(text) if A2UI_TOOL_NAME in text else None
+        found = rescue_leaked_call(text)
         if found is None:
             return None
         before, payload = found
