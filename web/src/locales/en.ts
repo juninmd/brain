@@ -927,6 +927,10 @@ const en: Record<string, string> = {
   'Ir para a pergunta {n}': 'Go to question {n}',
   'Apagar esta conversa?': 'Delete this conversation?',
   'Cancelar exclusão': 'Cancel deletion',
+  'Baixar conversa em Markdown': 'Download conversation as Markdown',
+  'Conversa baixada: {name}': 'Conversation downloaded: {name}',
+  'Não foi possível baixar a conversa': 'Could not download the conversation',
+  'Exportada em {date}': 'Exported on {date}',
 };
 
 export default en;
