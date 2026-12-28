@@ -70,6 +70,20 @@ misturado com outro login, e recarregar a página limpa os rascunhos.
 
 ![Depois: rascunho marcado na conversa certa](evidence/chat-drafts/after.png)
 
+## Apagar uma conversa sem susto
+
+No lixo de uma conversa em *Recentes*, a linha ganha o aviso **Apagar esta conversa?** com os
+botões **Apagar** e **Cancelar**. Mover o mouse não esconde a confirmação; `Esc`, clicar em
+**Cancelar**, clicar fora ou armar outra conversa desiste e devolve o foco ao botão de lixo. Só o
+segundo clique em **Apagar** apaga a conversa, e a confirmação fica só na memória do navegador:
+nada é salvo em disco nem enviado ao servidor.
+
+| Antes | Depois |
+|---|---|
+| ![Antes: só o check vermelho, sem cancelar](evidence/recent-delete/before.png) | ![Depois: Apagar esta conversa? com Apagar e Cancelar](evidence/recent-delete/after.png) |
+
+![Depois de Esc: a confirmação some e a conversa continua](evidence/recent-delete/after-esc.png)
+
 ## Acompanhar a resposta sem perder a leitura
 
 A conversa só rola sozinha para a última resposta quando você já está no fim. Se subiu para ler
@@ -104,7 +118,9 @@ O Brain não espera só você perguntar:
   apagada (a não ser que tenha aprovação pendente). `ROUTINES_ENABLED=false` desliga o agendador.
 - **Conversas recentes** no menu lateral, agrupadas por dia, com busca, exclusão e nome
   editável no lápis (`PATCH /api/sessions/{id}`, só as próprias). O título começa como a primeira
-  mensagem (`state.title` da sessão do ADK).
+  mensagem (`state.title` da sessão do ADK). Na exclusão, a linha pede confirmação em dois passos
+  (**Apagar esta conversa?** com **Apagar** e **Cancelar**), que se cancela com `Esc` ou clique
+  fora e devolve o foco ao lixo.
 - **Anexos**: pelo clipe, colando ou arrastando para o campo. Até 5 por mensagem, 7 MB no total:
   imagens (as grandes são reduzidas no navegador), PDF e qualquer arquivo de texto, em UTF-8 ou
   Windows-1252 (o CSV do Excel). Do PDF ficam o texto e os campos preenchidos de formulário,

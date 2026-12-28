@@ -621,7 +621,6 @@ const es: Record<string, string> = {
   'Recentes': 'Recientes',
   'Buscar conversas': 'Buscar conversaciones',
   'Renomear': 'Renombrar',
-  'Confirmar exclusão': 'Confirmar borrado',
   'Nome da conversa': 'Nombre de la conversación',
   'entregue': 'entregada',
   'nada novo': 'nada nuevo',
@@ -914,6 +913,8 @@ const es: Record<string, string> = {
   'Voltar ao fim': 'Volver al final',
   '{n} nova resposta': '{n} respuesta nueva',
   '{n} novas respostas': '{n} respuestas nuevas',
+  'Apagar esta conversa?': '¿Eliminar esta conversación?',
+  'Cancelar exclusão': 'Cancelar eliminación',
 };
 
 export default es;
