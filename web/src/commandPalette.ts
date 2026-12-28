@@ -36,6 +36,7 @@ export type PaletteHandlers = {
   copyConversation?: () => void;
   openTrace?: () => void;
   openActivity?: () => void;
+  openFind?: () => void;
 };
 
 export type PaletteSession = {
@@ -45,7 +46,7 @@ export type PaletteSession = {
   routine?: string | null;
 };
 
-const normalize = (text: string) =>
+export const normalize = (text: string) =>
   text
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
@@ -108,6 +109,16 @@ export function buildCommands({
       subtitle: tr('Conversa'),
       keywords: 'rastro trace passos conversa',
       run: handlers.openTrace,
+    });
+  }
+  if (hasChat && handlers.openFind) {
+    actions.push({
+      id: 'action:find',
+      kind: 'action',
+      title: tr('Buscar na conversa'),
+      subtitle: tr('Conversa'),
+      keywords: 'buscar find ctrl f ocorrencia conversa',
+      run: handlers.openFind,
     });
   }
   if (handlers.openActivity) {

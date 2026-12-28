@@ -79,6 +79,8 @@ import {auditDetail, auditLabel} from './audit';
 import {CopyButton} from './CopyButton';
 import {SecretCard, SecretDialog, type HeldMessage} from './SecretForm';
 import {CommandPalette, shortcutLabel} from './CommandPalette';
+import {ChatFind} from './ChatFind';
+import {findInTurns, type ChatMatch} from './chatFind';
 import {buildCommands, type Command} from './commandPalette';
 import {scanSecrets} from './secretScan';
 import {Recent} from './Recent';
@@ -217,6 +219,10 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [session, setSession] = useState<string | null>(() => localStorage.getItem(SESSION_KEY));
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findIndex, setFindIndex] = useState(0);
+  const findMatches = useMemo(() => findInTurns(turns, findQuery), [turns, findQuery]);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -225,6 +231,8 @@ export default function App() {
   const sendRef = useRef<(c: Content, label?: string) => unknown>(() => {});
   const holdRef = useRef<(text: string, send: (clean: string) => void) => boolean>(() => false);
   const listRef = useRef<HTMLDivElement>(null);
+  const findMarked = useRef<HTMLElement | null>(null);
+  const findReturn = useRef<HTMLElement | null>(null);
   const user = overview?.login ?? '';
   const isAdmin = overview?.user?.role === 'admin';
   // Membro que abrir #agentes, #skills, #plugins, #hooks, #rotinas ou #avaliacoes cai na conversa (o servidor também recusa a API).
@@ -245,6 +253,66 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   // Conversa a abrir (do menu, de uma aprovação ou a salva na abertura da página).
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+
+  const clearFindMarker = useCallback(() => {
+    findMarked.current?.removeAttribute('data-find-active');
+    findMarked.current = null;
+    listRef.current?.querySelectorAll<HTMLElement>('.row[data-find-active]').forEach(el => el.removeAttribute('data-find-active'));
+  }, []);
+  const jumpTo = useCallback(
+    (match: ChatMatch | undefined) => {
+      clearFindMarker();
+      if (!match) return;
+      const row = listRef.current?.querySelectorAll<HTMLElement>(':scope > .row')[match.turnIndex];
+      if (!row) return;
+      row.setAttribute('data-find-active', '1');
+      findMarked.current = row;
+      row.scrollIntoView({block: 'center', behavior: 'smooth'});
+    },
+    [clearFindMarker],
+  );
+  const clearFind = useCallback(() => {
+    setFindOpen(false);
+    setFindQuery('');
+    setFindIndex(0);
+    findReturn.current = null;
+    clearFindMarker();
+  }, [clearFindMarker]);
+  const openFind = useCallback(() => {
+    if (!findOpen) {
+      const active = document.activeElement;
+      findReturn.current = active instanceof HTMLElement && active !== document.body ? active : null;
+      setFindOpen(true);
+    }
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.find-bar input')?.focus());
+  }, [findOpen]);
+  const closeFind = useCallback(() => {
+    const previous = findReturn.current;
+    setFindOpen(false);
+    setFindQuery('');
+    setFindIndex(0);
+    findReturn.current = null;
+    clearFindMarker();
+    requestAnimationFrame(() => {
+      if (previous?.isConnected) previous.focus();
+      else document.querySelector<HTMLElement>('.composer textarea')?.focus();
+    });
+  }, [clearFindMarker]);
+  const onFindQuery = useCallback((query: string) => {
+    setFindQuery(query);
+    setFindIndex(0);
+  }, []);
+  const selectFind = useCallback((index: number) => setFindIndex(index), []);
+  const stepFind = useCallback(
+    (delta: number) => {
+      setFindIndex(index => {
+        if (findMatches.length === 0) return 0;
+        const current = Math.min(Math.max(index, 0), findMatches.length - 1);
+        return (current + delta + findMatches.length) % findMatches.length;
+      });
+    },
+    [findMatches.length],
+  );
 
   const onAction = useCallback((a: ActionPayload) => {
     const text = `${ACTION_PREFIX} ${JSON.stringify({name: a.name, surfaceId: a.surfaceId, context: a.context})}`;
@@ -293,6 +361,38 @@ export default function App() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Busca na conversa: Ctrl+F / ⌘F só no chat com turnos e sem diálogo modal aberto.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'f') return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (document.querySelector('dialog[open]')) return;
+      if (shown !== 'chat' || turns.length === 0) return;
+      e.preventDefault();
+      openFind();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shown, turns.length, openFind]);
+
+  useEffect(() => {
+    if (!findOpen || findMatches.length === 0) {
+      clearFindMarker();
+      if (findOpen && findIndex !== 0) setFindIndex(0);
+      return;
+    }
+    const index = Math.min(Math.max(findIndex, 0), findMatches.length - 1);
+    if (index !== findIndex) {
+      setFindIndex(index);
+      return;
+    }
+    jumpTo(findMatches[index]);
+  }, [findOpen, findMatches, findIndex, clearFindMarker, jumpTo]);
+
+  useEffect(() => {
+    if (shown !== 'chat') clearFind();
+  }, [shown, clearFind]);
 
   // Links diretos e voltar/avançar do navegador (ex.: #integracoes/contas).
   useEffect(() => {
@@ -502,6 +602,7 @@ export default function App() {
   };
 
   const newChat = () => {
+    clearFind();
     abortRef.current?.abort();
     localStorage.removeItem(SESSION_KEY);
     setSession(null);
@@ -520,6 +621,7 @@ export default function App() {
     setApprovalsOpen(false);
     go('chat');
     if (id === session && turns.length > 0) return;
+    clearFind();
     abortRef.current?.abort();
     setTurns([]);
     setConversation(c => c + 1);
@@ -570,9 +672,10 @@ export default function App() {
           copyConversation: turns.length > 0 ? copyConversation : undefined,
           openTrace: shown === 'chat' && session ? () => (setActivityOpen(false), setTraceOpen(true)) : undefined,
           openActivity: () => (setTraceOpen(false), setActivityOpen(true)),
+          openFind: shown === 'chat' && turns.length > 0 ? openFind : undefined,
         },
       }),
-    [sessions, isAdmin, shown, busy, turns, session, copyConversation],
+    [sessions, isAdmin, shown, busy, turns, session, copyConversation, openFind],
   );
   const runCommand = (command: Command) => {
     closePalette();
@@ -731,6 +834,18 @@ export default function App() {
         {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (
           <div className="banner"><TriangleAlert size={16} /> {tr('{authError} Recarregue a página para entrar de novo.', {authError})}</div>
+        )}
+
+        {shown === 'chat' && findOpen && (
+          <ChatFind
+            query={findQuery}
+            onQuery={onFindQuery}
+            matches={findMatches}
+            selectedIndex={findIndex}
+            onSelect={selectFind}
+            onStep={stepFind}
+            onClose={closeFind}
+          />
         )}
 
         <Boundary key={shown}>

@@ -902,6 +902,13 @@ const en: Record<string, string> = {
   'Nenhum resultado.': 'No results.',
   '↑↓ navegar · Enter abrir · Esc fechar': '↑↓ navigate · Enter open · Esc close',
   '<code>Ctrl+K</code> abre a busca rápida.': '<code>Ctrl+K</code> opens quick search.',
+  'Buscar na conversa': 'Find in conversation',
+  'Ocorrência anterior': 'Previous match',
+  'Próxima ocorrência': 'Next match',
+  'Fechar busca': 'Close find',
+  'Nenhum resultado': 'No matches',
+  '{n} de {total}': '{n} of {total}',
+  'Resultados na conversa': 'Matches in conversation',
 };
 
 export default en;

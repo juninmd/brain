@@ -902,6 +902,13 @@ const es: Record<string, string> = {
   'Nenhum resultado.': 'Sin resultados.',
   '↑↓ navegar · Enter abrir · Esc fechar': '↑↓ navegar · Enter abrir · Esc cerrar',
   '<code>Ctrl+K</code> abre a busca rápida.': '<code>Ctrl+K</code> abre la búsqueda rápida.',
+  'Buscar na conversa': 'Buscar en la conversación',
+  'Ocorrência anterior': 'Ocurrencia anterior',
+  'Próxima ocorrência': 'Siguiente ocurrencia',
+  'Fechar busca': 'Cerrar búsqueda',
+  'Nenhum resultado': 'Sin resultados',
+  '{n} de {total}': '{n} de {total}',
+  'Resultados na conversa': 'Resultados en la conversación',
 };
 
 export default es;
