@@ -931,6 +931,8 @@ const es: Record<string, string> = {
   'Conversa baixada: {name}': 'Conversación descargada: {name}',
   'Não foi possível baixar a conversa': 'No se pudo descargar la conversación',
   'Exportada em {date}': 'Exportada el {date}',
+  'Expandir {n} linhas': 'Expandir {n} líneas',
+  'Recolher {n} linhas': 'Contraer {n} líneas',
 };
 
 export default es;

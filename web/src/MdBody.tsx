@@ -1,7 +1,9 @@
-import {Fragment, useMemo} from 'react';
+import {Fragment, useMemo, useState} from 'react';
+import {ChevronDown, ChevronUp} from 'lucide-react';
 import {useCopy} from './CopyButton';
+import {foldLabel, shouldFoldCode} from './codeFold';
 import {tr} from './i18n';
-import {renderMdParts} from './markdown';
+import {renderMdParts, type MdPart} from './markdown';
 
 function CodeCopy({text}: {text: string}) {
   const {state, copy} = useCopy(() => text);
@@ -17,6 +19,37 @@ function CodeCopy({text}: {text: string}) {
   );
 }
 
+function CodeBlock({part}: {part: Extract<MdPart, {type: 'code'}>}) {
+  const foldable = shouldFoldCode(part.text);
+  const [override, setOverride] = useState<boolean | null>(null);
+  const open = !foldable || (override ?? false);
+  const label = foldable ? foldLabel(part.text, open) : '';
+  return (
+    <div className="code-wrap">
+      <div className="code-head">
+        <span className="code-lang">{part.lang}</span>
+        <div className="code-actions">
+          {foldable && (
+            <button
+              type="button"
+              className="code-fold"
+              onClick={() => setOverride(!open)}
+              aria-expanded={open}
+              aria-label={label}
+              title={label}
+            >
+              {open ? <ChevronUp size={14} aria-hidden /> : <ChevronDown size={14} aria-hidden />}
+              {label}
+            </button>
+          )}
+          <CodeCopy text={part.text} />
+        </div>
+      </div>
+      <div className={`code-body${open ? '' : ' collapsed'}`} dangerouslySetInnerHTML={{__html: part.html}} />
+    </div>
+  );
+}
+
 /** Renderiza o markdown da resposta com cabeçalho e botão de copiar em cada bloco de código. */
 export function MdBody({text}: {text: string}) {
   const parts = useMemo(() => renderMdParts(text), [text]);
@@ -28,13 +61,7 @@ export function MdBody({text}: {text: string}) {
             <div className="md-html" dangerouslySetInnerHTML={{__html: part.html}} />
           </Fragment>
         ) : (
-          <div key={i} className="code-wrap">
-            <div className="code-head">
-              <span className="code-lang">{part.lang}</span>
-              <CodeCopy text={part.text} />
-            </div>
-            <div className="code-body" dangerouslySetInnerHTML={{__html: part.html}} />
-          </div>
+          <CodeBlock key={i} part={part} />
         ),
       )}
     </>
