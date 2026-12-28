@@ -846,6 +846,12 @@ a.mb-item-main:focus-visible { outline-offset: -2px; }
 .recent-act:hover { color: var(--text); background: var(--hover); }
 .recent-del { margin-right: 2px; }
 .recent-del:hover, .recent-del.sure { color: var(--red); background: rgb(var(--red-rgb) / 0.12); }
+.recent-item.confirming { flex-wrap: wrap; padding: 4px 4px 4px 0; background: rgb(var(--red-rgb) / 0.08); box-shadow: inset 0 0 0 1px rgb(var(--red-rgb) / 0.3); }
+.recent-confirm { display: flex; align-items: center; gap: 4px; flex: 1 0 100%; justify-content: flex-end; padding: 2px 4px; }
+.recent-confirm-text { flex: 1; min-width: 0; font-size: 11.5px; color: var(--red); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-item.confirming .recent-act { width: 28px; opacity: 1; }
+.recent-cancel:hover { color: var(--text); background: var(--hover); }
+.recent-confirm button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (hover: hover) {
   .recent-act { width: 0; opacity: 0; }
   .recent-item:hover .recent-act, .recent-item:focus-within .recent-act { width: 28px; opacity: 1; }
