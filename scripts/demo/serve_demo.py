@@ -362,6 +362,13 @@ class DemoLlm(BaseLlm):
                     if data.get("updated")
                     else f"Não mudei: {data.get('error') or 'aprovação negada'}."
                 )
+            if "update_agent" in tools and "instrução completa" in low:
+                return _call(
+                    "update_agent",
+                    "Vou atualizar as instruções do **revisor_de_prs** com o manifesto completo:",
+                    name="revisor_de_prs",
+                    instruction=LONG_REVIEWER_V3,
+                )
             if "update_agent" in tools and "agente" in low and "mude" in low:
                 return _call(
                     "update_agent",
@@ -499,6 +506,15 @@ REVIEWER_V3 = (
     "Você revisa PRs.\n1. Leia o diff, os checks e os comentários.\n"
     "2. Liste os riscos em ordem de gravidade e diga se dá para mergear.\n"
     "3. Se mexer em banco ou autenticação, peça uma segunda revisão."
+)
+LONG_REVIEWER_V3 = (
+    "Você revisa PRs do juninmd com foco em risco antes do merge.\n"
+    + "\n".join(
+        f"{i}. Critério {i}: confira o diff, os checks, os comentários e os arquivos "
+        "tocados; aponte o risco em ordem de gravidade e diga se dá para mergear."
+        for i in range(1, 23)
+    )
+    + "\n23. Sempre termine o parecer com o marcador FIM-DO-MANIFESTO-DO-REVISOR."
 )
 SKILL_ANSWER = (
     "Resumo dos PRs abertos, pela receita **resumo-de-prs**:\n\n"
@@ -790,6 +806,25 @@ async def seed_extras(runtime: AppRuntime) -> None:
     agents.save(old, login="juninmd", create=True)
     agents.delete("resumo_do_dia", login="juninmd")
     runtime.reload()
+    # Pendência com argumentos > 2 KB para provar que o painel do sino mostra tudo.
+    large_service = DatabaseSessionService(db_url=settings.session_db_url)
+    large_runner = Runner(app=runtime.app, session_service=large_service, auto_create_session=False)
+    pending_session = await large_service.create_session(
+        app_name=runtime.app.name,
+        user_id="juninmd",
+        state={"a2ui_client": True, "title": "Atualizar instruções do revisor"},
+    )
+    msg = types.Content(
+        role="user",
+        parts=[
+            types.Part(text="Mude o agente revisor_de_prs para a instrução completa do manifesto.")
+        ],
+    )
+    async for _ in large_runner.run_async(
+        user_id="juninmd", session_id=pending_session.id, new_message=msg
+    ):
+        pass
+    await large_runner.close()
 
     from brain.policies import GuardrailConfig, GuardrailStore
 

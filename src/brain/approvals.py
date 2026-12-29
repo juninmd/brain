@@ -2,7 +2,7 @@
 
 Uma ferramenta em `confirm_writes` pausa com `adk_request_confirmation` dentro da sessão que
 a pediu. Sem esta lista, o pedido só aparece para quem estiver olhando aquela conversa.
-Aqui varremos as sessões recentes do próprio login e devolvemos os pedidos sem resposta.
+Aqui varremos as sessões do próprio login e devolvemos os pedidos sem resposta.
 
 Responder continua sendo o mesmo `functionResponse` que o card da conversa manda (pela
 `/run_sse` da sessão de origem): esta rota só lê. Nada é aprovado no servidor, e a regra de
@@ -11,8 +11,8 @@ quem pode aprovar segue no `guardrails.before_tool_callback`.
 
 from __future__ import annotations
 
+import asyncio
 import json
-import time
 from typing import Any
 
 from fastapi import APIRouter, Request
@@ -21,9 +21,13 @@ from google.adk.events._rewind_events import get_active_events
 from google.adk.sessions import BaseSessionService, Session
 
 CONFIRM = "adk_request_confirmation"
-LOOKBACK_SECONDS = 14 * 24 * 3600
-MAX_SESSIONS = 60
-ARGS_LIMIT = 2000
+# Teto de transporte do JSON no painel (~100 KB). Acima disso o pedido vem marcado com
+# `args_truncated` e a tela não deixa decidir sem abrir a conversa, onde os args estão inteiros.
+ARGS_LIMIT = 100_000
+# Varredura limitada: o sino precisa achar pendências em conversas antigas, não só nas 60
+# mais recentes, mas sem varrer o histórico inteiro a cada atualização.
+MAX_SCAN_SESSIONS = 300
+SCAN_BATCH = 20
 
 
 def pending_confirmations(events: list[Event]) -> list[dict[str, Any]]:
@@ -40,11 +44,13 @@ def pending_confirmations(events: list[Event]) -> list[dict[str, Any]]:
                 original = args.get("originalFunctionCall") or {}
                 confirmation = args.get("toolConfirmation") or {}
                 tool_args = json.dumps(original.get("args") or {}, ensure_ascii=False)
+                truncated = len(tool_args) > ARGS_LIMIT
                 asked[fc.id] = {
                     "call_id": fc.id,
                     "tool": str(original.get("name") or "?"),
                     "agent": event.author or "",
                     "args": tool_args[:ARGS_LIMIT],
+                    "args_truncated": truncated,
                     "hint": str(confirmation.get("hint") or "")[:500],
                     "ts": event.timestamp,
                 }
@@ -63,26 +69,32 @@ async def pending_for_user(
     service: BaseSessionService, app_name: str, user_id: str
 ) -> list[dict[str, Any]]:
     listed = await service.list_sessions(app_name=app_name, user_id=user_id)
-    cutoff = time.time() - LOOKBACK_SECONDS
-    recent = sorted(
-        (s for s in listed.sessions if (s.last_update_time or 0) >= cutoff),
+    newest = sorted(
+        listed.sessions,
         key=lambda s: s.last_update_time or 0,
         reverse=True,
-    )[:MAX_SESSIONS]
+    )[:MAX_SCAN_SESSIONS]
     out: list[dict[str, Any]] = []
-    for meta in recent:
-        session = await service.get_session(app_name=app_name, user_id=user_id, session_id=meta.id)
-        if session is None:
-            continue
-        for item in pending_confirmations(session.events):
-            out.append(
-                {
-                    **item,
-                    "session_id": session.id,
-                    "session_title": session_title(session),
-                    "routine": (session.state or {}).get("routine"),
-                }
+    for start in range(0, len(newest), SCAN_BATCH):
+        batch = newest[start : start + SCAN_BATCH]
+        sessions = await asyncio.gather(
+            *(
+                service.get_session(app_name=app_name, user_id=user_id, session_id=meta.id)
+                for meta in batch
             )
+        )
+        for session in sessions:
+            if session is None:
+                continue
+            for item in pending_confirmations(session.events):
+                out.append(
+                    {
+                        **item,
+                        "session_id": session.id,
+                        "session_title": session_title(session),
+                        "routine": (session.state or {}).get("routine"),
+                    }
+                )
     out.sort(key=lambda a: a.get("ts") or 0, reverse=True)
     return out
 

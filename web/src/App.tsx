@@ -1637,27 +1637,33 @@ function ApprovalsPanel({
       ) : (
         <ul>
           {items.map(a => {
+            const truncated = Boolean(a.args_truncated);
             let args = a.args;
             try {
               args = JSON.stringify(JSON.parse(a.args), null, 2);
             } catch {
-              /* já é texto */
+              /* já é texto (ou prefixo de um JSON grande demais) */
             }
             return (
-              <li key={a.call_id}>
+              <li key={a.call_id} className={truncated ? 'truncated' : undefined}>
                 <div className="approval-tool mono">{a.tool}</div>
                 <p className="small">{hintText(a.hint, a.tool)}</p>
                 <div className="muted small">
                   {a.routine ? <AlarmClock size={12} /> : <MessageSquare size={12} />} {a.session_title || tr('Conversa sem título')}
                   {a.ts ? ` · ${new Date(a.ts * 1000).toLocaleString(locale(), {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'})}` : ''}
                 </div>
+                {truncated && (
+                  <p className="args-warn small" role="alert">
+                    <TriangleAlert size={14} /> {tr('Argumentos incompletos: abra a conversa para ver tudo antes de decidir.')}
+                  </p>
+                )}
                 <pre className="mono">{args}</pre>
                 <div className="approval-actions">
-                  <button className="btn ok" disabled={deciding !== null} onClick={() => onDecide(a, true)}>
+                  <button className="btn ok" disabled={deciding !== null || truncated} onClick={() => onDecide(a, true)}>
                     {deciding === a.call_id ? <span className="spin-dot" /> : <Check size={15} />} {tr('Aprovar')}
                   </button>
-                  <button className="btn no" disabled={deciding !== null} onClick={() => onDecide(a, false)}><X size={15} /> {tr('Negar')}</button>
-                  <button className="btn" onClick={() => onOpen(a.session_id)}><ExternalLink size={15} /> {tr('Abrir conversa')}</button>
+                  <button className="btn no" disabled={deciding !== null || truncated} onClick={() => onDecide(a, false)}><X size={15} /> {tr('Negar')}</button>
+                  <button className={`btn ${truncated ? 'need-open' : ''}`} onClick={() => onOpen(a.session_id)}><ExternalLink size={15} /> {tr('Abrir conversa')}</button>
                 </div>
               </li>
             );
