@@ -43,6 +43,7 @@ from brain.plugins_api import make_plugins_router
 from brain.policies import make_guardrails_router
 from brain.routines import RoutineScheduler, RoutineStore, make_routines_router
 from brain.runtime import AppRuntime
+from brain.search_api import make_search_router
 from brain.sessions_api import make_sessions_router
 from brain.settings_api import make_settings_router, require_same_origin
 from brain.skills import library_from_settings
@@ -295,6 +296,7 @@ def create_server(
         )
     )
     api.include_router(make_mentions_router(lambda: runtime.app))
+    api.include_router(make_search_router(sessions, runtime.app.name, guard.audit))
     api.include_router(make_approvals_router(sessions, runtime.app.name))
     api.include_router(
         make_sessions_router(

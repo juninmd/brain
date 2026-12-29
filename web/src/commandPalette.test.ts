@@ -15,6 +15,7 @@ function handlers(): PaletteHandlers {
     openActivity: vi.fn(),
     openFind: vi.fn(),
     openOutline: vi.fn(),
+    openSearch: vi.fn(),
   };
 }
 
@@ -125,6 +126,15 @@ describe('paleta de comandos', () => {
     expect(findAction({hasChat: false})).toBeUndefined();
     expect(findAction({handlers: {...h, openFind: undefined}})).toBeUndefined();
     expect(filterCommands(build(), 'ctrl f').map(c => c.id)).toContain('action:find');
+  });
+
+  it('busca em todas as conversas fica disponível em qualquer tela', () => {
+    const h = handlers();
+    const action = build({hasChat: false, handlers: h}).find(c => c.id === 'action:global-search');
+    expect(action?.title).toBe('Buscar em todas as conversas');
+    action?.run();
+    expect(h.openSearch).toHaveBeenCalledTimes(1);
+    expect(build({handlers: {...h, openSearch: undefined}}).find(c => c.id === 'action:global-search')).toBeUndefined();
   });
 
   it('índice da conversa aparece só com conversa aberta e executa o handler', () => {

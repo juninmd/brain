@@ -38,6 +38,7 @@ export type PaletteHandlers = {
   openActivity?: () => void;
   openFind?: () => void;
   openOutline?: () => void;
+  openSearch?: () => void;
 };
 
 export type PaletteSession = {
@@ -110,6 +111,16 @@ export function buildCommands({
       subtitle: tr('Conversa'),
       keywords: 'rastro trace passos conversa',
       run: handlers.openTrace,
+    });
+  }
+  if (handlers.openSearch) {
+    actions.push({
+      id: 'action:global-search',
+      kind: 'action',
+      title: tr('Buscar em todas as conversas'),
+      subtitle: tr('Conversa'),
+      keywords: 'buscar search global todas conversas conteudo ctrl shift f',
+      run: handlers.openSearch,
     });
   }
   if (hasChat && handlers.openFind) {

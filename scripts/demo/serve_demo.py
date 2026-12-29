@@ -542,6 +542,9 @@ async def seed_extras(runtime: AppRuntime) -> None:
         ("CI do app-charts", "Como está o cluster agora?"),
         ("Memória do nó", "Como está o cluster agora?"),
         ("Erro no fila-worker", "Como está o cluster agora?"),
+        # Conteúdo com "deploy" em conversas cujo título não tem o termo (busca global).
+        ("Janela de manutenção", "Quando é a janela de deploy do meu-blog?"),
+        ("Checklist de sexta", "Qual o checklist de deploy do app-charts?"),
     ]
     for title, question in convs:
         session = await service.create_session(

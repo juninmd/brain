@@ -63,6 +63,8 @@ _MEMBER_API: tuple[tuple[frozenset[str], re.Pattern[str]], ...] = (
     (frozenset({"GET"}), re.compile(r"^/api/mentions$")),
     # Renomear conversa: a rota só acha sessões do próprio login.
     (frozenset({"PATCH"}), re.compile(r"^/api/sessions/[A-Za-z0-9_-]{1,128}$")),
+    # Busca em todas as conversas: só as do próprio login.
+    (frozenset({"GET"}), re.compile(r"^/api/search$")),
     # Refazer ou editar uma pergunta: idem.
     (frozenset({"POST"}), re.compile(r"^/api/sessions/[A-Za-z0-9_-]{1,128}/rewind$")),
     # Votar na resposta da própria conversa. A lista (/api/feedback/review) é só de admin.
