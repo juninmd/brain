@@ -16,7 +16,7 @@ cd web && npm ci && npm run typecheck && npm test && npm run build
 ```
 
 - One test: `uv run pytest -q tests/test_evals.py -k grade`. The suite is safe to run in parallel parts.
-- Demo on :8080, scripted model and fake MCPs, no network: `uv run python scripts/demo/serve_demo.py`. Use it for UI work and for README screenshots (`docs/img/`, 1440x900 @2x). Seed what a new screen needs there.
+- Demo on :8080, scripted model and fake MCPs, no network: `uv run python scripts/demo/serve_demo.py`. Use it for UI work and for README screenshots and GIF (`scripts/demo/readme/`, never by hand). Seed what a new screen needs there.
 - Against real services: `uv run brain check`. Audit chain: `uv run brain audit-verify`.
 
 ## Stack

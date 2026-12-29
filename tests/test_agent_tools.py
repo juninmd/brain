@@ -100,6 +100,7 @@ async def test_create_pauses_for_approval_and_then_saves(
     session = await runner.session_service.create_session(app_name="brain", user_id="juninmd")
     first = await _run(runner, "juninmd", session.id, user("crie um revisor"))
     [ask] = _asks(first)
+    assert final_texts(first) == []  # ainda espera você: não pode dizer que a ação falhou
     assert ask.args["originalFunctionCall"]["name"] == "create_agent"
     assert AgentStore(s).load() == []  # nada salvo antes do sim
 

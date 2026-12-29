@@ -907,6 +907,25 @@ async def seed_extras(runtime: AppRuntime) -> None:
     )
 
 
+# Texto fictício: a pasta vizinha app-charts é um repositório privado e não pode ir para um print.
+APP_CHARTS_DOCS = {
+    "README.md": (
+        "# app-charts\n\n## Deploy\n\nO deploy é GitOps: o ArgoCD sincroniza os manifests deste "
+        "repositório. Mudou o manifest na `main`, o cluster acompanha em até 3 minutos.\n\n"
+        "## Segredos\n\nOs segredos vêm do SOPS via ExternalSecret, nunca em texto puro.\n"
+    ),
+    "docs/rollback.md": (
+        "# Voltar um deploy\n\nReverta o commit do manifest. O ArgoCD aplica a versão anterior; "
+        "não use `kubectl edit` no cluster.\n"
+    ),
+}
+
+
+def brain_docs() -> dict[str, str]:
+    files = [ROOT / "README.md", ROOT / "AGENTS.md", *sorted((ROOT / "docs").glob("*.md"))]
+    return {f.relative_to(ROOT).as_posix(): f.read_text(encoding="utf-8") for f in files}
+
+
 async def seed_memory(runtime: AppRuntime) -> None:
     """Algumas memórias de exemplo para a tela de memória."""
     from datetime import UTC, datetime, timedelta
@@ -961,22 +980,15 @@ async def seed_memory(runtime: AppRuntime) -> None:
     store, indexer = runtime.knowledge, runtime.indexer
     if store is None or indexer is None:
         return
-    sources = {
-        "juninmd/brain": ROOT,
-        "juninmd/app-charts": ROOT.parent / "app-charts",
-    }
-    for repo, base in sources.items():
-        files = [base / "README.md", base / "AGENTS.md", *sorted((base / "docs").glob("*.md"))]
-        for f in files:
-            if not f.is_file():
-                continue
-            path = f.relative_to(base).as_posix()
+    sources = {"juninmd/brain": brain_docs(), "juninmd/app-charts": APP_CHARTS_DOCS}
+    for repo, docs in sources.items():
+        for path, markdown in docs.items():
             await store.upsert_document(
                 repo=repo,
                 path=path,
-                sha=hashlib.sha1(f.read_bytes()).hexdigest(),  # noqa: S324 - id de versão
+                sha=hashlib.sha1(markdown.encode()).hexdigest(),  # noqa: S324 - id de versão
                 url=f"https://github.com/{repo}/blob/main/{path}",
-                markdown=f.read_text(encoding="utf-8"),
+                markdown=markdown,
             )
     indexer.status.finished_at = datetime.now(UTC).isoformat(timespec="seconds")
     indexer.status.repos = {

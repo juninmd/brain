@@ -42,17 +42,19 @@ def fallback(events: list[Event], root: str) -> str | None:
     # `called` é a chamada do coordenador; `inner`, a ferramenta que o especialista usou nela.
     called: types.FunctionResponse | None = None
     inner: types.FunctionResponse | None = None
+    decided = False
     for event in reversed(events):
         if event.partial:
             continue
         if event.author == "user":
             if _has_text(event):
                 return _about(tool) if (tool := inner or called) else tr(NO_REPLY)
+            decided = True
             continue
+        if event.long_running_tool_ids and not decided:
+            return None  # espera uma aprovação; o "erro" gravado depois do pedido é só a pausa
         if event.long_running_tool_ids or event.get_function_calls():
-            return (
-                _about(tool) if (tool := inner or called) else None
-            )  # sem resultado: espera uma aprovação
+            return _about(tool) if (tool := inner or called) else None
         responses = event.get_function_responses()
         if event.author != root:
             inner = inner or next(iter(responses), None)
