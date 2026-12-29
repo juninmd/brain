@@ -2,6 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState, type FormEvent} from 
 import {createPortal} from 'react-dom';
 import {Brain, Check, CircleAlert, Database, History, Lightbulb, Loader2, Plus, Search, ShieldCheck, Trash2, X} from 'lucide-react';
 import {addMemory, deleteMemory, listMemories, relativeDay, splitEpisode, type Memory, type MemoryKind, type MemoryPage} from './memoryApi';
+import {mergeMemories} from './memoryPaging';
 import {renderMdInline} from './markdown';
 import {tr} from './i18n';
 import {Rich} from './Rich';
@@ -13,6 +14,7 @@ const FILTERS: {id: MemoryKind | ''; label: string}[] = [
 ];
 
 const BACKEND_LABEL: Record<string, string> = {'postgres+pgvector': 'Postgres + pgvector', sqlite: tr('SQLite local')};
+const PAGE_SIZE = 100;
 
 export function MemoryPageView({onChanged}: {onChanged: () => void}) {
   const [page, setPage] = useState<MemoryPage | null>(null);
@@ -20,17 +22,22 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<MemoryKind | ''>('');
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const seq = useRef(0);
+  const loadMoreInFlight = useRef(false);
+  const searching = query.trim().length > 0;
 
   const load = useCallback(() => {
     const mine = ++seq.current;
+    loadMoreInFlight.current = false;
+    setLoadingMore(false);
     setLoading(true);
-    Promise.all([listMemories({q: query, kind}), listMemories({kind: 'fact', limit: 1}), listMemories({kind: 'episode', limit: 1})])
+    Promise.all([listMemories({q: query, kind, limit: PAGE_SIZE}), listMemories({kind: 'fact', limit: 1}), listMemories({kind: 'episode', limit: 1})])
       .then(([p, f, e]) => {
         if (mine !== seq.current) return;
         setPage(p);
@@ -40,6 +47,25 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
       .catch((err: Error) => mine === seq.current && setError(err.message))
       .finally(() => mine === seq.current && setLoading(false));
   }, [query, kind]);
+
+  const loadMore = useCallback(() => {
+    if (searching || loadMoreInFlight.current || !page || page.total <= page.items.length) return;
+    const mine = seq.current;
+    loadMoreInFlight.current = true;
+    setLoadingMore(true);
+    listMemories({kind, limit: PAGE_SIZE, offset: page.items.length})
+      .then(next => {
+        if (mine !== seq.current) return;
+        setPage(prev => (prev ? {...prev, ...mergeMemories(prev.items, next.items, next.total)} : next));
+        setError(null);
+      })
+      .catch((err: Error) => mine === seq.current && setError(err.message))
+      .finally(() => {
+        if (mine !== seq.current) return;
+        loadMoreInFlight.current = false;
+        setLoadingMore(false);
+      });
+  }, [kind, page, searching]);
 
   useEffect(() => {
     const t = setTimeout(load, query ? 280 : 0);
@@ -81,7 +107,6 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
     }
   };
 
-  const searching = query.trim().length > 0;
   const items = page?.items ?? [];
   const maxScore = useMemo(() => Math.max(0.0001, ...items.map(i => i.score ?? 0)), [items]);
 
@@ -177,10 +202,21 @@ export function MemoryPageView({onChanged}: {onChanged: () => void}) {
             />
           ))
         )}
-        {!searching && page && page.total > items.length && (
-          <p className="muted small center">{tr('Mostrando as {n} mais recentes de {total}.', {n: items.length, total: page.total})}</p>
-        )}
       </section>
+      {!searching && page && page.total > 0 && (
+        <div className="memory-paging">
+          <p className="muted small center">
+            {page.total > items.length
+              ? tr('Mostrando {n} de {total} · {left} mais antigas', {n: items.length, total: page.total, left: page.total - items.length})
+              : tr('Mostrando {n} de {total}', {n: items.length, total: page.total})}
+          </p>
+          {page.total > items.length && (
+            <button type="button" className="btn" disabled={loadingMore} onClick={loadMore}>
+              {loadingMore && <Loader2 size={15} className="spin" />} {tr('Carregar mais')}
+            </button>
+          )}
+        </div>
+      )}
 
       {toast && createPortal(<div className="toast" role="status"><Check size={16} /> {toast}</div>, document.body)}
     </div>

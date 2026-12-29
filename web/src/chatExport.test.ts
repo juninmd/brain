@@ -81,13 +81,16 @@ describe('documento markdown', () => {
     expect(doc.endsWith('\n\n')).toBe(false);
   });
 
-  it('ignora pílula de ação', () => {
-    const action = userTurn(`[ação na interface] ${JSON.stringify({name: 'reiniciar', context: {}})}`);
+  it('exporta ação com rótulo legível e JSON cru, sem o prefixo interno', () => {
+    const action = userTurn(
+      `[ação na interface] ${JSON.stringify({name: 'restart_deployment', context: {namespace: 'fila', name: 'fila-worker'}})}`,
+    );
     const doc = markdownDocument('Investigar o fila-worker', [action, user('pergunta real')], when);
     expect(doc).not.toContain('[ação na interface]');
-    expect(doc).not.toContain('reiniciar');
+    expect(doc).toContain('**[Ação]** Reiniciar deployment · fila/fila-worker');
+    expect(doc).toContain('```json\n{"name":"restart_deployment","context":{"namespace":"fila","name":"fila-worker"}}\n```');
     expect(doc).toContain('**Você:**\n\npergunta real');
-    expect(markdownDocument('Só ação', [action], when)).not.toContain('---');
+    expect(markdownDocument('Só ação', [action], when)).toContain('\n---\n');
   });
 
   it('esconde texto de chamada de ferramenta vazada', () => {

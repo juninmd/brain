@@ -1,7 +1,28 @@
-import {describe, expect, it} from 'vitest';
-import {relativeDay, splitEpisode} from './memoryApi';
+import {afterEach, describe, expect, it, vi} from 'vitest';
+import {listMemories, relativeDay, splitEpisode} from './memoryApi';
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('memória', () => {
+  it('envia offset na listagem só quando maior que zero', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return new Response(JSON.stringify({backend: 'sqlite', embeddings: null, items: [], total: 0}), {
+          status: 200,
+          headers: {'Content-Type': 'application/json'},
+        });
+      }),
+    );
+    await listMemories({kind: 'fact', limit: 100, offset: 100});
+    await listMemories({kind: 'fact'});
+    expect(urls[0]).toContain('limit=100');
+    expect(urls[0]).toContain('offset=100');
+    expect(urls[1]).not.toContain('offset=');
+  });
+
   it('separa pergunta e resposta de um episódio', () => {
     expect(splitEpisode('Lucas perguntou: o CI passou?\nBrain respondeu: Sim.\nTudo verde.')).toEqual({
       question: 'o CI passou?',

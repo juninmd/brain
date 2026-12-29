@@ -45,10 +45,19 @@ describe('índice da conversa', () => {
     expect(items).toEqual([{rowIndex: 0, label: 'Veja o log', hasFiles: true, isAction: false}]);
   });
 
-  it('marca pílula de ação com o nome e ignora agente', () => {
-    const action = userTurn(`[ação na interface] ${JSON.stringify({name: 'restart_deployment', context: {}})}`);
+  it('marca pílula de ação com rótulo legível e ignora agente', () => {
+    const action = userTurn(
+      `[ação na interface] ${JSON.stringify({name: 'restart_deployment', context: {namespace: 'fila', name: 'fila-worker'}})}`,
+    );
     const items = buildOutline([action, agent('resposta')]);
-    expect(items).toEqual([{rowIndex: 0, label: 'restart_deployment', hasFiles: false, isAction: true}]);
+    expect(items).toEqual([
+      {rowIndex: 0, label: 'Reiniciar deployment · fila/fila-worker', hasFiles: false, isAction: true},
+    ]);
+  });
+
+  it('mantém o nome literal de ação desconhecida no índice', () => {
+    const action = userTurn(`[ação na interface] ${JSON.stringify({name: 'open_pr', context: {}})}`);
+    expect(buildOutline([action])[0]!.label).toBe('open_pr');
   });
 
   it('limita a MAX_ITEMS perguntas', () => {

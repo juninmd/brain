@@ -575,7 +575,9 @@ const en: Record<string, string> = {
   'Memória vazia': 'Memory is empty',
   'Tente outras palavras.': 'Try other words.',
   'Converse com o Brain ou anote um fato acima.': 'Chat with Brain or note a fact above.',
-  'Mostrando as {n} mais recentes de {total}.': 'Showing the latest {n} of {total}.',
+  'Mostrando {n} de {total} · {left} mais antigas': 'Showing {n} of {total} · {left} older',
+  'Mostrando {n} de {total}': 'Showing {n} of {total}',
+  'Carregar mais': 'Load more',
   'fato': 'fact',
   'conversa': 'conversation',
   'Apagar': 'Delete',
@@ -933,6 +935,9 @@ const en: Record<string, string> = {
   'Exportada em {date}': 'Exported on {date}',
   'Expandir {n} linhas': 'Expand {n} lines',
   'Recolher {n} linhas': 'Collapse {n} lines',
+  'Reiniciar deployment': 'Restart deployment',
+  'Atualizar cluster': 'Refresh cluster',
+  '**[Ação]** {label}': '**[Action]** {label}',
 };
 
 export default en;
