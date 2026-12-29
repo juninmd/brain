@@ -71,6 +71,7 @@ import {getVotes, sendVote, type Vote} from './feedbackApi';
 import {VoteButtons} from './VoteButtons';
 import {draftSkill, stashDraft, turnContext} from './skillDraft';
 import {answerText, applyEvent, canRedo, closeTurns, conversationText, hideLeakedCall, lostInvocation, replay, resolveApproval, traceMs, sentFiles, userTurn, type Item, type ToolStep, type Turn} from './conversation';
+import {actionLabel} from './actionLabel';
 import {SurfaceBlock, deliver, surfaceIds, useProcessor, type Processor} from './a2ui';
 import {Boundary, page} from './Crash';
 import {MdBody} from './MdBody';
@@ -1284,9 +1285,13 @@ function UserBubble({turn, onEdit, onZoom, onQuote}: {turn: Extract<Turn, {role:
   const [editing, setEditing] = useState(false);
   const images = toImageItems(turn.files ?? []);
   if (turn.action) {
+    const label = actionLabel(turn.action.name, turn.action.context);
     return (
       <div className="row user">
-        <div className="action-pill"><Zap size={13} /> {turn.action.name}<span className="muted"> {short(turn.action.context, 48)}</span></div>
+        <div className="action-pill" title={label.raw}>
+          <Zap size={13} /> <span>{label.title}</span>
+          {label.detail && <span className="muted small">{label.detail}</span>}
+        </div>
       </div>
     );
   }

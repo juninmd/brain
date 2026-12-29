@@ -140,14 +140,19 @@ describe('anexos e cópia', () => {
     expect(turns).toMatchObject([{role: 'user', text: '', files: [{name: 'tela.png', image: 'data:image/png;base64,+/+/'}, {name: 'log.txt'}]}]);
   });
 
-  it('copia a conversa sem ações da interface nem passos de ferramenta', () => {
+  it('copia a conversa com ações legíveis e JSON cru, sem passos de ferramenta', () => {
     const turns = replay([
       {author: 'user', content: {parts: [{text: 'resuma'}, {inlineData: {mimeType: 'text/plain', data: 'YQ==', displayName: 'log.txt'}}]}},
       {author: 'brain', content: {parts: [{functionCall: {id: '1', name: 'cluster_agent', args: {}}}]}},
       {author: 'brain', content: {parts: [{text: 'Tudo **certo**.'}]}},
-      {author: 'user', content: {parts: [{text: '[ação na interface] {"name":"x","context":{}}'}]}},
+      {author: 'user', content: {parts: [{text: '[ação na interface] {"name":"restart_deployment","context":{"namespace":"fila","name":"fila-worker"}}'}]}},
     ]);
-    expect(conversationText(turns)).toBe('**Você:**\n\nresuma\n📎 log.txt\n\n**Brain:**\n\nTudo **certo**.');
+    expect(conversationText(turns)).toBe(
+      '**Você:**\n\nresuma\n📎 log.txt\n\n**Brain:**\n\nTudo **certo**.\n\n' +
+        '**[Ação]** Reiniciar deployment · fila/fila-worker\n\n' +
+        '```json\n{"name":"restart_deployment","context":{"namespace":"fila","name":"fila-worker"}}\n```',
+    );
+    expect(conversationText(turns)).not.toContain('[ação na interface]');
   });
 });
 

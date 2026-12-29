@@ -11,6 +11,7 @@ import {
   type Part,
 } from './adk';
 import {tr} from './i18n';
+import {actionLabel} from './actionLabel';
 
 export type ToolStep = {
   type: 'tool';
@@ -300,7 +301,11 @@ export function conversationText(turns: Turn[]): string {
         const text = answerText(t.items);
         return text ? [`**Brain:**\n\n${text}`] : [];
       }
-      if (t.action) return [];
+      if (t.action) {
+        const label = actionLabel(t.action.name, t.action.context);
+        const line = label.detail ? `${label.title} · ${label.detail}` : label.title;
+        return [`${tr('**[Ação]** {label}', {label: line})}\n\n\`\`\`json\n${label.raw}\n\`\`\``];
+      }
       const body = [t.text, ...(t.files ?? []).map(f => `📎 ${f.name}`)].filter(Boolean).join('\n');
       return [tr('**Você:**\n\n{body}', {body})];
     })

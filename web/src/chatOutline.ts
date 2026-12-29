@@ -1,5 +1,6 @@
 // Índice da conversa: perguntas dos turnos já carregados, em ordem. Puro (testável sem DOM).
 import type {Turn} from './conversation';
+import {actionLine} from './actionLabel';
 import {splitMention} from './mentionsApi';
 
 export type OutlineItem = {
@@ -24,9 +25,9 @@ export function buildOutline(turns: Turn[]): OutlineItem[] {
     const turn = turns[i]!;
     if (turn.role !== 'user') continue;
     if (turn.action) {
-      const label = turn.action.name;
+      const label = actionLine(turn.action.name, turn.action.context);
       if (!label) continue;
-      items.push({rowIndex: i, label, hasFiles: false, isAction: true});
+      items.push({rowIndex: i, label: truncate(label), hasFiles: false, isAction: true});
       continue;
     }
     const mention = splitMention(turn.text);

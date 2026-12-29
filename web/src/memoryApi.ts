@@ -38,11 +38,12 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return (await res.json()) as T;
 }
 
-export function listMemories(opts: {q?: string; kind?: MemoryKind | ''; limit?: number} = {}): Promise<MemoryPage> {
+export function listMemories(opts: {q?: string; kind?: MemoryKind | ''; limit?: number; offset?: number} = {}): Promise<MemoryPage> {
   const params = new URLSearchParams();
   if (opts.q?.trim()) params.set('q', opts.q.trim());
   if (opts.kind) params.set('kind', opts.kind);
   params.set('limit', String(opts.limit ?? 100));
+  if (opts.offset && opts.offset > 0) params.set('offset', String(opts.offset));
   return call<MemoryPage>('GET', `/api/memory?${params.toString()}`);
 }
 
