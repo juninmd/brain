@@ -31,7 +31,7 @@ export function MobileActionsMenu({actions, triggerRef}: {actions: ChatAction[];
     requestAnimationFrame(() => rows()[0]?.focus());
     const close = () => setOpen(false);
     const onEsc = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('dialog[open]')) return;
+      if (e.key !== 'Escape' || document.querySelector('dialog[open]') || !trigger.current?.getClientRects().length) return;
       e.preventDefault();
       setOpen(false);
       requestAnimationFrame(() => trigger.current?.focus());
@@ -50,6 +50,17 @@ export function MobileActionsMenu({actions, triggerRef}: {actions: ChatAction[];
       document.removeEventListener('focusin', onOutside);
     };
   }, [open, trigger]);
+
+  useEffect(() => {
+    if (!open) return;
+    const desktop = window.matchMedia('(min-width: 781px)');
+    const onDesktop = () => {
+      if (desktop.matches) setOpen(false);
+    };
+    onDesktop();
+    desktop.addEventListener('change', onDesktop);
+    return () => desktop.removeEventListener('change', onDesktop);
+  }, [open]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const all = rows();

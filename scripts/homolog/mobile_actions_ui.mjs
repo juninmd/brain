@@ -204,14 +204,25 @@ try {
     console.log('[OK] after-teclado.png salvo (setas/Home/End em círculo, Esc devolve foco ao botão)');
 
     await openMenu(admin);
+    await admin.setViewportSize({width: 1440, height: 900});
+    await menu(admin).waitFor({state: 'detached'});
+    await admin.setViewportSize({width: 390, height: 844});
+    if (await menu(admin).isVisible()) throw new Error('menu reabriu ao voltar para o celular');
+    console.log('[OK] menu fecha ao cruzar para o desktop e não reabre ao voltar');
+
+    await openMenu(admin);
     await items(admin).filter({hasText: 'Índice da conversa'}).click();
     await menu(admin).waitFor({state: 'detached'});
     await admin.locator('.chat-outline').waitFor();
     await admin.waitForFunction(() => document.querySelectorAll('.outline-item').length === 5);
+    await openMenu(admin);
+    await admin.keyboard.press('Escape');
+    await menu(admin).waitFor({state: 'detached'});
+    if (!(await admin.locator('.chat-outline').isVisible())) throw new Error('Esc do menu fechou o índice junto');
     await admin.keyboard.press('Escape');
     await admin.locator('.chat-outline').waitFor({state: 'detached'});
     await admin.waitForFunction(() => document.activeElement === document.querySelector('.mobile-actions-trigger'));
-    console.log('[OK] Índice da conversa abre pelo menu e Esc devolve foco ao botão Mais ações');
+    console.log('[OK] Índice da conversa abre pelo menu, Esc fecha só o menu e depois o índice devolvendo foco');
 
     await openMenu(admin);
     await items(admin).filter({hasText: 'Rastro desta conversa'}).click();

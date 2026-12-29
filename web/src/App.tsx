@@ -785,7 +785,10 @@ export default function App() {
   }, []);
   const copyConversation = useCallback(() => {
     const clipboard = navigator.clipboard;
-    if (!clipboard) return;
+    if (!clipboard) {
+      setToast(tr('Não consegui copiar'));
+      return;
+    }
     clipboard
       .writeText(conversationText(turns))
       .then(() => setToast(tr('Copiado')))
