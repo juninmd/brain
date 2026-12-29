@@ -130,6 +130,7 @@ const en: Record<string, string> = {
   'Aprovações pendentes: {n}': 'Pending approvals: {n}',
   'Aprovações pendentes': 'Pending approvals',
   'Copiar conversa': 'Copy conversation',
+  'Mais ações': 'More actions',
   'Copiar código': 'Copy code',
   'Rastro desta conversa': 'Trace of this conversation',
   'Atividade auditada': 'Audited activity',
