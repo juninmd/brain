@@ -15,7 +15,9 @@ Só lê por padrão. Para escrever, pede a sua aprovação e deixa tudo na audit
 
 <br/>
 
-<img src=".github/assets/screenshots/home.png" alt="Conversa em que o Brain responde sobre o cluster com um painel de pods, CPU e memória" width="860" />
+<img src=".github/assets/tour.gif" alt="Passeio animado pelo Brain em 26 cenas: conversa com painel do cluster, aprovação de uma escrita, rastro, menções, anexos, segredos, agentes, memória, conhecimento, integrações, plugins, rotinas, avaliações, custo, temas, idiomas e celular" width="860" />
+
+<sub>Passeio de 2 minutos pela app de verdade, com dados fictícios. As mesmas telas, paradas, estão <a href="#as-telas">mais abaixo</a>.</sub>
 
 </div>
 
@@ -33,9 +35,27 @@ Só lê por padrão. Para escrever, pede a sua aprovação e deixa tudo na audit
   próprio agente, só para leitura.
 - **Nada seu no repositório.** Contas, MCPs e ajustes ficam no banco de cada instalação; os segredos, cifrados.
 
+## O que ele faz
+
+| Área | Funcionalidades |
+|---|---|
+| **Conversa** | painéis A2UI com botões, `@agente` e `/skill`, anexos (imagem, PDF e texto), citar, editar e refazer, rascunho por conversa, voto na resposta |
+| **Achar e levar** | busca rápida (`Ctrl+K`), busca na conversa (`Ctrl+F`), índice das perguntas, copiar código, baixar a conversa em Markdown |
+| **Controle** | aprovação humana de toda escrita, sino de pendências, hooks, guardrails, kill switch, formulário cifrado para segredos |
+| **Ensinar** | agentes, skills e plugins ([Agent Plugins](https://agent-plugins.org) 1.0 e 1.1), com revisão antes de instalar; histórico de agentes e skills |
+| **Contexto** | memória de fatos e conversas, documentação dos repositórios com a fonte citada |
+| **Integrações** | servidores MCP pela tela, marketplace, conta de cada pessoa (token ou OAuth), A2A e o Brain como servidor MCP |
+| **Rodar sozinho** | rotinas com horário ou intervalo, entrega na web e no Telegram |
+| **Medir** | rastro com tokens e custo, limites por pessoa e por agente, avaliações com placar, auditoria |
+| **Do seu jeito** | cinco temas, imagem de fundo, português, inglês e espanhol, celular |
+
 ## As telas
 
 <table>
+<tr>
+<td width="50%"><img src=".github/assets/screenshots/home.png" alt="Conversa em que o Brain responde sobre o cluster com um painel de pods, CPU e memória" /><br/><b>Painel</b>: a resposta vem com dados e botões, não só texto.</td>
+<td width="50%"><img src="docs/img/ui-segredo.png" alt="Formulário seguro para o token do GitLab dentro da conversa" /><br/><b>Segredos</b>: o token vai cifrado por um formulário e o modelo não vê.</td>
+</tr>
 <tr>
 <td width="50%"><img src="docs/img/ui-mencoes.png" alt="Lista de agentes aberta ao digitar arroba no campo de mensagem" /><br/><b>Conversa</b>: <code>@agente</code> e <code>/skill</code> chamam direto quem você quer.</td>
 <td width="50%"><img src="docs/img/ui-aprovacao.png" alt="Pedido de aprovação mostrando a linha que muda nas instruções de um agente" /><br/><b>Aprovação</b>: a escrita para até você ler o que muda e decidir.</td>
@@ -51,13 +71,16 @@ Só lê por padrão. Para escrever, pede a sua aprovação e deixa tudo na audit
 </table>
 
 <details>
-<summary>Mais telas: PRs, memória, conhecimento, skills, hooks, integrações e configurações</summary>
+<summary>Mais telas: PRs, memória, conhecimento, skills, plugins, hooks, integrações, proteções, custo e temas</summary>
 
 | | |
 |---|---|
 | ![PRs esperando por você, em lista com o estado dos checks](docs/img/ui-prs.png) **PRs esperando por você** | ![Tela Memória com fatos e conversas lembradas](docs/img/ui-memoria.png) **Memória** |
 | ![Tela Conhecimento com os repositórios indexados](docs/img/ui-conhecimento.png) **Conhecimento** | ![Tela Skills com as receitas do repositório](docs/img/ui-skills.png) **Skills** |
 | ![Tela Hooks com três regras](docs/img/ui-hooks.png) **Hooks** | ![Tela Integrações com os servidores MCP ativos](docs/img/ui-integracoes.png) **Integrações** |
+| ![Revisão de um plugin com os comandos que ele quer rodar](docs/img/ui-plugins.png) **Plugins** | ![Marketplace de servidores MCP](docs/img/ui-marketplace.png) **Marketplace** |
+| ![Tetos de tokens por pessoa e por agente](docs/img/ui-limites.png) **Limites de uso** | ![Guardrails: dados pessoais, prompt injection e termos proibidos](docs/img/ui-guardrails.png) **Guardrails** |
+| ![Início nos temas Claro, Purple, Vibe code e Hueco Mundo](docs/img/ui-temas.png) **Temas** | ![Histórico de um agente com o que mudou](docs/img/ui-historico.png) **Histórico** |
 | ![Tela Configurações com o uso e o custo do dia](docs/img/ui-configuracoes.png) **Configurações** | ![Tela de início com atalhos](docs/img/ui-inicio.png) **Início** |
 
 </details>
@@ -126,11 +149,14 @@ cd web && npm run typecheck && npm test && npm run build
 
 As regras do código, os limites de segurança e o mapa dos módulos estão em [AGENTS.md](AGENTS.md).
 
+As imagens e o GIF deste README saem da demo. Para refazer depois de mudar uma tela, veja
+[scripts/demo/readme](scripts/demo/readme/README.md).
+
 ## Documentação
 
 | Guia | O que tem |
 |---|---|
-| [Conversa](docs/conversa.md) | chat, menções, anexos, rotinas, aprovações, custo, avaliações e idiomas |
+| [Conversa](docs/conversa.md) | chat, menções, buscas, anexos, rotinas, aprovações, custo, avaliações, temas e idiomas |
 | [Agentes, skills, hooks e plugins](docs/agentes.md) | como ensinar o Brain sem mexer no código |
 | [Memória e conhecimento](docs/memoria-e-conhecimento.md) | o que ele lembra e o que lê dos repositórios |
 | [Integrações](docs/integracoes.md) | servidores MCP, marketplace, A2A e o Brain como servidor MCP |
@@ -149,4 +175,4 @@ As regras do código, os limites de segurança e o mapa dos módulos estão em [
 
 ## Licença
 
-Repositório privado, sem licença publicada.
+O código é público para leitura, mas ainda não tem licença publicada.

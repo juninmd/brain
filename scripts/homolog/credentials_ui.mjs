@@ -17,6 +17,8 @@ async function pageFor(login) {
   const ctx = await browser.newContext({
     viewport: {width: 1440, height: 900},
     deviceScaleFactor: 2,
+    locale: 'pt-BR',
+    timezoneId: 'America/Sao_Paulo',
     extraHTTPHeaders: {'X-Forwarded-Access-Token': `tok-${login}`},
   });
   const page = await ctx.newPage();
