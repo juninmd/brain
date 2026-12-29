@@ -205,6 +205,7 @@ const es: Record<string, string> = {
   'Salvar como skill': 'Guardar como skill',
   'Nada esperando por você.': 'Nada te está esperando.',
   'Conversa sem título': 'Conversación sin título',
+  'Argumentos incompletos: abra a conversa para ver tudo antes de decidir.': 'Argumentos incompletos: abre la conversación para ver todo antes de decidir.',
   'Abrir conversa': 'Abrir conversación',
   '{n} passo': '{n} paso',
   '{n} passos': '{n} pasos',

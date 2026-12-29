@@ -5,8 +5,10 @@ export type PendingApproval = {
   call_id: string;
   tool: string;
   agent: string;
-  /** JSON dos argumentos (cortado em 2 mil caracteres). */
+  /** JSON completo dos argumentos; se `args_truncated`, só o prefixo até o teto de transporte. */
   args: string;
+  /** Os argumentos passam do teto de transporte: decida pela conversa, onde estão inteiros. */
+  args_truncated?: boolean;
   hint: string;
   ts: number | null;
   session_id: string;
