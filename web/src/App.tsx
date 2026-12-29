@@ -88,6 +88,8 @@ import {SecretCard, SecretDialog, type HeldMessage} from './SecretForm';
 import {Lightbox} from './Lightbox';
 import {toImageItems, type ImageItem} from './lightbox';
 import {CommandPalette, shortcutLabel} from './CommandPalette';
+import {GlobalSearch} from './GlobalSearch';
+import {rowForHit, type SearchHit} from './searchApi';
 import {ChatFind} from './ChatFind';
 import {findInTurns, type ChatMatch} from './chatFind';
 import {ChatOutline} from './ChatOutline';
@@ -229,6 +231,8 @@ export default function App() {
   const [activityOpen, setActivityOpen] = useState(false);
   const [traceOpen, setTraceOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const searchReturn = useRef<HTMLElement | null>(null);
   const paletteButton = useRef<HTMLButtonElement>(null);
   // Celular: o menu lateral vira gaveta (fechada por padrão, fecha ao navegar).
   const [navOpen, setNavOpen] = useState(false);
@@ -306,6 +310,9 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   // Conversa a abrir (do menu, de uma aprovação ou a salva na abertura da página).
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+  // Mensagem a destacar depois que a conversa da busca global carregar.
+  const [pendingHighlight, setPendingHighlight] = useState<{session: string; invocation: string; author: string} | null>(null);
+  const searchMarked = useRef<HTMLElement | null>(null);
 
   const clearFindMarker = useCallback(() => {
     findMarked.current?.removeAttribute('data-find-active');
@@ -316,6 +323,11 @@ export default function App() {
     outlineMarked.current?.removeAttribute('data-outline-active');
     outlineMarked.current = null;
     listRef.current?.querySelectorAll<HTMLElement>('.row[data-outline-active]').forEach(el => el.removeAttribute('data-outline-active'));
+  }, []);
+  const clearSearchMarker = useCallback(() => {
+    searchMarked.current?.removeAttribute('data-search-active');
+    searchMarked.current = null;
+    listRef.current?.querySelectorAll<HTMLElement>('.row[data-search-active]').forEach(el => el.removeAttribute('data-search-active'));
   }, []);
   const jumpTo = useCallback(
     (match: ChatMatch | undefined) => {
@@ -452,10 +464,24 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  // Busca global: Ctrl+Shift+F / ⌘⇧F em qualquer tela, sem atropelar outro diálogo.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || !e.shiftKey || e.key.toLowerCase() !== 'f') return;
+      if (e.isComposing || e.keyCode === 229) return;
+      if (document.querySelector('dialog[open]')) return;
+      e.preventDefault();
+      searchReturn.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+      setGlobalSearchOpen(true);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // Busca na conversa: Ctrl+F / ⌘F só no chat com turnos e sem diálogo modal aberto.
   useEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'f') return;
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.key.toLowerCase() !== 'f') return;
       if (e.isComposing || e.keyCode === 229) return;
       if (document.querySelector('dialog[open]')) return;
       if (shown !== 'chat' || turns.length === 0) return;
@@ -479,6 +505,28 @@ export default function App() {
     }
     jumpTo(findMatches[index]);
   }, [findOpen, findMatches, findIndex, clearFindMarker, jumpTo]);
+
+  // Salto da busca global: abre a conversa já destacando e rolando até a mensagem certa.
+  useEffect(() => {
+    if (!pendingHighlight || !session || session !== pendingHighlight.session || turns.length === 0) return;
+    const index = rowForHit(turns, {invocation_id: pendingHighlight.invocation, author: pendingHighlight.author});
+    if (index < 0) {
+      setPendingHighlight(null);
+      return;
+    }
+    const row = listRef.current?.querySelectorAll<HTMLElement>(':scope > .row')[index];
+    if (!row) return;
+    clearSearchMarker();
+    clearFindMarker();
+    clearOutlineMarker();
+    const paused = {following: false, unseen: 0};
+    followRef.current = paused;
+    setFollow(paused);
+    row.setAttribute('data-search-active', '1');
+    searchMarked.current = row;
+    row.scrollIntoView({block: 'center', behavior: 'smooth'});
+    setPendingHighlight(null);
+  }, [pendingHighlight, session, turns, clearSearchMarker, clearFindMarker, clearOutlineMarker]);
 
   useEffect(() => {
     if (shown !== 'chat') {
@@ -725,6 +773,8 @@ export default function App() {
 
   const newChat = () => {
     clearFind();
+    clearSearchMarker();
+    setPendingHighlight(null);
     setOutlineOpen(false);
     clearOutlineMarker();
     setGallery(null);
@@ -745,11 +795,13 @@ export default function App() {
     go('chat');
   };
 
-  const openConversation = (id: string) => {
+  const openConversation = (id: string, highlight?: {invocation: string; author: string}) => {
     switchDraftKey(id);
     setApprovalsOpen(false);
     setGallery(null);
     go('chat');
+    clearSearchMarker();
+    setPendingHighlight(highlight ? {session: id, ...highlight} : null);
     if (id === session && turns.length > 0) return;
     clearFind();
     setOutlineOpen(false);
@@ -783,6 +835,23 @@ export default function App() {
     setPaletteOpen(false);
     requestAnimationFrame(() => paletteButton.current?.focus());
   }, []);
+  const closeGlobalSearch = useCallback(() => {
+    setGlobalSearchOpen(false);
+    const previous = searchReturn.current;
+    searchReturn.current = null;
+    requestAnimationFrame(() => {
+      if (previous?.isConnected) previous.focus();
+      else document.querySelector<HTMLElement>('.composer textarea')?.focus();
+    });
+  }, []);
+  const openSearchHit = useCallback(
+    (hit: SearchHit) => {
+      searchReturn.current = null;
+      setGlobalSearchOpen(false);
+      openConversation(hit.session_id, {invocation: hit.invocation_id, author: hit.author});
+    },
+    [openConversation],
+  );
   const copyConversation = useCallback(() => {
     const clipboard = navigator.clipboard;
     if (!clipboard) {
@@ -883,6 +952,10 @@ export default function App() {
           openActivity: () => (setTraceOpen(false), setActivityOpen(true)),
           openFind: shown === 'chat' && turns.length > 0 ? openFind : undefined,
           openOutline: shown === 'chat' && outline.length > 0 ? openOutline : undefined,
+          openSearch: () => {
+            searchReturn.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
+            setGlobalSearchOpen(true);
+          },
         },
       }),
     [sessions, isAdmin, shown, busy, turns, session, copyConversation, openFind, openOutline, outline.length, setDraft],
@@ -1056,6 +1129,7 @@ export default function App() {
 
         {secret && <SecretDialog held={secret.held} onClose={() => setSecret(null)} onToast={setToast} />}
         {paletteOpen && <CommandPalette commands={commands} onClose={closePalette} onRun={runCommand} />}
+        {globalSearchOpen && <GlobalSearch onClose={closeGlobalSearch} onOpen={openSearchHit} />}
         {gallery && <Lightbox images={gallery.images} index={gallery.index} onIndex={i => setGallery(g => (g ? {...g, index: i} : null))} onClose={closeZoom} />}
         {toast && <div className="toast" role="status">{toast}</div>}
         {authError && (

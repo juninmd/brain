@@ -38,6 +38,7 @@ const AUDIT_LABEL: Record<string, string> = {
   plugin_hook: tr('hook de plugin'),
   telegram_ignored: tr('Telegram recusado'),
   trace_view: tr('rastro aberto'),
+  search: tr('busca nas conversas'),
 };
 const MEMORY_REASON: Record<string, string> = {conversation: tr('conversa guardada'), remember_tool: tr('fato anotado pelo agente'), ui: tr('fato anotado por você'), forget_tool: tr('apagada pelo agente (aprovado)')};
 
@@ -84,6 +85,7 @@ export function auditDetail({kind, data: d}: AuditEvent): string {
     case 'limit_warning': return parts(d.who, `${d.used} / ${d.cap}`);
     case 'trace_view': return `${text('by')} → ${text('user')}`;
     case 'feedback': return parts(d.user, d.vote === 'up' ? '+1' : d.vote === 'down' ? '-1' : '0');
+    case 'search': return parts(chars(d.query_chars ?? '?'), tr('{n} resultados', {n: String(d.hits ?? '?')}));
     default: return text('by') || text('user') || text('source');
   }
 }

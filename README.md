@@ -40,7 +40,7 @@ Só lê por padrão. Para escrever, pede a sua aprovação e deixa tudo na audit
 | Área | Funcionalidades |
 |---|---|
 | **Conversa** | painéis A2UI com botões, `@agente` e `/skill`, anexos (imagem, PDF e texto), citar, editar e refazer, rascunho por conversa, voto na resposta |
-| **Achar e levar** | busca rápida (`Ctrl+K`), busca na conversa (`Ctrl+F`), índice das perguntas, menu **Mais ações** no celular, copiar código, baixar a conversa em Markdown |
+| **Achar e levar** | busca rápida (`Ctrl+K`), busca no conteúdo de todas as conversas (`Ctrl+Shift+F`), busca na conversa (`Ctrl+F`), índice das perguntas, menu **Mais ações** no celular, copiar código, baixar a conversa em Markdown |
 | **Controle** | aprovação humana de toda escrita, sino de pendências, hooks, guardrails, kill switch, formulário cifrado para segredos |
 | **Ensinar** | agentes, skills e plugins ([Agent Plugins](https://agent-plugins.org) 1.0 e 1.1), com revisão antes de instalar; histórico de agentes e skills |
 | **Contexto** | memória de fatos e conversas, documentação dos repositórios com a fonte citada |

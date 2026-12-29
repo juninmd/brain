@@ -939,6 +939,16 @@ const es: Record<string, string> = {
   'Reiniciar deployment': 'Reiniciar deployment',
   'Atualizar cluster': 'Actualizar clúster',
   '**[Ação]** {label}': '**[Acción]** {label}',
+  'Buscando…': 'Buscando…',
+  'Buscar em todas as conversas': 'Buscar en todas las conversaciones',
+  'Buscar no conteúdo das conversas': 'Buscar en el contenido de las conversaciones',
+  'Digite ao menos 2 caracteres.': 'Escribe al menos 2 caracteres.',
+  'Nenhum resultado para "{query}"': 'Sin resultados para "{query}"',
+  'Não consegui buscar: {error}': 'No pude buscar: {error}',
+  'Resultados da busca nas conversas': 'Resultados de la búsqueda en las conversaciones',
+  'Trechos das suas conversas': 'Fragmentos de tus conversaciones',
+  'busca nas conversas': 'búsqueda en conversaciones',
+  '{n} resultados': '{n} resultados',
 };
 
 export default es;
