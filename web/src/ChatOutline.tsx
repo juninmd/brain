@@ -20,7 +20,7 @@ export function ChatOutline({
   useEffect(() => {
     const onEsc = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
-      if (document.querySelector('dialog[open]')) return;
+      if (document.querySelector('dialog[open]') || document.querySelector('.mobile-actions-menu')) return;
       e.preventDefault();
       onClose();
     };

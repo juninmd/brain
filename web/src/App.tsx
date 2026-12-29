@@ -16,6 +16,7 @@ import {
   Library,
   CircleStop,
   Cpu,
+  Copy,
   Download,
   GitPullRequest,
   Newspaper,
@@ -91,6 +92,8 @@ import {ChatFind} from './ChatFind';
 import {findInTurns, type ChatMatch} from './chatFind';
 import {ChatOutline} from './ChatOutline';
 import {activeOutlineIndex, buildOutline} from './chatOutline';
+import {MobileActionsMenu, type ChatAction} from './MobileActionsMenu';
+import {chatActionIds, type ChatActionId} from './mobileActions';
 import {Drafts, NEW_CHAT_KEY} from './chatDrafts';
 import {insertQuote, quoteSource, quoteText} from './chatQuote';
 import {initialFollow, nearBottom, onJump, onTurns, onUserScroll, shouldFollow, type FollowState} from './chatScroll';
@@ -246,6 +249,7 @@ export default function App() {
   const [outlineOpen, setOutlineOpen] = useState(false);
   const [outlineActive, setOutlineActive] = useState(0);
   const outlineButton = useRef<HTMLButtonElement>(null);
+  const mobileActionsTrigger = useRef<HTMLButtonElement>(null);
   const outlineMarked = useRef<HTMLElement | null>(null);
   const outline = useMemo(() => buildOutline(turns), [turns]);
   const [busy, setBusy] = useState(false);
@@ -364,7 +368,9 @@ export default function App() {
     setOutlineOpen(false);
     clearOutlineMarker();
     requestAnimationFrame(() => {
-      if (outlineButton.current?.isConnected) outlineButton.current.focus();
+      const desktop = outlineButton.current;
+      if (desktop?.isConnected && desktop.getClientRects().length > 0) desktop.focus();
+      else mobileActionsTrigger.current?.focus();
     });
   }, [clearOutlineMarker]);
   const jumpToOutline = useCallback(
@@ -778,7 +784,15 @@ export default function App() {
     requestAnimationFrame(() => paletteButton.current?.focus());
   }, []);
   const copyConversation = useCallback(() => {
-    void navigator.clipboard?.writeText(conversationText(turns)).catch(() => setToast(tr('Não consegui copiar')));
+    const clipboard = navigator.clipboard;
+    if (!clipboard) {
+      setToast(tr('Não consegui copiar'));
+      return;
+    }
+    clipboard
+      .writeText(conversationText(turns))
+      .then(() => setToast(tr('Copiado')))
+      .catch(() => setToast(tr('Não consegui copiar')));
   }, [turns]);
   const downloadConversation = useCallback(() => {
     let url: string | undefined;
@@ -801,6 +815,54 @@ export default function App() {
       setToast(tr('Não foi possível baixar a conversa'));
     }
   }, [sessions, session, turns]);
+  const chatActions = useMemo<ChatAction[]>(() => {
+    const ids = chatActionIds({chat: shown === 'chat', hasOutline: outline.length > 0, hasTurns: turns.length > 0, hasSession: Boolean(session)});
+    const all: Record<ChatActionId, Omit<ChatAction, 'id'>> = {
+      outline: {
+        label: tr('Índice da conversa'),
+        ariaLabel: tr('Abrir índice da conversa'),
+        title: tr('Índice da conversa'),
+        icon: ListTree,
+        active: outlineOpen,
+        expandable: true,
+        onClick: () => (outlineOpen ? closeOutline() : openOutline()),
+        ref: outlineButton,
+      },
+      copy: {
+        label: tr('Copiar conversa'),
+        ariaLabel: tr('Copiar conversa'),
+        title: tr('Copiar conversa'),
+        icon: Copy,
+        onClick: copyConversation,
+      },
+      export: {
+        label: tr('Baixar conversa em Markdown'),
+        ariaLabel: tr('Baixar conversa em Markdown'),
+        title: tr('Baixar conversa em Markdown'),
+        icon: Download,
+        className: 'chat-export',
+        onClick: downloadConversation,
+      },
+      trace: {
+        label: tr('Rastro desta conversa'),
+        ariaLabel: tr('Rastro desta conversa'),
+        title: tr('Rastro desta conversa'),
+        icon: Route,
+        active: traceOpen,
+        expandable: true,
+        onClick: () => (setActivityOpen(false), setTraceOpen(o => !o)),
+      },
+      activity: {
+        label: tr('Atividade auditada'),
+        ariaLabel: tr('Atividade auditada'),
+        title: tr('Atividade auditada'),
+        icon: History,
+        active: activityOpen,
+        onClick: () => (setTraceOpen(false), setActivityOpen(o => !o)),
+      },
+    };
+    return ids.map(id => ({id, ...all[id]}));
+  }, [shown, outline.length, turns.length, session, outlineOpen, traceOpen, activityOpen, closeOutline, openOutline, copyConversation, downloadConversation]);
   const commands = useMemo(
     () =>
       buildCommands({
@@ -969,38 +1031,27 @@ export default function App() {
               )}
             </div>
           )}
-          {shown === 'chat' && outline.length > 0 && (
-            <button
-              ref={outlineButton}
-              className={`top-btn ${outlineOpen ? 'on' : ''}`}
-              onClick={() => (outlineOpen ? closeOutline() : openOutline())}
-              aria-label={tr('Abrir índice da conversa')}
-              aria-expanded={outlineOpen}
-              title={tr('Índice da conversa')}
-            >
-              <ListTree size={18} />
-            </button>
-          )}
-          {shown === 'chat' && turns.length > 0 && <CopyButton className="top-btn" size={18} label={tr('Copiar conversa')} text={() => conversationText(turns)} />}
-          {shown === 'chat' && turns.length > 0 && (
-            <button type="button" className="top-btn chat-export" onClick={downloadConversation} aria-label={tr('Baixar conversa em Markdown')} title={tr('Baixar conversa em Markdown')}>
-              <Download size={18} />
-            </button>
-          )}
-          {shown === 'chat' && session && (
-            <button
-              className={`top-btn ${traceOpen ? 'on' : ''}`}
-              onClick={() => (setActivityOpen(false), setTraceOpen(o => !o))}
-              aria-label={tr('Rastro desta conversa')}
-              aria-expanded={traceOpen}
-              title={tr('Rastro desta conversa')}
-            >
-              <Route size={18} />
-            </button>
-          )}
-          <button className={`top-btn ${activityOpen ? 'on' : ''}`} onClick={() => (setTraceOpen(false), setActivityOpen(o => !o))} aria-label={tr('Atividade auditada')} title={tr('Atividade auditada')}>
-            <History size={18} />
-          </button>
+          <div className="topbar-actions">
+            {chatActions.map(action =>
+              action.id === 'copy' ? (
+                <CopyButton key={action.id} className="top-btn" size={18} label={action.ariaLabel} text={() => conversationText(turns)} />
+              ) : (
+                <button
+                  key={action.id}
+                  ref={action.ref}
+                  type="button"
+                  className={['top-btn', action.className, action.active ? 'on' : ''].filter(Boolean).join(' ')}
+                  onClick={action.onClick}
+                  aria-label={action.ariaLabel}
+                  aria-expanded={action.expandable ? action.active : undefined}
+                  title={action.title}
+                >
+                  <action.icon size={18} />
+                </button>
+              ),
+            )}
+          </div>
+          <MobileActionsMenu actions={chatActions} triggerRef={mobileActionsTrigger} />
         </header>
 
         {secret && <SecretDialog held={secret.held} onClose={() => setSecret(null)} onToast={setToast} />}

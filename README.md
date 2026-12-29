@@ -40,7 +40,7 @@ Só lê por padrão. Para escrever, pede a sua aprovação e deixa tudo na audit
 | Área | Funcionalidades |
 |---|---|
 | **Conversa** | painéis A2UI com botões, `@agente` e `/skill`, anexos (imagem, PDF e texto), citar, editar e refazer, rascunho por conversa, voto na resposta |
-| **Achar e levar** | busca rápida (`Ctrl+K`), busca na conversa (`Ctrl+F`), índice das perguntas, copiar código, baixar a conversa em Markdown |
+| **Achar e levar** | busca rápida (`Ctrl+K`), busca na conversa (`Ctrl+F`), índice das perguntas, menu **Mais ações** no celular, copiar código, baixar a conversa em Markdown |
 | **Controle** | aprovação humana de toda escrita, sino de pendências, hooks, guardrails, kill switch, formulário cifrado para segredos |
 | **Ensinar** | agentes, skills e plugins ([Agent Plugins](https://agent-plugins.org) 1.0 e 1.1), com revisão antes de instalar; histórico de agentes e skills |
 | **Contexto** | memória de fatos e conversas, documentação dos repositórios com a fonte citada |
@@ -67,6 +67,10 @@ Só lê por padrão. Para escrever, pede a sua aprovação e deixa tudo na audit
 <tr>
 <td><img src="docs/img/ui-avaliacoes.png" alt="Tela Avaliações com o placar de dois conjuntos e uma resposta para melhorar" /><br/><b>Avaliações</b>: perguntas de teste e as respostas que alguém marcou como ruins.</td>
 <td><img src="docs/img/ui-rotinas.png" alt="Tela Rotinas com o briefing da manhã e a vigia do cluster" /><br/><b>Rotinas</b>: briefings e vigias que rodam sozinhos e chegam no Telegram.</td>
+</tr>
+<tr>
+<td><img src="docs/evidence/mobile-actions/after.png" alt="Barra do topo no celular com o botão Mais ações" width="220" /><br/><b>Celular</b>: as ações do topo cabem no botão <b>Mais ações</b>.</td>
+<td><img src="docs/evidence/mobile-actions/after-menu.png" alt="Menu Mais ações aberto com as cinco ações da conversa" width="220" /><br/><b>Mais ações</b>: índice, copiar, baixar, rastro e atividade no mesmo menu.</td>
 </tr>
 </table>
 

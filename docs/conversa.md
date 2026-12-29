@@ -70,6 +70,24 @@ Num botão na barra do topo (ou em `Ctrl+K` → *Índice da conversa*), você v�
 
 Veja mais capturas, comandos e asserts em [evidence/chat-outline/README.md](evidence/chat-outline/README.md).
 
+## Menu "Mais ações" no celular
+
+Em telas de até 780 px, as cinco ações do topo da conversa (índice da conversa, copiar conversa,
+baixar conversa em Markdown, rastro desta conversa e atividade auditada) saem da barra apertada e
+vão para o menu **Mais ações**, o último botão do topo. O menu abre por clique ou teclado, cada
+linha tem 44 px com ícone e rótulo traduzido, e a ação ativa fica destacada; setas, `Home` e `End`
+navegam, `Enter` executa e fecha, e `Esc` fecha devolvendo o foco ao botão; clique fora também
+fecha. No desktop (acima de 780 px) as ações continuam inline como antes. Os mesmos handlers e guardas
+valem no celular: sem rota, API, banco ou dependência nova.
+
+| Antes | Depois |
+|---|---|
+| ![Antes: ações cortadas na barra do topo](evidence/mobile-actions/before.png) | ![Depois: botão Mais ações na barra do topo](evidence/mobile-actions/after.png) |
+
+![Menu Mais ações aberto](evidence/mobile-actions/after-menu.png)
+
+Veja mais capturas, comandos e asserts em [evidence/mobile-actions/README.md](evidence/mobile-actions/README.md).
+
 ## Recolher blocos de código longos
 
 Blocos de código, log ou manifesto com mais de 20 linhas (ou mais de 3000 caracteres) nascem recolhidos numa janela de 260 px com degradê e o botão **Expandir {n} linhas**. Um clique mostra todas as linhas (**Recolher {n} linhas**) e outro recolhe de novo; o botão **Copiar código** copia o bloco inteiro nos dois estados. Blocos curtos ficam exatamente como antes, sem botão novo. O estado vive só na memória do navegador: sem servidor, API, banco ou dependência nova.
